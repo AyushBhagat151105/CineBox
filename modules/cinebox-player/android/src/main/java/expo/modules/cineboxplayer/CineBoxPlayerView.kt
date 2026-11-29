@@ -6,8 +6,9 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.Gravity
-import android.view.SurfaceView
+import android.view.TextureView
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
@@ -25,12 +26,12 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.mkv.MatroskaExtractor
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.SubtitleView
@@ -39,6 +40,7 @@ import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
 import java.util.Locale
 
+private const val TAG = "CineBoxPlayer"
 private const val DEFAULT_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
@@ -66,7 +68,7 @@ class CineBoxPlayerView(
 
   private val rootContainer = FrameLayout(context)
   private val aspectRatioFrameLayout = AspectRatioFrameLayout(context)
-  private val surfaceView = SurfaceView(context)
+  private val textureView = TextureView(context)
   private val subtitleView = SubtitleView(context)
 
   private val mainHandler = Handler(Looper.getMainLooper())
@@ -76,10 +78,20 @@ class CineBoxPlayerView(
   private var currentHeaders: Map<String, String> = emptyMap()
   private var currentSubtitles: MutableList<ExternalSubtitleSpec> = mutableListOf()
   private var preferredLanguage: String? = null
+  private var currentIsSeekable: Boolean = true
+  private var didRetryWithoutCues: Boolean = false
   private var hasAppliedPreferredAudio: Boolean = false
   private var pendingSelectLastExternalSub: Boolean = false
   private var lastStatus: String = "idle"
   private var lastTracksSignature: String = ""
+
+  private inline fun runOnMain(crossinline block: () -> Unit) {
+    if (Looper.myLooper() == Looper.getMainLooper()) {
+      block()
+    } else {
+      mainHandler.post { block() }
+    }
+  }
 
   private val progressRunnable = object : Runnable {
     override fun run() {
@@ -164,6 +176,37 @@ class CineBoxPlayerView(
       lastStatus = "error"
 
       val code = error.errorCode
+      val rootCauseMsg = generateSequence<Throwable>(error.cause) { it.cause }
+        .mapNotNull { it.message?.takeIf { m -> m.isNotBlank() } }
+        .lastOrNull()
+      Log.e(
+        TAG,
+        "onPlayerError code=${error.errorCodeName} msg=${error.message} cause=$rootCauseMsg url=${currentUrl?.take(80)}",
+        error
+      )
+
+      // Auto-recover once when large MKV Cues seek fails or upstream ignores Range headers
+      val activeUrl = currentUrl
+      val canRetryWithoutCues =
+        !didRetryWithoutCues &&
+          activeUrl != null &&
+          (code == PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE ||
+            code == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ||
+            code == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED)
+
+      val player = exoPlayer
+      if (canRetryWithoutCues && activeUrl != null && player != null) {
+        Log.w(TAG, "Retrying stream without MKV Cues seek: ${activeUrl.take(80)}")
+        didRetryWithoutCues = true
+        currentIsSeekable = false
+        val retryFactory = buildMediaSourceFactory(currentHeaders, disableCueSeek = true)
+        val retryItem = buildMediaItem(activeUrl, currentSubtitles)
+        player.setMediaSource(retryFactory.createMediaSource(retryItem))
+        player.prepare()
+        player.playWhenReady = true
+        return
+      }
+
       val isCodecError = code == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
         code == PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED ||
         code == PlaybackException.ERROR_CODE_DECODING_FAILED ||
@@ -176,13 +219,21 @@ class CineBoxPlayerView(
         code == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
         code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
         code == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND ||
+        code == PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE ||
         code == PlaybackException.ERROR_CODE_IO_UNSPECIFIED
+
+      val baseMessage = error.localizedMessage ?: error.message ?: "Playback failed"
+      val fullMessage = if (rootCauseMsg != null && !baseMessage.contains(rootCauseMsg)) {
+        "$baseMessage ($rootCauseMsg)"
+      } else {
+        baseMessage
+      }
 
       onError(
         mapOf(
           "code" to error.errorCodeName,
           "errorCode" to code,
-          "message" to (error.localizedMessage ?: error.message ?: "Playback failed"),
+          "message" to fullMessage,
           "isCodecError" to isCodecError,
           "isNetworkError" to isNetworkError
         )
@@ -197,7 +248,7 @@ class CineBoxPlayerView(
 
     aspectRatioFrameLayout.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
     aspectRatioFrameLayout.addView(
-      surfaceView,
+      textureView,
       FrameLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.MATCH_PARENT
@@ -244,6 +295,13 @@ class CineBoxPlayerView(
     initPlayer()
   }
 
+  override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+    super.onSizeChanged(w, h, oldw, oldh)
+    if (w > 0 && h > 0) {
+      post { measureAndLayout() }
+    }
+  }
+
   private fun isLowMemoryDevice(): Boolean {
     val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
     return am?.isLowRamDevice == true || (am?.memoryClass ?: 256) <= 128
@@ -262,12 +320,14 @@ class CineBoxPlayerView(
     val lowMem = isLowMemoryDevice()
     val loadControl = DefaultLoadControl.Builder()
       .setBufferDurationsMs(
-        if (lowMem) 12_000 else 20_000,
-        if (lowMem) 25_000 else 50_000,
-        if (lowMem) 1_500 else 2_000,
-        if (lowMem) 3_000 else 4_000
+        if (lowMem) 6_000 else 8_000,
+        if (lowMem) 12_000 else 18_000,
+        1_000,
+        2_000
       )
-      .setPrioritizeTimeOverSizeThresholds(true)
+      .setTargetBufferBytes(if (lowMem) 20 * 1024 * 1024 else 40 * 1024 * 1024)
+      .setPrioritizeTimeOverSizeThresholds(false)
+      .setBackBuffer(5_000, false)
       .build()
 
     val audioAttributes = AudioAttributes.Builder()
@@ -281,7 +341,7 @@ class CineBoxPlayerView(
       .setHandleAudioBecomingNoisy(true)
       .build()
 
-    player.setVideoSurfaceView(surfaceView)
+    player.setVideoTextureView(textureView)
     player.addListener(playerListener)
     exoPlayer = player
   }
@@ -496,7 +556,10 @@ class CineBoxPlayerView(
     }
   }
 
-  private fun buildMediaSourceFactory(headers: Map<String, String>) : DefaultMediaSourceFactory {
+  private fun buildMediaSourceFactory(
+    headers: Map<String, String>,
+    disableCueSeek: Boolean
+  ): DefaultMediaSourceFactory {
     var userAgent = DEFAULT_USER_AGENT
     val extraHeaders = mutableMapOf<String, String>()
     for ((k, v) in headers) {
@@ -507,19 +570,15 @@ class CineBoxPlayerView(
       }
     }
 
-    val httpFactory = DefaultHttpDataSource.Factory()
-      .setUserAgent(userAgent)
-      .setAllowCrossProtocolRedirects(true)
-      .setConnectTimeoutMs(15_000)
-      .setReadTimeoutMs(20_000)
-
-    if (extraHeaders.isNotEmpty()) {
-      httpFactory.setDefaultRequestProperties(extraHeaders)
-    }
-
+    val httpFactory = CineBoxHttpDataSource.Factory(userAgent, extraHeaders)
     val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
     val extractorsFactory = DefaultExtractorsFactory()
       .setTextTrackTranscodingEnabled(true)
+    if (disableCueSeek) {
+      extractorsFactory.setMatroskaExtractorFlags(MatroskaExtractor.FLAG_DISABLE_SEEK_FOR_CUES)
+    } else {
+      extractorsFactory.setConstantBitrateSeekingEnabled(true)
+    }
 
     return DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
   }
@@ -546,14 +605,17 @@ class CineBoxPlayerView(
     headers: Map<String, String>?,
     resumeMs: Double,
     subtitles: List<Map<String, Any>>?,
-    preferredLang: String?
-  ) {
+    preferredLang: String?,
+    isSeekable: Boolean = true
+  ) = runOnMain {
     initPlayer()
-    val player = exoPlayer ?: return
+    val player = exoPlayer ?: return@runOnMain
 
     currentUrl = url
     currentHeaders = headers ?: emptyMap()
     preferredLanguage = preferredLang
+    currentIsSeekable = isSeekable
+    didRetryWithoutCues = false
     hasAppliedPreferredAudio = false
     lastTracksSignature = ""
 
@@ -575,12 +637,13 @@ class CineBoxPlayerView(
       )
     }.toMutableList()
 
-    val mediaSourceFactory = buildMediaSourceFactory(currentHeaders)
+    val mediaSourceFactory = buildMediaSourceFactory(currentHeaders, disableCueSeek = !isSeekable)
     val mediaItem = buildMediaItem(url, currentSubtitles)
     val mediaSource = mediaSourceFactory.createMediaSource(mediaItem)
 
     val startMs = resumeMs.toLong().coerceAtLeast(0L)
-    if (startMs > 0L) {
+    Log.d(TAG, "loadSource url=${url.take(90)} seekable=$isSeekable startMs=$startMs")
+    if (startMs > 0L && isSeekable) {
       player.setMediaSource(mediaSource, startMs)
     } else {
       player.setMediaSource(mediaSource)
@@ -590,16 +653,16 @@ class CineBoxPlayerView(
     player.playWhenReady = true
   }
 
-  fun play() {
+  fun play() = runOnMain {
     exoPlayer?.play()
   }
 
-  fun pause() {
+  fun pause() = runOnMain {
     exoPlayer?.pause()
   }
 
-  fun seekTo(positionMs: Double) {
-    val player = exoPlayer ?: return
+  fun seekTo(positionMs: Double) = runOnMain {
+    val player = exoPlayer ?: return@runOnMain
     val target = positionMs.toLong().coerceAtLeast(0L)
     val dur = player.duration
     val clamped = if (dur != C.TIME_UNSET && dur > 0) target.coerceAtMost(dur) else target
@@ -607,12 +670,12 @@ class CineBoxPlayerView(
     emitProgress(player)
   }
 
-  fun setPlaybackSpeed(speed: Double) {
+  fun setPlaybackSpeed(speed: Double) = runOnMain {
     val clamped = speed.toFloat().coerceIn(0.25f, 3.0f)
     exoPlayer?.playbackParameters = PlaybackParameters(clamped)
   }
 
-  fun setResizeMode(mode: String) {
+  fun setResizeMode(mode: String) = runOnMain {
     aspectRatioFrameLayout.resizeMode = when (mode.lowercase(Locale.ROOT)) {
       "cover", "zoom" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
       "stretch", "fill" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
@@ -620,10 +683,10 @@ class CineBoxPlayerView(
     }
   }
 
-  fun selectAudioTrack(groupIndex: Int, trackIndex: Int) {
-    val player = exoPlayer ?: return
-    val group = player.currentTracks.groups.getOrNull(groupIndex) ?: return
-    if (group.type != C.TRACK_TYPE_AUDIO || trackIndex !in 0 until group.length) return
+  fun selectAudioTrack(groupIndex: Int, trackIndex: Int) = runOnMain {
+    val player = exoPlayer ?: return@runOnMain
+    val group = player.currentTracks.groups.getOrNull(groupIndex) ?: return@runOnMain
+    if (group.type != C.TRACK_TYPE_AUDIO || trackIndex !in 0 until group.length) return@runOnMain
 
     val override = TrackSelectionOverride(group.mediaTrackGroup, listOf(trackIndex))
     player.trackSelectionParameters = player.trackSelectionParameters
@@ -632,18 +695,18 @@ class CineBoxPlayerView(
       .build()
   }
 
-  fun selectSubtitleTrack(groupIndex: Int, trackIndex: Int) {
-    val player = exoPlayer ?: return
+  fun selectSubtitleTrack(groupIndex: Int, trackIndex: Int) = runOnMain {
+    val player = exoPlayer ?: return@runOnMain
     if (groupIndex < 0 || trackIndex < 0) {
       player.trackSelectionParameters = player.trackSelectionParameters
         .buildUpon()
         .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
         .build()
-      return
+      return@runOnMain
     }
 
-    val group = player.currentTracks.groups.getOrNull(groupIndex) ?: return
-    if (group.type != C.TRACK_TYPE_TEXT || trackIndex !in 0 until group.length) return
+    val group = player.currentTracks.groups.getOrNull(groupIndex) ?: return@runOnMain
+    if (group.type != C.TRACK_TYPE_TEXT || trackIndex !in 0 until group.length) return@runOnMain
 
     val override = TrackSelectionOverride(group.mediaTrackGroup, listOf(trackIndex))
     player.trackSelectionParameters = player.trackSelectionParameters
@@ -658,9 +721,9 @@ class CineBoxPlayerView(
     mimeType: String?,
     language: String?,
     label: String?
-  ) {
-    val player = exoPlayer ?: return
-    val activeUrl = currentUrl ?: return
+  ) = runOnMain {
+    val player = exoPlayer ?: return@runOnMain
+    val activeUrl = currentUrl ?: return@runOnMain
 
     val wasPlaying = player.playWhenReady
     val currentPos = player.currentPosition.coerceAtLeast(0L)
@@ -676,21 +739,25 @@ class CineBoxPlayerView(
     )
     pendingSelectLastExternalSub = true
 
-    val mediaSourceFactory = buildMediaSourceFactory(currentHeaders)
+    val mediaSourceFactory = buildMediaSourceFactory(currentHeaders, disableCueSeek = !currentIsSeekable)
     val mediaItem = buildMediaItem(activeUrl, currentSubtitles)
     val mediaSource = mediaSourceFactory.createMediaSource(mediaItem)
 
-    player.setMediaSource(mediaSource, currentPos)
+    if (currentIsSeekable && currentPos > 0L) {
+      player.setMediaSource(mediaSource, currentPos)
+    } else {
+      player.setMediaSource(mediaSource)
+    }
     player.prepare()
     player.playWhenReady = wasPlaying
   }
 
-  fun releasePlayer() {
+  fun releasePlayer() = runOnMain {
     stopProgressLoop()
     CineBoxPipBridge.isPlaying = false
     exoPlayer?.let { player ->
       player.removeListener(playerListener)
-      player.clearVideoSurfaceView(surfaceView)
+      player.clearVideoTextureView(textureView)
       player.release()
     }
     exoPlayer = null

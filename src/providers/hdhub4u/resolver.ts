@@ -63,35 +63,56 @@ export function extractGreenmotorsPayload(html: string): string | null {
 }
 
 /**
- * Fast reachability check (HEAD / byte-range GET) for Cloudflare Workers / R2 / direct stream links.
- * Catches 403 Forbidden (suspended workers, expired tokens) and 404s before handing to player.
+ * Fast reachability check (GET Range: bytes=0-1) for Cloudflare Workers, R2 presigned URLs, and direct streams.
+ * Uses GET instead of HEAD because S3/R2 presigned GET URLs (e.g. FSL Server) return 403 to HEAD
+ * while returning 206 Partial Content to Range GET requests.
  */
-async function verifyStreamReachable(url: string, referer?: string): Promise<boolean> {
-  const headers: Record<string, string> = { 'User-Agent': BROWSER_UA };
-  if (referer) headers['Referer'] = referer;
-
+async function probeReachableWithRange(url: string, referer?: string): Promise<boolean> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 1800);
   try {
-    const res = await axios.head(url, {
+    const headers: Record<string, string> = {
+      'User-Agent': BROWSER_UA,
+      Range: 'bytes=0-1',
+    };
+    if (referer) headers['Referer'] = referer;
+
+    const res = await fetch(url, {
+      method: 'GET',
       headers,
-      timeout: 3000,
-      validateStatus: (s) => s >= 200 && s < 400,
+      redirect: 'follow',
+      signal: controller.signal,
     });
-    return res.status >= 200 && res.status < 400;
-  } catch (err: any) {
-    if (err.response?.status === 405 || !err.response) {
-      try {
-        const getRes = await axios.get(url, {
-          headers: { ...headers, Range: 'bytes=0-0' },
-          timeout: 3000,
-          validateStatus: (s) => s >= 200 && s < 400,
-        });
-        return getRes.status >= 200 && getRes.status < 400;
-      } catch {
-        return false;
-      }
-    }
+    const status = res.status;
+    const contentType = res.headers.get('content-type')?.toLowerCase() || '';
+    await res.body?.cancel().catch(() => {});
+    clearTimeout(timer);
+    controller.abort();
+
+    if (status < 200 || status >= 400) return false;
+    if (contentType.includes('text/html')) return false;
+    return true;
+  } catch {
+    clearTimeout(timer);
     return false;
   }
+}
+
+async function verifyStreamReachable(url: string, referer?: string): Promise<boolean> {
+  const isR2OrCdn =
+    url.includes('cloudflarestorage.com') ||
+    url.includes('.r2.dev') ||
+    url.includes('googleusercontent.com') ||
+    url.includes('pixeldrain.');
+
+  // Presigned R2/S3 & major CDNs should not receive third-party Referer headers
+  if (isR2OrCdn || !referer) {
+    return probeReachableWithRange(url);
+  }
+
+  const withRef = await probeReachableWithRange(url, referer);
+  if (withRef) return true;
+  return probeReachableWithRange(url);
 }
 
 export async function resolveHubCloudStream(
@@ -147,13 +168,18 @@ export async function resolveHubCloudStream(
   const allLinks = root2.querySelectorAll('a');
   console.log(`[HubCloud] 🔎 Step 2: Found ${allLinks.length} total anchor links to scan for stream candidates`);
 
-  // Priority 1: Direct media file (.mkv, .mp4, .webm) or Cloudflare Worker stream (excluding zip/rar/zipdisk)
+  // Priority 1: Direct media file (.mkv, .mp4, .webm), FSL/R2 presigned storage, or Cloudflare Worker stream
   for (const a of allLinks) {
     const href = a.getAttribute('href') || '';
     const textLower = a.text.toLowerCase();
     if (
       href.startsWith('http') &&
-      (href.includes('workers.dev') || href.includes('.mkv') || href.includes('.mp4') || href.includes('.webm')) &&
+      (href.includes('workers.dev') ||
+        href.includes('cloudflarestorage.com') ||
+        href.includes('.r2.dev') ||
+        href.includes('.mkv') ||
+        href.includes('.mp4') ||
+        href.includes('.webm')) &&
       !href.includes('google-index.workers.dev') &&
       !href.toLowerCase().includes('.zip') &&
       !href.toLowerCase().includes('.rar') &&
@@ -163,21 +189,23 @@ export async function resolveHubCloudStream(
       !textLower.includes('rar')
     ) {
       const cleanUrl = sanitizeStreamUrl(href);
-      // Fast probe to verify stream is not dead / 403 Forbidden / suspended
-      const isOk = await verifyStreamReachable(cleanUrl, redirectUrl);
+      const isR2 = cleanUrl.includes('cloudflarestorage.com') || cleanUrl.includes('.r2.dev');
+      const isOk = await verifyStreamReachable(cleanUrl, isR2 ? undefined : redirectUrl);
       if (!isOk) {
         console.warn(`[HubCloud] ⚠️ Priority 1: Stream candidate inaccessible (403/404): ${cleanUrl.substring(0, 80)}, skipping...`);
         continue;
       }
-      const label = a.text.trim() || 'Direct Video Stream';
-      console.log(`[HubCloud] 🎯 Priority 1 MATCH! Cloudflare Worker / Direct Media Stream: ${cleanUrl} [${label}]`);
+      const label = isR2 ? 'Cloudflare R2 Fast Stream' : a.text.trim() || 'Direct Video Stream';
+      console.log(`[HubCloud] 🎯 Priority 1 MATCH! Direct Media Stream: ${cleanUrl} [${label}]`);
       return {
         url: cleanUrl,
         label,
-        headers: {
-          'User-Agent': BROWSER_UA,
-          Referer: redirectUrl,
-        },
+        headers: isR2
+          ? { 'User-Agent': BROWSER_UA }
+          : {
+              'User-Agent': BROWSER_UA,
+              Referer: redirectUrl,
+            },
       };
     }
   }
@@ -197,10 +225,9 @@ export async function resolveHubCloudStream(
               console.log(`[HubCloud] 🎯 Priority 2 MATCH! Unpacked Cloudflare R2 stream: ${cleanUrl}`);
               return {
                 url: cleanUrl,
-                label: 'Cloudflare Fast Stream',
+                label: 'Cloudflare R2 Fast Stream',
                 headers: {
                   'User-Agent': BROWSER_UA,
-                  Referer: redirectUrl,
                 },
               };
             } else {
@@ -222,10 +249,9 @@ export async function resolveHubCloudStream(
         console.log(`[HubCloud] 🎯 Priority 3 MATCH! Direct Cloudflare R2 Storage URL: ${cleanUrl}`);
         return {
           url: cleanUrl,
-          label: 'Cloudflare Fast Stream',
+          label: 'Cloudflare R2 Fast Stream',
           headers: {
             'User-Agent': BROWSER_UA,
-            Referer: redirectUrl,
           },
         };
       } else {
@@ -235,7 +261,7 @@ export async function resolveHubCloudStream(
   }
 
   // Priority 4: PixelDrain API Direct Stream (High Speed & 100% Byte-Range Seekable in VLC)
-  // Evaluated BEFORE 10Gbps redirect links because PixelDrain supports HTTP 206 timeline seeking
+  // Probed concurrently across candidate IDs so expired tutorial links don't stall resolution.
   const pixelIdMatches = new Set<string>();
 
   for (const a of allLinks) {
@@ -250,31 +276,44 @@ export async function resolveHubCloudStream(
     pixelIdMatches.add(scriptMatch[1]);
   }
 
-  console.log(`[HubCloud] 🔎 Priority 4: Found ${pixelIdMatches.size} PixelDrain candidate IDs:`, Array.from(pixelIdMatches));
+  const pixelIds = Array.from(pixelIdMatches);
+  console.log(`[HubCloud] 🔎 Priority 4: Found ${pixelIds.length} PixelDrain candidate IDs:`, pixelIds);
 
-  for (const fileId of pixelIdMatches) {
-    console.log(`[HubCloud] 🔎 Priority 4: Testing PixelDrain file availability for ID: ${fileId}`);
-    const hosts = ['https://pixeldrain.dev', 'https://pixeldrain.com'];
-    for (const host of hosts) {
-      try {
-        const probe = await axios.get(`${host}/api/file/${fileId}/info`, {
-          timeout: 4000,
-          validateStatus: (s) => s === 200,
-        });
-        if (probe.status === 200 && probe.data?.success !== false) {
-          const directUrl = `${host}/api/file/${fileId}?download`;
-          console.log(`[HubCloud] 🎯 Priority 4 MATCH! PixelDrain file verified active & seekable: ${directUrl}`);
-          return {
-            url: directUrl,
-            label: 'PixelDrain Fast Stream',
-            headers: {
-              'User-Agent': BROWSER_UA,
-            },
-          };
-        }
-      } catch {}
+  if (pixelIds.length > 0) {
+    const probePixelDrainId = async (fileId: string) => {
+      const hosts = ['https://pixeldrain.dev', 'https://pixeldrain.com'];
+      for (const host of hosts) {
+        try {
+          const probe = await axios.get(`${host}/api/file/${fileId}/info`, {
+            timeout: 3500,
+            validateStatus: (s) => s === 200,
+          });
+          const fileSize = typeof probe.data?.size === 'number' ? probe.data.size : undefined;
+          if (
+            probe.status === 200 &&
+            probe.data?.success !== false &&
+            (fileSize === undefined || fileSize > 1_000_000)
+          ) {
+            return `${host}/api/file/${fileId}?download`;
+          }
+        } catch {}
+      }
+      throw new Error(`PixelDrain ${fileId} unavailable`);
+    };
+
+    try {
+      const directUrl = await Promise.any(pixelIds.map((id) => probePixelDrainId(id)));
+      console.log(`[HubCloud] 🎯 Priority 4 MATCH! PixelDrain file verified active & seekable: ${directUrl}`);
+      return {
+        url: directUrl,
+        label: 'PixelDrain Fast Stream',
+        headers: {
+          'User-Agent': BROWSER_UA,
+        },
+      };
+    } catch {
+      console.warn(`[HubCloud] ⚠️ Priority 4: All PixelDrain candidate IDs expired/unavailable`);
     }
-    console.warn(`[HubCloud] ⚠️ Priority 4: PixelDrain file ${fileId} expired (404), skipping...`);
   }
 
   // Priority 5: 10Gbps Server / Pixel HubCloud / Google CDN Streams
@@ -312,6 +351,7 @@ export async function resolveHubCloudStream(
 
       const finalUrl = probeRes.url || '';
       const status = probeRes.status;
+      await probeRes.body?.cancel().catch(() => {});
       controller.abort();
       clearTimeout(timer);
 
@@ -326,13 +366,20 @@ export async function resolveHubCloudStream(
       if (linkMatch) {
         const directUrl = sanitizeStreamUrl(decodeURIComponent(linkMatch[1]));
         console.log(`[HubCloud] 🎯 Priority 5 MATCH! Unwrapped direct CDN link: ${directUrl}`);
+        const omitReferer =
+          directUrl.includes('googleusercontent.com') ||
+          directUrl.includes('cloudflarestorage.com') ||
+          directUrl.includes('.r2.dev') ||
+          directUrl.includes('pixeldrain.');
         return {
           url: directUrl,
           label: '10Gbps Fast Stream',
-          headers: {
-            'User-Agent': BROWSER_UA,
-            Referer: redirectUrl,
-          },
+          headers: omitReferer
+            ? { 'User-Agent': BROWSER_UA }
+            : {
+                'User-Agent': BROWSER_UA,
+                Referer: redirectUrl,
+              },
         };
       }
 
@@ -344,13 +391,20 @@ export async function resolveHubCloudStream(
       ) {
         const cleanFinal = sanitizeStreamUrl(finalUrl);
         console.log(`[HubCloud] 🎯 Priority 5 MATCH! Destination CDN URL: ${cleanFinal}`);
+        const omitReferer =
+          cleanFinal.includes('googleusercontent.com') ||
+          cleanFinal.includes('cloudflarestorage.com') ||
+          cleanFinal.includes('.r2.dev') ||
+          cleanFinal.includes('pixeldrain.');
         return {
           url: cleanFinal,
           label: '10Gbps Fast Stream',
-          headers: {
-            'User-Agent': BROWSER_UA,
-            Referer: redirectUrl,
-          },
+          headers: omitReferer
+            ? { 'User-Agent': BROWSER_UA }
+            : {
+                'User-Agent': BROWSER_UA,
+                Referer: redirectUrl,
+              },
         };
       }
     } catch (e: any) {

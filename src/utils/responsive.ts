@@ -1,10 +1,14 @@
 import { Platform, useWindowDimensions } from 'react-native';
 
+export type LayoutBreakpoint = 'compact' | 'medium' | 'expanded';
+
 export interface ResponsiveLayout {
   width: number;
   height: number;
+  breakpoint: LayoutBreakpoint;
   isTV: boolean;
   isWide: boolean;
+  isCompact: boolean;
   isLandscape: boolean;
   sidebarWidth: number;
   contentWidth: number;
@@ -17,17 +21,19 @@ export interface ResponsiveLayout {
 
 /**
  * Reactive layout hook replacing stale module-level Dimensions.get('window') constants.
- * Distinguishes true Android TV (`Platform.isTV`) from wide tablets/desktops (`width > 800`).
+ * Breakpoints aligned with Luminous Circuit Theater mobile/tablet/TV targets.
  */
-export function useResponsiveLayout(mobilePadding = 12): ResponsiveLayout {
+export function useResponsiveLayout(mobilePadding = 16): ResponsiveLayout {
   const { width, height } = useWindowDimensions();
   const isTV = Platform.isTV;
-  const isWide = isTV || width > 800;
+  const breakpoint: LayoutBreakpoint =
+    isTV || width >= 1025 ? 'expanded' : width >= 641 ? 'medium' : 'compact';
+  const isWide = isTV || width >= 800;
   const sidebarWidth = isWide ? 76 : 0;
   const contentWidth = Math.max(240, width - sidebarWidth);
-  const numColumns = isWide ? (width >= 1100 ? 6 : 5) : 3;
-  const cardSpacing = isWide ? 14 : 8;
-  const horizontalPadding = isWide ? 20 : mobilePadding;
+  const numColumns = breakpoint === 'expanded' ? (width >= 1150 ? 6 : 5) : breakpoint === 'medium' ? 4 : 3;
+  const cardSpacing = isWide ? 14 : 10;
+  const horizontalPadding = isWide ? 24 : mobilePadding;
   const cardWidth = Math.floor(
     (contentWidth - horizontalPadding * 2 - cardSpacing * (numColumns - 1)) / numColumns
   );
@@ -35,8 +41,10 @@ export function useResponsiveLayout(mobilePadding = 12): ResponsiveLayout {
   return {
     width,
     height,
+    breakpoint,
     isTV,
     isWide,
+    isCompact: breakpoint === 'compact',
     isLandscape: width > height,
     sidebarWidth,
     contentWidth,

@@ -8,10 +8,11 @@ import {
   setPendingPlayerSession,
   getPendingPlayerSession,
   clearPendingPlayerSession,
+  sortReleasesByPreference,
 } from '../src/utils';
 import { AggregatorService } from '../src/providers/aggregator';
 import { resolveShortenerUrl } from '../src/providers/hdhub4u/resolver';
-import { DownloadItem } from '../src/types';
+import { DownloadItem, Release } from '../src/types';
 
 function makeDownload(overrides: Partial<DownloadItem> = {}): DownloadItem {
   return {
@@ -246,6 +247,147 @@ describe('AggregatorService.probeStream', () => {
       globalThis.fetch = origFetch;
     }
   });
+
+  it('returns immediately on Candidate 1 when HTTP 206 seekable without scanning fallbacks', async () => {
+    const aggregator = new AggregatorService();
+    const origFetch = globalThis.fetch;
+    let resolvedCount = 0;
+
+    const fourk = aggregator.getProvider('fourkhdhub')!;
+    fourk.resolveStream = async (rel: Release) => {
+      resolvedCount++;
+      return {
+        provider: 'fourkhdhub',
+        url: 'https://bucket.r2.cloudflarestorage.com/hex/fast-seekable.mkv',
+        sourceLabel: 'Cloudflare R2 Fast Stream',
+        title: rel.filename,
+      };
+    };
+
+    try {
+      globalThis.fetch = (async () =>
+        new Response(null, {
+          status: 206,
+          headers: { 'content-range': 'bytes 0-10/1000', 'accept-ranges': 'bytes' },
+        })) as unknown as typeof fetch;
+      const candidates: Release[] = [
+        {
+          provider: 'fourkhdhub',
+          filename: 'Fast.1080p.HEVC.mkv',
+          quality: '1080p',
+          resolution: 1080,
+          mirrors: [{ label: 'M1', resolverUrl: 'https://m1' }],
+        },
+        {
+          provider: 'fourkhdhub',
+          filename: 'Heavy.1080p.REMUX.mkv',
+          quality: '1080p',
+          resolution: 1080,
+          mirrors: [{ label: 'M2', resolverUrl: 'https://m2' }],
+        },
+      ];
+      const src = await aggregator.resolveWithFallback(candidates);
+      expect(resolvedCount).toBe(1);
+      expect(src.isSeekable).toBe(true);
+      expect(src.url).toContain('r2.cloudflarestorage.com');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('upgrades from unseekable HTTP 200 Candidate 1 to seekable HTTP 206 Candidate 2 and caps fallback scans at 3', async () => {
+    const aggregator = new AggregatorService();
+    const origFetch = globalThis.fetch;
+
+    const fourk = aggregator.getProvider('fourkhdhub')!;
+    fourk.resolveStream = async (rel: Release) => ({
+      provider: 'fourkhdhub',
+      url:
+        rel.filename.includes('Seekable')
+          ? 'https://pixeldrain.dev/api/file/TestSeek1?download'
+          : 'https://video-downloads.googleusercontent.com/ADGPM2-unseekable',
+      sourceLabel: 'Test Mirror',
+      title: rel.filename,
+    });
+
+    try {
+      globalThis.fetch = (async (input: any) => {
+        const u = String(input);
+        if (u.includes('pixeldrain')) {
+          return new Response(null, {
+            status: 206,
+            headers: { 'content-range': 'bytes 0-10/5000', 'accept-ranges': 'bytes' },
+          });
+        }
+        return new Response(null, { status: 200 });
+      }) as unknown as typeof fetch;
+
+      const src = await aggregator.resolveWithFallback([
+        {
+          provider: 'fourkhdhub',
+          filename: 'Movie.2160p.GoogleCDN.mkv',
+          quality: '4K',
+          resolution: 2160,
+          mirrors: [{ label: 'M1', resolverUrl: 'https://m1' }],
+        },
+        {
+          provider: 'fourkhdhub',
+          filename: 'Movie.1080p.Seekable.mkv',
+          quality: '1080p',
+          resolution: 1080,
+          mirrors: [{ label: 'M2', resolverUrl: 'https://m2' }],
+        },
+        {
+          provider: 'fourkhdhub',
+          filename: 'Movie.720p.Extra.mkv',
+          quality: '720p',
+          resolution: 720,
+          mirrors: [{ label: 'M3', resolverUrl: 'https://m3' }],
+        },
+      ]);
+      expect(src.isSeekable).toBe(true);
+      expect(src.url).toContain('pixeldrain.dev');
+
+      // When all candidates return unseekable HTTP 200, stop scanning after 3 and fall back to Candidate 1
+      let resolveCount = 0;
+      fourk.resolveStream = async (rel: Release) => {
+        resolveCount++;
+        return {
+          provider: 'fourkhdhub',
+          url: `https://video-downloads.googleusercontent.com/ADGPM2-${resolveCount}`,
+          sourceLabel: '10Gbps Fast Stream',
+          title: rel.filename,
+        };
+      };
+      const fallbackSrc = await aggregator.resolveWithFallback([
+        { provider: 'fourkhdhub', filename: 'C1', quality: '4K', resolution: 2160, mirrors: [{ label: 'M', resolverUrl: 'https://m1' }] },
+        { provider: 'fourkhdhub', filename: 'C2', quality: '1080p', resolution: 1080, mirrors: [{ label: 'M', resolverUrl: 'https://m2' }] },
+        { provider: 'fourkhdhub', filename: 'C3', quality: '720p', resolution: 720, mirrors: [{ label: 'M', resolverUrl: 'https://m3' }] },
+        { provider: 'fourkhdhub', filename: 'C4', quality: '480p', resolution: 480, mirrors: [{ label: 'M', resolverUrl: 'https://m4' }] },
+      ]);
+      expect(resolveCount).toBe(3);
+      expect(fallbackSrc.isSeekable).toBe(false);
+      expect(fallbackSrc.url).toContain('ADGPM2-1');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('probeStream rejects HTTP 200 HTML error landing pages', async () => {
+    const aggregator = new AggregatorService();
+    const origFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = (async () =>
+        new Response('<html><body>Error</body></html>', {
+          status: 200,
+          headers: { 'content-type': 'text/html; charset=UTF-8' },
+        })) as unknown as typeof fetch;
+      const res = await aggregator.probeStream('https://cdn.example.com/fake.mkv');
+      expect(res.isHealthy).toBe(false);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
 });
 
 describe('Resolver PixelDrain URL Handling', () => {
@@ -253,5 +395,120 @@ describe('Resolver PixelDrain URL Handling', () => {
     const resolved = await resolveShortenerUrl('https://pixeldrain.com/u/AbCdEf12/');
     expect(resolved.url).toBe('https://pixeldrain.dev/api/file/AbCdEf12?download');
     expect(resolved.label).toBe('PixelDrain Direct');
+  });
+});
+
+describe('Release Preference Sorting', () => {
+  const sampleReleases: Release[] = [
+    {
+      provider: 'hdhub4u',
+      filename: 'Movie.2026.720p.Hindi.WEB-DL.mkv',
+      quality: '720p',
+      resolution: 720,
+      audioLanguage: 'Hindi',
+      mirrors: [{ label: 'M1', resolverUrl: 'https://m1' }],
+    },
+    {
+      provider: 'fourkhdhub',
+      filename: 'Movie.2026.2160p.English.HDR.mkv',
+      quality: '4K',
+      resolution: 2160,
+      audioLanguage: 'English',
+      mirrors: [{ label: 'M1', resolverUrl: 'https://m2' }],
+    },
+    {
+      provider: 'hdhub4u',
+      filename: 'Movie.2026.1080p.Hindi.WEB-DL.mkv',
+      quality: '1080p',
+      resolution: 1080,
+      audioLanguage: 'Hindi',
+      mirrors: [{ label: 'M1', resolverUrl: 'https://m3' }],
+    },
+  ];
+
+  it('prioritizes preferred 4K resolution over 1080p/720p', () => {
+    const sorted = sortReleasesByPreference(sampleReleases, '4K', 'Hindi');
+    expect(sorted[0].quality).toBe('4K');
+  });
+
+  it('defaults Auto mode to 1080p first while keeping higher/lower balanced', () => {
+    const sorted = sortReleasesByPreference(sampleReleases, 'Auto', 'Hindi');
+    expect(sorted[0].quality).toBe('1080p');
+  });
+
+  it('prefers matching audio language when two releases share resolution', () => {
+    const tied: Release[] = [
+      { ...sampleReleases[1], quality: '1080p', resolution: 1080, audioLanguage: 'English' },
+      { ...sampleReleases[2], quality: '1080p', resolution: 1080, audioLanguage: 'Hindi' },
+    ];
+    const sorted = sortReleasesByPreference(tied, '1080p', 'Hindi');
+    expect(sorted[0].audioLanguage).toBe('Hindi');
+  });
+
+  it('orders lighter non-REMUX streams ahead of massive REMUX prints in Auto mode', () => {
+    const prints: Release[] = [
+      {
+        ...sampleReleases[2],
+        filename: 'Movie.2026.1080p.BluRay.REMUX.Hindi.mkv',
+        releaseName: 'Movie.2026.1080p.BluRay.REMUX.Hindi.mkv',
+      },
+      {
+        ...sampleReleases[2],
+        filename: 'Movie.2026.1080p.HEVC.Hindi.mkv',
+        releaseName: 'Movie.2026.1080p.HEVC.Hindi.mkv',
+      },
+    ];
+    const sorted = sortReleasesByPreference(prints, 'Auto', 'Hindi');
+    expect(sorted[0].filename).toContain('HEVC');
+  });
+});
+
+describe('AggregatorService.browseCategory genre queries', () => {
+  it('queries both providers with distinct mapped genre terms instead of falling back to browse()', async () => {
+    const aggregator = new AggregatorService();
+    const fourkCalls: string[] = [];
+    const hdhubCalls: string[] = [];
+    let browseCalled = 0;
+
+    const fourk = aggregator.getProvider('fourkhdhub')!;
+    const hdhub = aggregator.getProvider('hdhub4u')!;
+
+    fourk.browse = async () => {
+      browseCalled++;
+      return [];
+    };
+    fourk.search = async (q: string) => {
+      fourkCalls.push(q);
+      return [
+        {
+          id: { provider: 'fourkhdhub', value: `https://4k.example/${q}` },
+          title: `${q} Showcase`,
+          mediaType: 'movie',
+          year: '2026',
+          availableProviders: ['fourkhdhub'],
+        },
+      ];
+    };
+    hdhub.search = async (q: string) => {
+      hdhubCalls.push(q);
+      return [
+        {
+          id: { provider: 'hdhub4u', value: `https://hd.example/${q}` },
+          title: `${q} Special`,
+          mediaType: 'movie',
+          year: '2026',
+          availableProviders: ['hdhub4u'],
+        },
+      ];
+    };
+
+    const scifiItems = await aggregator.browseCategory('all', 1, 'scifi');
+    const thrillerItems = await aggregator.browseCategory('all', 1, 'thriller');
+
+    expect(browseCalled).toBe(0);
+    expect(fourkCalls).toEqual(['Sci-Fi', 'Thriller']);
+    expect(hdhubCalls).toEqual(['Sci-Fi', 'Thriller']);
+    expect(scifiItems[0].title).toContain('Sci-Fi');
+    expect(thrillerItems[0].title).toContain('Thriller');
   });
 });

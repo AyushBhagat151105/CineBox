@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { THEME } from '@/constants/theme';
 
 interface QualityBadgeProps {
   quality: string;
@@ -10,30 +11,27 @@ export const QualityBadge: React.FC<QualityBadgeProps> = ({ quality, isDualAudio
   const is4K = /4k|2160/i.test(quality);
   const is1080 = /1080/i.test(quality);
 
-  let bg = '#252530';
-  let textColor = '#e0e0ec';
-  let label = quality;
-
-  if (is4K) {
-    bg = '#f59e0b';
-    textColor = '#000000';
-    label = '4K UHD';
-  } else if (is1080) {
-    bg = '#3b82f6';
-    textColor = '#ffffff';
-    label = '1080p FHD';
-  }
+  const label = is4K ? '4K UHD' : is1080 ? '1080p' : quality;
+  const inkColor = is4K
+    ? THEME.colors.headingLight
+    : is1080
+      ? THEME.colors.headingBlue
+      : THEME.colors.actionInk;
 
   return (
     <View style={styles.container}>
-      <View style={[styles.badge, { backgroundColor: bg }]}>
-        <Text style={[styles.text, { color: textColor }]}>{label}</Text>
+      <View
+        style={[
+          styles.badge,
+          is4K && styles.badgeGlint,
+        ]}>
+        <Text style={[styles.text, { color: inkColor }]}>{label}</Text>
       </View>
-      {isDualAudio && (
-        <View style={[styles.badge, styles.dualAudio]}>
-          <Text style={styles.dualText}>DUAL AUDIO</Text>
+      {isDualAudio ? (
+        <View style={styles.dualAudio}>
+          <Text style={styles.dualText}>Dual Audio</Text>
         </View>
-      )}
+      ) : null}
     </View>
   );
 };
@@ -42,26 +40,35 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 6,
   },
   badge: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: THEME.borderRadius.full,
+    backgroundColor: THEME.colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: THEME.colors.capsuleBorder,
+  },
+  badgeGlint: {
+    borderColor: 'rgba(194, 204, 255, 0.34)',
   },
   text: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.5,
+    fontSize: 10.5,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
   dualAudio: {
-    backgroundColor: 'rgba(16, 185, 129, 0.2)',
-    borderColor: '#10b981',
-    borderWidth: 0.8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: THEME.borderRadius.full,
+    backgroundColor: THEME.colors.successMuted,
+    borderWidth: 1,
+    borderColor: 'rgba(63, 192, 122, 0.3)',
   },
   dualText: {
-    color: '#10b981',
-    fontSize: 9,
-    fontWeight: '700',
+    color: THEME.colors.success,
+    fontSize: 10,
+    fontWeight: '600',
   },
 });

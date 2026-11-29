@@ -1,4 +1,6 @@
+export * from './ui';
 export * from './MovieCard';
+export * from './HeroSpotlightCarousel';
 export * from './ContinueWatchingCard';
 export * from './ProviderBadge';
 export * from './QualityBadge';

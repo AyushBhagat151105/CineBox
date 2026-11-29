@@ -1,5 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { THEME } from '@/constants/theme';
 import { parseReleaseTags } from '@/utils';
 
 interface ReleaseBadgeRowProps {
@@ -9,7 +10,7 @@ interface ReleaseBadgeRowProps {
 }
 
 export const ReleaseBadgeRow: React.FC<ReleaseBadgeRowProps> = React.memo(
-  ({ releaseName, maxTags = 4, excludeResolutions = false }) => {
+  ({ releaseName, maxTags = 3, excludeResolutions = false }) => {
     if (!releaseName) return null;
 
     const { tags } = parseReleaseTags(releaseName);
@@ -23,37 +24,14 @@ export const ReleaseBadgeRow: React.FC<ReleaseBadgeRowProps> = React.memo(
     return (
       <View style={styles.container}>
         {visibleTags.map((tag, idx) => {
-          let badgeStyle = styles.defaultBadge;
-          let textStyle = styles.defaultText;
-
-          if (tag.type === 'imax') {
-            badgeStyle = styles.imaxBadge;
-            textStyle = styles.imaxText;
-          } else if (tag.type === 'remux') {
-            badgeStyle = styles.remuxBadge;
-            textStyle = styles.remuxText;
-          } else if (tag.type === 'resolution') {
-            if (tag.label.includes('4K')) {
-              badgeStyle = styles.fourkBadge;
-              textStyle = styles.fourkText;
-            } else {
-              badgeStyle = styles.hdBadge;
-              textStyle = styles.hdText;
-            }
-          } else if (tag.type === 'hdr') {
-            badgeStyle = styles.hdrBadge;
-            textStyle = styles.hdrText;
-          } else if (tag.type === 'audio') {
-            badgeStyle = styles.audioBadge;
-            textStyle = styles.audioText;
-          } else if (tag.type === 'size') {
-            badgeStyle = styles.sizeBadge;
-            textStyle = styles.sizeText;
-          }
-
+          const isHighlight = tag.type === 'imax' || tag.type === 'remux' || tag.label.includes('4K');
           return (
-            <View key={`${tag.label}_${idx}`} style={[styles.badgeBase, badgeStyle]}>
-              <Text style={[styles.textBase, textStyle]}>{tag.label}</Text>
+            <View
+              key={`${tag.label}_${idx}`}
+              style={[styles.badgeBase, isHighlight && styles.badgeHighlight]}>
+              <Text style={[styles.textBase, isHighlight && styles.textHighlight]}>
+                {tag.label}
+              </Text>
             </View>
           );
         })}
@@ -67,73 +45,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 4,
+    gap: 5,
   },
   badgeBase: {
-    paddingHorizontal: 6,
+    paddingHorizontal: 7,
     paddingVertical: 2,
-    borderRadius: 4,
+    borderRadius: THEME.borderRadius.full,
+    backgroundColor: THEME.colors.surfaceElevated,
     borderWidth: 1,
+    borderColor: THEME.colors.border,
+  },
+  badgeHighlight: {
+    borderColor: 'rgba(194, 204, 255, 0.28)',
   },
   textBase: {
-    fontSize: 9.5,
-    fontWeight: '800',
-    letterSpacing: 0.3,
+    color: THEME.colors.textSecondary,
+    fontSize: 10,
+    fontWeight: '500',
   },
-  defaultBadge: {
-    backgroundColor: '#171924',
-    borderColor: '#292e42',
-  },
-  defaultText: {
-    color: '#94a3b8',
-  },
-  imaxBadge: {
-    backgroundColor: '#271745',
-    borderColor: '#6d28d9',
-  },
-  imaxText: {
-    color: '#c084fc',
-  },
-  remuxBadge: {
-    backgroundColor: '#3b1219',
-    borderColor: '#991b1b',
-  },
-  remuxText: {
-    color: '#f87171',
-  },
-  fourkBadge: {
-    backgroundColor: '#33210a',
-    borderColor: '#b45309',
-  },
-  fourkText: {
-    color: '#fbbf24',
-  },
-  hdBadge: {
-    backgroundColor: '#0c2238',
-    borderColor: '#0284c7',
-  },
-  hdText: {
-    color: '#38bdf8',
-  },
-  hdrBadge: {
-    backgroundColor: '#0f1f3d',
-    borderColor: '#2563eb',
-  },
-  hdrText: {
-    color: '#60a5fa',
-  },
-  audioBadge: {
-    backgroundColor: '#09291f',
-    borderColor: '#059669',
-  },
-  audioText: {
-    color: '#34d399',
-  },
-  sizeBadge: {
-    backgroundColor: '#1a1f2c',
-    borderColor: '#334155',
-  },
-  sizeText: {
-    color: '#cbd5e1',
+  textHighlight: {
+    color: THEME.colors.headingLight,
   },
 });

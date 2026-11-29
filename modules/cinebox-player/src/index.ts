@@ -72,7 +72,8 @@ export interface CineBoxPlayerViewMethods {
     headers?: Record<string, string> | null,
     resumeMs?: number,
     subtitles?: ExternalSubtitleInput[] | null,
-    preferredLanguage?: string | null
+    preferredLanguage?: string | null,
+    isSeekable?: boolean | null
   ): Promise<void>;
   play(): Promise<void>;
   pause(): Promise<void>;

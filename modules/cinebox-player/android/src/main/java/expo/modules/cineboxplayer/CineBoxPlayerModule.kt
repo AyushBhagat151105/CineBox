@@ -146,8 +146,9 @@ class CineBoxPlayerModule : Module() {
                                       headers: Map<String, String>?,
                                       resumeMs: Double,
                                       subtitles: List<Map<String, Any>>?,
-                                      preferredLanguage: String? ->
-        view.loadSource(url, headers, resumeMs, subtitles, preferredLanguage)
+                                      preferredLanguage: String?,
+                                      isSeekable: Boolean? ->
+        view.loadSource(url, headers, resumeMs, subtitles, preferredLanguage, isSeekable ?: true)
       }
 
       AsyncFunction("play") { view: CineBoxPlayerView ->

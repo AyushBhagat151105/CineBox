@@ -117,7 +117,7 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
     return (
       <View style={styles.errorBackdrop}>
         <View style={styles.errorCard}>
-          <Ionicons name="alert-circle" size={40} color="#e50914" />
+          <Ionicons name="alert-circle" size={38} color="#f2637b" />
           <Text style={styles.errorTitle}>
             {errorState.isCodecError ? 'Hardware Decoder Issue' : 'Stream Playback Error'}
           </Text>
@@ -130,8 +130,8 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
               onBlur={() => setFocusedBtn(null)}
               onPress={onOpenExternalPlayer}
               style={[styles.errPrimaryBtn, focusedBtn === 'err_ext' && styles.focusedRing]}>
-              <Ionicons name="open-outline" size={16} color="#ffffff" />
-              <Text style={styles.errBtnText}>Open in External Player</Text>
+              <Ionicons name="open-outline" size={15} color="#d8ecf8" />
+              <Text style={styles.errBtnText}>Open External</Text>
             </Pressable>
             <Pressable
               focusable
@@ -139,7 +139,7 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
               onBlur={() => setFocusedBtn(null)}
               onPress={onRetryStream}
               style={[styles.errSecondaryBtn, focusedBtn === 'err_retry' && styles.focusedRing]}>
-              <Ionicons name="refresh" size={16} color="#ffffff" />
+              <Ionicons name="refresh" size={15} color="#d1e4fa" />
               <Text style={styles.errBtnText}>Retry</Text>
             </Pressable>
             <Pressable
@@ -183,7 +183,7 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
       {/* Center Buffering Indicator (visible even when HUD hidden) */}
       {isBuffering && (
         <View pointerEvents="none" style={styles.centerBuffering}>
-          <ActivityIndicator size="large" color="#e50914" />
+          <ActivityIndicator size="large" color="#98c0ef" />
         </View>
       )}
 
@@ -458,7 +458,7 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
                   onBlur={() => setFocusedBtn(null)}
                   onPress={onPlayNextEpisode}
                   style={[styles.nextEpBtn, focusedBtn === 'next' && styles.focusedRing]}>
-                  <Ionicons name="play-skip-forward" size={15} color="#000000" />
+                  <Ionicons name="play-skip-forward" size={14} color="#d8ecf8" />
                   <Text style={styles.nextEpBtnText}>Next Ep</Text>
                 </Pressable>
               )}
@@ -490,7 +490,7 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
               onBlur={() => setFocusedBtn(null)}
               onPress={onPlayNextEpisode}
               style={[styles.upNextPlayBtn, focusedBtn === 'up_play' && styles.focusedRing]}>
-              <Ionicons name="play" size={14} color="#000000" />
+              <Ionicons name="play" size={13} color="#d8ecf8" />
               <Text style={styles.upNextPlayText}>Play Now</Text>
             </Pressable>
           </View>
@@ -503,7 +503,7 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
 const styles = StyleSheet.create({
   hudContainer: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(0, 0, 0, 0.42)',
+    backgroundColor: 'rgba(5, 6, 15, 0.45)',
     justifyContent: 'space-between',
   },
   topBar: {
@@ -524,43 +524,43 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   iconCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: 'rgba(15, 15, 22, 0.72)',
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(16, 18, 29, 0.78)',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(186, 215, 247, 0.16)',
   },
   topPillBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 16,
-    backgroundColor: 'rgba(15, 15, 22, 0.72)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
+    paddingHorizontal: 12,
+    height: 36,
+    borderRadius: 9999,
+    backgroundColor: 'rgba(16, 18, 29, 0.78)',
+    borderWidth: 1,
+    borderColor: 'rgba(186, 215, 247, 0.16)',
   },
   topPillText: {
-    color: '#ffffff',
-    fontSize: 11,
-    fontWeight: '800',
+    color: '#d1e4fa',
+    fontSize: 11.5,
+    fontWeight: '600',
   },
   titleBlock: {
     flex: 1,
   },
   titleText: {
-    color: '#ffffff',
+    color: '#d8ecf8',
     fontSize: 15,
-    fontWeight: '800',
+    fontWeight: '600',
   },
   subTitleText: {
-    color: '#d1d5db',
+    color: '#9da7ba',
     fontSize: 11.5,
-    fontWeight: '600',
+    fontWeight: '500',
   },
   centerRow: {
     flexDirection: 'row',
@@ -569,30 +569,31 @@ const styles = StyleSheet.create({
     gap: 44,
   },
   transportBtn: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: 'rgba(15, 15, 22, 0.65)',
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: 'rgba(9, 10, 20, 0.78)',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(186, 215, 247, 0.18)',
   },
   skipBadgeText: {
-    color: '#ffffff',
+    color: '#d1e4fa',
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '700',
     marginTop: 1,
+    fontVariant: ['tabular-nums'],
   },
   playPauseBtn: {
     width: 68,
     height: 68,
     borderRadius: 34,
-    backgroundColor: 'rgba(229, 9, 20, 0.9)',
+    backgroundColor: 'rgba(16, 18, 29, 0.88)',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: 'rgba(255, 255, 255, 0.25)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(194, 204, 255, 0.38)',
   },
   disabledControl: {
     opacity: 0.4,
@@ -606,15 +607,15 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   timeText: {
-    color: '#f3f4f6',
+    color: '#d8ecf8',
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
   unseekableWarn: {
-    color: '#fbbf24',
+    color: '#e5a93b',
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   bottomActions: {
     flexDirection: 'row',
@@ -626,35 +627,35 @@ const styles = StyleSheet.create({
   drawerBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: 'rgba(15, 15, 22, 0.75)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.14)',
+    gap: 6,
+    paddingHorizontal: 12,
+    height: 36,
+    borderRadius: 9999,
+    backgroundColor: 'rgba(16, 18, 29, 0.8)',
+    borderWidth: 1,
+    borderColor: 'rgba(186, 215, 247, 0.16)',
   },
   drawerBtnText: {
-    color: '#ffffff',
+    color: '#d1e4fa',
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   nextEpBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: '#ffffff',
+    paddingHorizontal: 14,
+    height: 36,
+    borderRadius: 9999,
+    backgroundColor: 'rgba(186, 214, 247, 0.14)',
     marginLeft: 'auto',
-    borderWidth: 1.5,
-    borderColor: 'transparent',
+    borderWidth: 1,
+    borderColor: 'rgba(194, 204, 255, 0.34)',
   },
   nextEpBtnText: {
-    color: '#000000',
+    color: '#d8ecf8',
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '600',
   },
   centerBuffering: {
     ...StyleSheet.absoluteFill,
@@ -672,17 +673,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(12, 12, 18, 0.85)',
+    backgroundColor: 'rgba(9, 10, 20, 0.9)',
     paddingHorizontal: 16,
     paddingVertical: 9,
-    borderRadius: 22,
+    borderRadius: 9999,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
+    borderColor: 'rgba(216, 236, 248, 0.2)',
   },
   feedbackText: {
-    color: '#ffffff',
+    color: '#d8ecf8',
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
   lockContainer: {
     ...StyleSheet.absoluteFill,
@@ -695,39 +697,40 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: 20,
-    backgroundColor: 'rgba(15, 15, 22, 0.85)',
+    height: 38,
+    borderRadius: 9999,
+    backgroundColor: 'rgba(9, 10, 20, 0.9)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.25)',
+    borderColor: 'rgba(216, 236, 248, 0.2)',
   },
   unlockText: {
-    color: '#ffffff',
+    color: '#d1e4fa',
     fontSize: 12.5,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   upNextCard: {
     position: 'absolute',
     right: 22,
     bottom: 84,
-    width: 240,
-    padding: 14,
-    borderRadius: 12,
-    backgroundColor: 'rgba(16, 16, 24, 0.94)',
+    width: 248,
+    padding: 15,
+    borderRadius: 20,
+    backgroundColor: 'rgba(9, 10, 20, 0.95)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
+    borderColor: 'rgba(216, 236, 248, 0.2)',
     gap: 6,
   },
   upNextLabel: {
-    color: '#f59e0b',
+    color: '#98c0ef',
     fontSize: 10.5,
-    fontWeight: '800',
-    letterSpacing: 0.6,
+    fontWeight: '600',
+    letterSpacing: 0.4,
+    fontVariant: ['tabular-nums'],
   },
   upNextTitle: {
-    color: '#ffffff',
+    color: '#d8ecf8',
     fontSize: 13.5,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   upNextActions: {
     flexDirection: 'row',
@@ -736,38 +739,39 @@ const styles = StyleSheet.create({
   },
   upNextCancelBtn: {
     flex: 1,
-    paddingVertical: 7,
-    borderRadius: 8,
-    backgroundColor: '#252536',
+    height: 34,
+    borderRadius: 9999,
+    backgroundColor: '#10121d',
     alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: 'transparent',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#1b1e2a',
   },
   upNextCancelText: {
-    color: '#d1d5db',
+    color: '#9da7ba',
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   upNextPlayBtn: {
     flex: 1.2,
     flexDirection: 'row',
-    gap: 4,
-    paddingVertical: 7,
-    borderRadius: 8,
-    backgroundColor: '#ffffff',
+    gap: 5,
+    height: 34,
+    borderRadius: 9999,
+    backgroundColor: 'rgba(186, 214, 247, 0.14)',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: 'transparent',
+    borderWidth: 1,
+    borderColor: 'rgba(194, 204, 255, 0.36)',
   },
   upNextPlayText: {
-    color: '#000000',
+    color: '#d8ecf8',
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '600',
   },
   errorBackdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(8, 8, 12, 0.92)',
+    backgroundColor: 'rgba(5, 6, 15, 0.94)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
@@ -775,21 +779,21 @@ const styles = StyleSheet.create({
   errorCard: {
     width: '90%',
     maxWidth: 420,
-    backgroundColor: '#14141e',
-    borderRadius: 16,
+    backgroundColor: '#090a14',
+    borderRadius: 24,
     borderWidth: 1,
-    borderColor: '#2a2a3e',
-    padding: 20,
+    borderColor: '#1b1e2a',
+    padding: 22,
     alignItems: 'center',
     gap: 10,
   },
   errorTitle: {
-    color: '#ffffff',
+    color: '#d8ecf8',
     fontSize: 17,
-    fontWeight: '800',
+    fontWeight: '600',
   },
   errorMsg: {
-    color: '#9ca3af',
+    color: '#9da7ba',
     fontSize: 13,
     textAlign: 'center',
   },
@@ -797,38 +801,38 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
-    gap: 10,
+    gap: 8,
     marginTop: 8,
   },
   errPrimaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 10,
-    backgroundColor: '#e50914',
-    borderWidth: 1.5,
-    borderColor: 'transparent',
+    paddingHorizontal: 16,
+    height: 38,
+    borderRadius: 9999,
+    backgroundColor: 'rgba(186, 214, 247, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(194, 204, 255, 0.36)',
   },
   errSecondaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 10,
-    backgroundColor: '#242436',
-    borderWidth: 1.5,
-    borderColor: 'transparent',
+    height: 38,
+    borderRadius: 9999,
+    backgroundColor: '#10121d',
+    borderWidth: 1,
+    borderColor: '#1b1e2a',
   },
   errBtnText: {
-    color: '#ffffff',
+    color: '#d1e4fa',
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   focusedRing: {
-    borderColor: '#ffffff',
+    borderColor: '#c2ccff',
     borderWidth: 2,
   },
 });

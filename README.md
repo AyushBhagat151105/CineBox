@@ -4,17 +4,17 @@
 
 > **The Next-Generation Cinematic Streaming & Federated Media Aggregator for Android**
 
-[![Release](https://img.shields.io/github/v/release/AyushBhagat151105/CineBox?color=e50914&label=Latest%20Release&style=for-the-badge&logo=android)](https://github.com/AyushBhagat151105/CineBox/releases/latest)
-[![Build](https://img.shields.io/github/actions/workflow/status/AyushBhagat151105/CineBox/release.yml?style=for-the-badge&label=CI%2FCD%20Build&color=00d26a)](https://github.com/AyushBhagat151105/CineBox/actions)
-[![React Native](https://img.shields.io/badge/React%20Native-0.88.0-61dafb?style=for-the-badge&logo=react)](https://reactnative.dev/)
-[![Expo SDK](https://img.shields.io/badge/Expo%20SDK-58.0-black?style=for-the-badge&logo=expo)](https://expo.dev/)
-[![Player](https://img.shields.io/badge/Player-Media3%20%2B%20FFmpeg-e50914?style=for-the-badge&logo=android)](docs/VLC_PLAYER.md)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=for-the-badge)](LICENSE-APACHE)
+[![Release](https://img.shields.io/github/v/release/AyushBhagat151105/CineBox?color=98c0ef&label=Latest%20Release&style=for-the-badge&logo=android&logoColor=05060f)](https://github.com/AyushBhagat151105/CineBox/releases/latest)
+[![Build](https://img.shields.io/github/actions/workflow/status/AyushBhagat151105/CineBox/release.yml?style=for-the-badge&label=CI%2FCD%20Build&color=3fc07a)](https://github.com/AyushBhagat151105/CineBox/actions)
+[![React Native](https://img.shields.io/badge/React%20Native-0.88.0-d8ecf8?style=for-the-badge&logo=react&logoColor=05060f)](https://reactnative.dev/)
+[![Expo SDK](https://img.shields.io/badge/Expo%20SDK-58.0-10121d?style=for-the-badge&logo=expo&logoColor=d8ecf8)](https://expo.dev/)
+[![Player](https://img.shields.io/badge/Player-Media3%20%2B%20FFmpeg-663af3?style=for-the-badge&logo=android&logoColor=white)](docs/VLC_PLAYER.md)
+[![License: MIT](https://img.shields.io/badge/License-MIT-98c0ef?style=for-the-badge)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-98c0ef?style=for-the-badge)](LICENSE-APACHE)
 
-[![Download APK](https://img.shields.io/badge/Download-CineBox_v2.0.6.apk-e50914?style=for-the-badge&logo=android&logoColor=white)](https://github.com/AyushBhagat151105/CineBox/releases/latest)
-[![Official Website](https://img.shields.io/badge/Website-cine--box--aggregator.vercel.app-e50914?style=for-the-badge&logo=vercel&logoColor=white)](https://cine-box-aggregator.vercel.app)
-[![Documentation](https://img.shields.io/badge/Explore-Documentation-222230?style=for-the-badge&logo=bookstack&logoColor=white)](#-documentation-index)
+[![Download APK](https://img.shields.io/badge/Download-CineBox_v2.0.6.apk-98c0ef?style=for-the-badge&logo=android&logoColor=05060f)](https://github.com/AyushBhagat151105/CineBox/releases/latest)
+[![Official Website](https://img.shields.io/badge/Website-cine--box--aggregator.vercel.app-10121d?style=for-the-badge&logo=vercel&logoColor=d8ecf8)](https://cine-box-aggregator.vercel.app)
+[![Documentation](https://img.shields.io/badge/Explore-Documentation-1b1e2a?style=for-the-badge&logo=bookstack&logoColor=d1e4fa)](#-documentation-index)
 
 ---
 

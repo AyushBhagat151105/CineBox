@@ -1,45 +1,57 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  FlatList,
-  Pressable,
-  Image,
   Alert,
-  ActivityIndicator,
+  FlatList,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useAppStore } from '@/store';
 import { downloaderService, formatBytes } from '@/services/downloader';
-import { DownloadItem } from '@/types';
+import { CatalogItem, DownloadItem } from '@/types';
+import { THEME } from '@/constants/theme';
 import { cleanDisplayTitle } from '@/utils';
+import { useResponsiveLayout } from '@/utils/responsive';
+import {
+  CircuitBackdrop,
+  FrostHeading,
+  GlowingCapsule,
+  LuminousGlassCard,
+  MovieCard,
+  RuledEyebrow,
+  ScaleProgressBar,
+} from '@/components';
 
-type FilterTab = 'all' | 'completed' | 'active';
+type FilterTab = 'all' | 'completed' | 'active' | 'saved';
 
 export default function DownloadsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { numColumns, cardSpacing, horizontalPadding, cardWidth, cardHeight } =
+    useResponsiveLayout(16);
 
   const downloads = useAppStore((s) => s.downloads);
-  const clearCompleted = useAppStore((s) => s.clearCompletedDownloads);
+  const favorites = useAppStore((s) => s.favorites);
 
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
   const [freeSpaceBytes, setFreeSpaceBytes] = useState<number>(0);
   const [focusedId, setFocusedId] = useState<string | null>(null);
-  const [focusedTab, setFocusedTab] = useState<FilterTab | null>(null);
 
-  // Refresh free disk storage space
   const refreshStorage = async () => {
     const space = await downloaderService.getFreeDiskSpace();
     setFreeSpaceBytes(space);
   };
 
-  const hasActiveDownloads = useMemo(() => {
-    return downloads.some((d) => d.status === 'downloading');
-  }, [downloads]);
+  const hasActiveDownloads = useMemo(
+    () => downloads.some((d) => d.status === 'downloading'),
+    [downloads]
+  );
 
   useEffect(() => {
     refreshStorage();
@@ -48,7 +60,6 @@ export default function DownloadsScreen() {
     return () => clearInterval(interval);
   }, [hasActiveDownloads]);
 
-  // Compute storage used by CineBox downloads
   const totalDownloadedBytes = useMemo(() => {
     return downloads.reduce((acc, item) => {
       if (item.status === 'completed') {
@@ -58,42 +69,49 @@ export default function DownloadsScreen() {
     }, 0);
   }, [downloads]);
 
-  // Filtered download items
   const filteredDownloads = useMemo(() => {
-    if (activeTab === 'completed') {
-      return downloads.filter((d) => d.status === 'completed');
-    }
-    if (activeTab === 'active') {
-      return downloads.filter((d) => d.status !== 'completed');
-    }
+    if (activeTab === 'completed') return downloads.filter((d) => d.status === 'completed');
+    if (activeTab === 'active') return downloads.filter((d) => d.status !== 'completed');
     return downloads;
   }, [downloads, activeTab]);
 
-  const activeCount = useMemo(() => {
-    return downloads.filter((d) => d.status !== 'completed').length;
-  }, [downloads]);
+  const activeCount = useMemo(
+    () => downloads.filter((d) => d.status !== 'completed').length,
+    [downloads]
+  );
+  const completedCount = useMemo(
+    () => downloads.filter((d) => d.status === 'completed').length,
+    [downloads]
+  );
 
-  const completedCount = useMemo(() => {
-    return downloads.filter((d) => d.status === 'completed').length;
-  }, [downloads]);
+  const activeDownloadItem = useMemo(
+    () => downloads.find((d) => d.status === 'downloading'),
+    [downloads]
+  );
+
+  const savedCatalogItems: CatalogItem[] = useMemo(
+    () =>
+      favorites.map((f) => ({
+        id: { provider: f.provider, value: f.mediaId },
+        title: f.title,
+        mediaType: f.mediaType,
+        year: f.year,
+        posterUrl: f.posterUrl,
+        availableProviders: [f.provider],
+      })),
+    [favorites]
+  );
 
   const handlePlay = async (item: DownloadItem) => {
-    console.log(`[DownloadsScreen] ▶️ Play requested for: "${item.title}"`);
     await downloaderService.playOffline(item);
-  };
-
-  const handlePause = async (id: string) => {
-    await downloaderService.pauseDownload(id);
-  };
-
-  const handleResume = async (id: string) => {
-    await downloaderService.resumeDownload(id);
   };
 
   const handleDelete = (item: DownloadItem) => {
     Alert.alert(
-      'Delete Download',
-      `Delete "${cleanDisplayTitle(item.title)}" from local storage? This will free up ${formatBytes(item.bytesWritten || item.totalBytes || 0)}.`,
+      'Delete from Vault',
+      `Remove "${cleanDisplayTitle(item.title)}" from local storage? (${formatBytes(
+        item.bytesWritten || item.totalBytes || 0
+      )})`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -115,12 +133,12 @@ export default function DownloadsScreen() {
   const handleClearCompleted = () => {
     if (completedCount === 0) return;
     Alert.alert(
-      'Clear All Completed',
-      'Do you want to delete all completed downloaded videos from device storage?',
+      'Clear Offline Files',
+      'Delete all completed offline videos from device storage?',
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Delete All',
+          text: 'Delete all',
           style: 'destructive',
           onPress: async () => {
             for (const item of downloads) {
@@ -146,292 +164,310 @@ export default function DownloadsScreen() {
     const posterSource = item.localPosterUri
       ? { uri: item.localPosterUri }
       : item.posterUrl
-      ? { uri: item.posterUrl }
-      : null;
+        ? { uri: item.posterUrl }
+        : null;
 
     const displaySize = item.sizeFormatted || formatBytes(item.totalBytes || item.bytesWritten || 0);
+    const barProgress = isCompleted
+      ? 1
+      : isQueued
+        ? 0.08
+        : Math.max(0.02, Math.min(1, (item.progressPercent || 0) / 100));
+
+    const barColor = isCompleted
+      ? THEME.colors.success
+      : isFailed
+        ? THEME.colors.error
+        : isPaused
+          ? THEME.colors.warning
+          : THEME.colors.buttonGlow;
+
+    const statusBadge = isCompleted
+      ? { label: 'Ready offline', color: THEME.colors.success, bg: THEME.colors.successMuted }
+      : isDownloading
+        ? {
+            label: `${item.progressPercent || 0}% · ↓`,
+            color: THEME.colors.buttonGlow,
+            bg: THEME.colors.surfaceElevated,
+          }
+        : isPaused
+          ? { label: 'Paused', color: THEME.colors.warning, bg: THEME.colors.warningMuted }
+          : isFailed
+            ? { label: 'Failed', color: THEME.colors.error, bg: THEME.colors.errorMuted }
+            : { label: 'Queued', color: THEME.colors.headingBlue, bg: THEME.colors.surfaceElevated };
 
     return (
-      <View
-        style={[
-          styles.downloadCard,
-          isCardFocused && styles.downloadCardFocused,
-        ]}>
-        {/* Left Poster Thumbnail */}
-        <Pressable
-          focusable={true}
-          onFocus={() => setFocusedId(item.id)}
-          onBlur={() => setFocusedId((p) => (p === item.id ? null : p))}
-          onPress={() => (isCompleted ? handlePlay(item) : undefined)}
-          style={styles.posterContainer}>
-          {posterSource ? (
-            <Image source={posterSource} style={styles.cardPoster} />
-          ) : (
-            <View style={[styles.cardPoster, styles.posterFallback]}>
-              <Ionicons name="film-outline" size={24} color="#666677" />
-            </View>
-          )}
-          {isCompleted && (
-            <View style={styles.posterPlayOverlay}>
-              <Ionicons name="play" size={20} color="#ffffff" />
-            </View>
-          )}
-        </Pressable>
+      <LuminousGlassCard
+        tone="tile"
+        cornerDots={isCardFocused}
+        glintBorder={isCardFocused}
+        style={styles.downloadCard}>
+        <View style={styles.cardTopRow}>
+          <Pressable
+            focusable={true}
+            onFocus={() => setFocusedId(item.id)}
+            onBlur={() => setFocusedId((p) => (p === item.id ? null : p))}
+            onPress={() => (isCompleted ? handlePlay(item) : undefined)}
+            style={styles.posterContainer}>
+            {posterSource ? (
+              <Image source={posterSource} style={styles.cardPoster} resizeMode="cover" />
+            ) : (
+              <View style={[styles.cardPoster, styles.posterFallback]}>
+                <Ionicons name="film-outline" size={22} color={THEME.colors.textMuted} />
+              </View>
+            )}
+            {isCompleted ? (
+              <View style={styles.posterPlayOverlay}>
+                <Ionicons name="play" size={16} color={THEME.colors.headingLight} />
+              </View>
+            ) : null}
+          </Pressable>
 
-        {/* Center Details */}
-        <View style={styles.cardInfo}>
-          <Text numberOfLines={1} style={styles.cardTitle}>
-            {cleanDisplayTitle(item.title)}
-          </Text>
-
-          <View style={styles.metaRow}>
-            {item.season !== undefined && item.episode !== undefined && (
-              <View style={styles.epTag}>
-                <Text style={styles.epTagText}>
-                  S{item.season} E{item.episode}
+          <View style={styles.cardInfo}>
+            <View style={styles.titleStatusRow}>
+              <Text numberOfLines={1} style={styles.cardTitle}>
+                {cleanDisplayTitle(item.title)}
+              </Text>
+              <View style={[styles.statusPill, { backgroundColor: statusBadge.bg }]}>
+                <Text style={[styles.statusPillText, { color: statusBadge.color }]}>
+                  {statusBadge.label}
                 </Text>
               </View>
-            )}
-            {item.quality && (
-              <View style={styles.qualityTag}>
-                <Text style={styles.qualityTagText}>{item.quality.toUpperCase()}</Text>
+            </View>
+
+            <Text numberOfLines={1} style={styles.metaText}>
+              {[
+                item.season !== undefined && item.episode !== undefined
+                  ? `S${item.season} E${item.episode}`
+                  : undefined,
+                item.quality?.toUpperCase(),
+                displaySize,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </Text>
+
+            <ScaleProgressBar
+              progress={barProgress}
+              height={3}
+              fillColor={barColor}
+              trackColor="rgba(186, 207, 247, 0.12)"
+            />
+
+            <View style={styles.statsActionsRow}>
+              <Text numberOfLines={1} style={styles.speedText}>
+                {isCompleted
+                  ? 'Verified local print'
+                  : isDownloading
+                    ? `${item.downloadSpeed || 'Active'}${
+                        item.estimatedTimeLeft ? ` · ${item.estimatedTimeLeft}` : ''
+                      }`
+                    : isFailed
+                      ? item.error || 'Mirror expired'
+                      : isPaused
+                        ? 'Tap Resume to continue'
+                        : 'Waiting turn in queue'}
+              </Text>
+
+              <View style={styles.cardActions}>
+                {isCompleted ? (
+                  <GlowingCapsule
+                    size="sm"
+                    variant="primary"
+                    icon="play"
+                    label="Play"
+                    onPress={() => handlePlay(item)}
+                  />
+                ) : !isQueued ? (
+                  <GlowingCapsule
+                    size="sm"
+                    variant={isFailed ? 'active' : 'default'}
+                    icon={isDownloading ? 'pause' : isFailed ? 'refresh' : 'play'}
+                    label={isDownloading ? 'Pause' : isFailed ? 'Retry' : 'Resume'}
+                    onPress={() =>
+                      isDownloading
+                        ? downloaderService.pauseDownload(item.id)
+                        : downloaderService.resumeDownload(item.id)
+                    }
+                  />
+                ) : null}
+
+                <GlowingCapsule
+                  size="sm"
+                  variant="ghost"
+                  icon="trash-outline"
+                  onPress={() => handleDelete(item)}
+                  accessibilityLabel={`Delete ${item.title}`}
+                />
               </View>
-            )}
-            <Text style={styles.sizeText}>{displaySize}</Text>
+            </View>
           </View>
-
-          {/* Progress / Status Display */}
-          {isCompleted ? (
-            <View style={styles.statusRow}>
-              <Ionicons name="checkmark-circle" size={14} color="#10b981" />
-              <Text style={styles.readyText}>Ready for offline playback</Text>
-            </View>
-          ) : isQueued ? (
-            <View style={styles.progressContainer}>
-              <View style={styles.progressTrack}>
-                <View
-                  style={[
-                    styles.progressFill,
-                    {
-                      width: '100%',
-                      backgroundColor: '#3b82f6',
-                      opacity: 0.25,
-                    },
-                  ]}
-                />
-              </View>
-
-              <View style={styles.progressStatsRow}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <Ionicons name="time-outline" size={12} color="#60a5fa" />
-                  <Text style={[styles.percentText, { color: '#60a5fa', fontWeight: '700' }]}>
-                    In Queue
-                  </Text>
-                </View>
-                <Text style={styles.speedText}>Waiting turn (step-by-step)</Text>
-              </View>
-            </View>
-          ) : (
-            <View style={styles.progressContainer}>
-              <View style={styles.progressTrack}>
-                <View
-                  style={[
-                    styles.progressFill,
-                    {
-                      width: `${Math.max(2, item.progressPercent || 0)}%`,
-                      backgroundColor: isFailed ? '#ef4444' : isPaused ? '#f59e0b' : '#e50914',
-                    },
-                  ]}
-                />
-              </View>
-
-              <View style={styles.progressStatsRow}>
-                <Text style={styles.percentText}>
-                  {isFailed ? 'Download Failed' : isPaused ? 'Paused' : `${item.progressPercent}%`}
-                </Text>
-                {isDownloading && (
-                  <Text style={styles.speedText}>
-                    {item.downloadSpeed || ''} {item.estimatedTimeLeft ? `• ${item.estimatedTimeLeft}` : ''}
-                  </Text>
-                )}
-                {isFailed && item.error && (
-                  <Text numberOfLines={1} style={styles.errorText}>
-                    {item.error}
-                  </Text>
-                )}
-              </View>
-            </View>
-          )}
         </View>
-
-        {/* Right Action Controls */}
-        <View style={styles.cardActions}>
-          {isCompleted ? (
-            <View style={styles.completedActions}>
-              <Pressable
-                focusable={true}
-                onPress={() => handlePlay(item)}
-                style={({ pressed }) => [styles.playBtn, pressed && styles.btnPressed]}>
-                <Ionicons name="play" size={16} color="#ffffff" />
-                <Text style={styles.playBtnText}>PLAY</Text>
-              </Pressable>
-              <Pressable
-                hitSlop={8}
-                focusable={true}
-                onPress={() => handleDelete(item)}
-                style={styles.iconBtn}>
-                <Ionicons name="trash-outline" size={17} color="#8a8a9e" />
-              </Pressable>
-            </View>
-          ) : (
-            <View style={styles.activeActions}>
-              {isQueued ? (
-                <Pressable
-                  hitSlop={8}
-                  focusable={true}
-                  onPress={() => handleDelete(item)}
-                  style={styles.iconBtn}>
-                  <Ionicons name="close-circle-outline" size={20} color="#8a8a9e" />
-                </Pressable>
-              ) : isDownloading ? (
-                <Pressable
-                  hitSlop={8}
-                  focusable={true}
-                  onPress={() => handlePause(item.id)}
-                  style={styles.controlBtn}>
-                  <Ionicons name="pause" size={17} color="#ffffff" />
-                </Pressable>
-              ) : (
-                <Pressable
-                  hitSlop={8}
-                  focusable={true}
-                  onPress={() => handleResume(item.id)}
-                  style={[styles.controlBtn, styles.resumeBtn]}>
-                  <Ionicons name="play" size={17} color="#ffffff" />
-                </Pressable>
-              )}
-              {!isQueued && (
-                <Pressable
-                  hitSlop={8}
-                  focusable={true}
-                  onPress={() => handleDelete(item)}
-                  style={styles.iconBtn}>
-                  <Ionicons name="close" size={18} color="#8a8a9e" />
-                </Pressable>
-              )}
-            </View>
-          )}
-        </View>
-      </View>
+      </LuminousGlassCard>
     );
   };
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Top Header */}
-      <View style={styles.header}>
-        <View style={styles.headerTitleRow}>
-          <View style={styles.headerBadge}>
-            <Ionicons name="download" size={18} color="#e50914" />
-          </View>
-          <View>
-            <Text style={styles.title}>Downloads</Text>
-            <Text style={styles.subtitle}>Offline watch library & downloads</Text>
-          </View>
+      <View style={[styles.header, { paddingHorizontal: horizontalPadding }]}>
+        <View>
+          <FrostHeading size={22} lineHeight={26}>
+            Vault
+          </FrostHeading>
+          <Text style={styles.subtitle}>Offline library, active queue & saved titles</Text>
         </View>
 
-        {completedCount > 0 && (
-          <Pressable
-            focusable={true}
+        {completedCount > 0 && activeTab !== 'saved' ? (
+          <GlowingCapsule
+            size="sm"
+            variant="danger"
+            icon="trash-outline"
+            label="Clear offline"
             onPress={handleClearCompleted}
-            style={({ pressed }) => [styles.clearAllBtn, pressed && styles.btnPressed]}>
-            <Ionicons name="trash-outline" size={13} color="#8a8a9e" />
-            <Text style={styles.clearAllText}>Clear All</Text>
-          </Pressable>
-        )}
+          />
+        ) : null}
       </View>
 
-      {/* Storage Meter Banner */}
-      <View style={styles.storageBanner}>
-        <View style={styles.storageRow}>
-          <View style={styles.storageInfoLeft}>
-            <Ionicons name="server-outline" size={14} color="#8a8a9e" />
-            <Text style={styles.storageUsedText}>
-              CineBox Offline: <Text style={styles.storageHighlight}>{formatBytes(totalDownloadedBytes)}</Text>
-            </Text>
+      {/* Connected 2x2 Instrument Storage KPI Schematic */}
+      <View style={{ paddingHorizontal: horizontalPadding }}>
+        <LuminousGlassCard tone="glass" radius={THEME.borderRadius.lg} cornerDots style={styles.kpiCard}>
+          <CircuitBackdrop variant="lattice" />
+          <View style={styles.kpiRow}>
+            <View style={[styles.kpiCell, styles.kpiRightBorder, styles.kpiBottomBorder]}>
+              <Text style={styles.kpiLabel}>Vault used</Text>
+              <Text style={styles.kpiValue}>{formatBytes(totalDownloadedBytes)}</Text>
+            </View>
+            <View style={[styles.kpiCell, styles.kpiBottomBorder]}>
+              <Text style={styles.kpiLabel}>Device free</Text>
+              <Text style={styles.kpiValue}>{formatBytes(freeSpaceBytes)}</Text>
+            </View>
           </View>
-          <Text style={styles.storageFreeText}>
-            {formatBytes(freeSpaceBytes)} <Text style={styles.storageFreeSub}>free</Text>
-          </Text>
-        </View>
-      </View>
-
-      {/* Filter Tabs */}
-      <View style={styles.tabsRow}>
-        {[
-          { id: 'all' as FilterTab, label: `All (${downloads.length})` },
-          { id: 'completed' as FilterTab, label: `Downloaded (${completedCount})` },
-          { id: 'active' as FilterTab, label: `Downloading (${activeCount})` },
-        ].map((tab) => {
-          const isActive = activeTab === tab.id;
-          const isFocused = focusedTab === tab.id;
-          return (
-            <Pressable
-              key={tab.id}
-              focusable={true}
-              onFocus={() => setFocusedTab(tab.id)}
-              onBlur={() => setFocusedTab((p) => (p === tab.id ? null : p))}
-              style={[
-                styles.tabPill,
-                isActive && styles.tabPillActive,
-                isFocused && styles.tabPillFocused,
-              ]}
-              onPress={() => setActiveTab(tab.id)}>
-              <Text
-                style={[
-                  styles.tabPillText,
-                  isActive && styles.tabPillTextActive,
-                  isFocused && styles.tabPillTextFocused,
-                ]}>
-                {tab.label}
+          <View style={styles.kpiRow}>
+            <View style={[styles.kpiCell, styles.kpiRightBorder]}>
+              <Text style={styles.kpiLabel}>Active queue</Text>
+              <Text style={styles.kpiValue}>
+                {activeCount}{' '}
+                <Text style={styles.kpiSub}>
+                  {activeDownloadItem?.downloadSpeed
+                    ? `· ${activeDownloadItem.downloadSpeed}`
+                    : activeCount === 1
+                      ? 'item'
+                      : 'items'}
+                </Text>
               </Text>
-            </Pressable>
-          );
-        })}
+            </View>
+            <View style={styles.kpiCell}>
+              <Text style={styles.kpiLabel}>Ready offline</Text>
+              <Text style={styles.kpiValue}>
+                {completedCount} <Text style={styles.kpiSub}>verified</Text>
+              </Text>
+            </View>
+          </View>
+        </LuminousGlassCard>
       </View>
 
-      {/* Downloads List or Empty State */}
-      {filteredDownloads.length > 0 ? (
+      {/* Segmented Filter Capsules */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.tabsScroller}
+        contentContainerStyle={[styles.tabsRow, { paddingHorizontal: horizontalPadding }]}>
+        {(
+          [
+            { id: 'all', label: `All (${downloads.length})` },
+            { id: 'completed', label: `Offline (${completedCount})` },
+            { id: 'active', label: `Queue (${activeCount})` },
+            { id: 'saved', label: `Saved (${favorites.length})` },
+          ] as { id: FilterTab; label: string }[]
+        ).map((tab) => (
+          <GlowingCapsule
+            key={tab.id}
+            size="sm"
+            label={tab.label}
+            active={activeTab === tab.id}
+            onPress={() => setActiveTab(tab.id)}
+          />
+        ))}
+      </ScrollView>
+
+      {activeTab === 'saved' ? (
+        savedCatalogItems.length > 0 ? (
+          <FlatList
+            key={`vault-saved-${numColumns}`}
+            data={savedCatalogItems}
+            keyExtractor={(item) => `${item.id.provider}_${item.id.value}`}
+            numColumns={numColumns}
+            ListHeaderComponent={
+              <View style={styles.eyebrowPad}>
+                <RuledEyebrow label="Saved to Watchlist" />
+              </View>
+            }
+            columnWrapperStyle={[styles.columnWrapper, { gap: cardSpacing }]}
+            contentContainerStyle={[styles.gridContent, { paddingHorizontal: horizontalPadding }]}
+            renderItem={({ item }) => (
+              <MovieCard item={item} width={cardWidth} height={cardHeight} />
+            )}
+          />
+        ) : (
+          <View style={styles.emptyContainer}>
+            <CircuitBackdrop variant="lattice" />
+            <Ionicons name="bookmark-outline" size={42} color={THEME.colors.textMuted} />
+            <Text style={styles.emptyTitle}>Nothing saved yet</Text>
+            <Text style={styles.emptySubtitle}>
+              Tap Add to Vault on Discover or Details to bookmark movies and series here
+            </Text>
+            <GlowingCapsule
+              variant="primary"
+              icon="film-outline"
+              label="Browse Discover"
+              onPress={() => router.push('/(tabs)')}
+            />
+          </View>
+        )
+      ) : filteredDownloads.length > 0 ? (
         <FlatList
           data={filteredDownloads}
           keyExtractor={(item) => item.id}
           renderItem={renderDownloadItem}
-          contentContainerStyle={styles.listContent}
+          ListHeaderComponent={
+            <View style={styles.eyebrowPad}>
+              <RuledEyebrow
+                label={
+                  activeTab === 'completed'
+                    ? 'Verified offline files'
+                    : activeTab === 'active'
+                      ? 'Active & queued transfers'
+                      : 'Vault ledger'
+                }
+              />
+            </View>
+          }
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingHorizontal: horizontalPadding, paddingBottom: insets.bottom + 24 },
+          ]}
           showsVerticalScrollIndicator={false}
         />
       ) : (
         <View style={styles.emptyContainer}>
-          <View style={styles.emptyIconCircle}>
-            <Ionicons name="cloud-download-outline" size={48} color="#38384a" />
-          </View>
+          <CircuitBackdrop variant="lattice" />
+          <Ionicons name="cloud-download-outline" size={44} color={THEME.colors.textMuted} />
           <Text style={styles.emptyTitle}>
             {activeTab === 'completed'
-              ? 'No Completed Downloads'
+              ? 'No offline files yet'
               : activeTab === 'active'
-              ? 'No Active Downloads'
-              : 'No Downloads Yet'}
+                ? 'Queue is idle'
+                : 'Vault is empty'}
           </Text>
           <Text style={styles.emptySubtitle}>
-            Save movies and episodes to watch offline anywhere without an internet connection or buffering.
+            Save movies or full seasons from any Details screen to watch offline cleanly without buffering.
           </Text>
-
-          <Pressable
-            focusable={true}
-            style={({ pressed }) => [styles.exploreBtn, pressed && styles.btnPressed]}
-            onPress={() => router.push('/(tabs)')}>
-            <Ionicons name="film-outline" size={16} color="#ffffff" />
-            <Text style={styles.exploreBtnText}>Browse Movies & Series</Text>
-          </Pressable>
+          <GlowingCapsule
+            variant="primary"
+            icon="film-outline"
+            label="Explore catalog"
+            onPress={() => router.push('/(tabs)')}
+          />
         </View>
       )}
     </View>
@@ -441,351 +477,178 @@ export default function DownloadsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0a0a0f',
+    backgroundColor: THEME.colors.background,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
     paddingVertical: 12,
   },
-  headerTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  headerBadge: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(229, 9, 20, 0.15)',
-    borderWidth: 1,
-    borderColor: 'rgba(229, 9, 20, 0.3)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  title: {
-    color: '#ffffff',
-    fontSize: 18,
-    fontWeight: '800',
-    letterSpacing: 0.3,
-  },
   subtitle: {
-    color: '#8a8a9e',
-    fontSize: 11.5,
-    marginTop: 1,
+    color: THEME.colors.textMuted,
+    fontSize: 12.5,
+    marginTop: 2,
   },
-  clearAllBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 5,
-    paddingHorizontal: 9,
-    borderRadius: 8,
-    backgroundColor: '#161622',
-    borderWidth: 1,
-    borderColor: '#242436',
-  },
-  clearAllText: {
-    fontSize: 11,
-    color: '#8a8a9e',
-    fontWeight: '600',
-  },
-  btnPressed: {
-    opacity: 0.75,
-  },
-  storageBanner: {
-    marginHorizontal: 16,
-    marginBottom: 12,
-    backgroundColor: '#14141e',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: '#20202e',
-  },
-  storageRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  storageInfoLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  storageUsedText: {
-    color: '#cbd5e1',
-    fontSize: 12,
-  },
-  storageHighlight: {
-    color: '#ffffff',
-    fontWeight: '700',
-  },
-  storageFreeText: {
-    color: '#10b981',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  storageFreeSub: {
-    color: '#8a8a9e',
-    fontSize: 11,
-    fontWeight: '400',
-  },
-  tabsRow: {
-    flexDirection: 'row',
-    paddingHorizontal: 16,
-    gap: 8,
-    marginBottom: 12,
-  },
-  tabPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 18,
-    backgroundColor: '#161622',
-    borderWidth: 1,
-    borderColor: '#242436',
-  },
-  tabPillActive: {
-    backgroundColor: '#ffffff',
-    borderColor: '#ffffff',
-  },
-  tabPillFocused: {
-    borderColor: '#e50914',
-    borderWidth: 2,
-    transform: [{ scale: 1.05 }],
-  },
-  tabPillText: {
-    color: '#8a8a9e',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  tabPillTextActive: {
-    color: '#000000',
-    fontWeight: '700',
-  },
-  tabPillTextFocused: {
-    color: '#e50914',
-  },
-  listContent: {
-    paddingHorizontal: 16,
-    paddingBottom: 40,
-    gap: 12,
-  },
-  downloadCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#13131d',
-    borderRadius: 14,
-    padding: 10,
-    borderWidth: 1,
-    borderColor: '#202030',
-    gap: 12,
-  },
-  downloadCardFocused: {
-    borderColor: '#e50914',
-    borderWidth: 2,
-    backgroundColor: '#1a1a26',
-    elevation: 6,
-  },
-  posterContainer: {
-    position: 'relative',
-    borderRadius: 8,
+  kpiCard: {
     overflow: 'hidden',
   },
+  kpiRow: {
+    flexDirection: 'row',
+  },
+  kpiCell: {
+    flex: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    gap: 3,
+  },
+  kpiRightBorder: {
+    borderRightWidth: 1,
+    borderRightColor: THEME.colors.border,
+  },
+  kpiBottomBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: THEME.colors.border,
+  },
+  kpiLabel: {
+    color: THEME.colors.textMuted,
+    fontSize: 11,
+    fontWeight: '500',
+  },
+  kpiValue: {
+    color: THEME.colors.headingLight,
+    fontSize: 16,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  kpiSub: {
+    color: THEME.colors.textSecondary,
+    fontSize: 11.5,
+    fontWeight: '400',
+  },
+  tabsScroller: {
+    flexGrow: 0,
+    marginTop: 12,
+    marginBottom: 4,
+  },
+  tabsRow: {
+    gap: 8,
+    paddingVertical: 2,
+  },
+  eyebrowPad: {
+    marginBottom: 10,
+  },
+  listContent: {
+    paddingTop: 10,
+    gap: 10,
+  },
+  downloadCard: {
+    padding: 12,
+  },
+  cardTopRow: {
+    flexDirection: 'row',
+    gap: 12,
+    alignItems: 'center',
+  },
+  posterContainer: {
+    width: 62,
+    height: 90,
+    borderRadius: 10,
+    overflow: 'hidden',
+    backgroundColor: THEME.colors.surface,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
+    position: 'relative',
+  },
   cardPoster: {
-    width: 60,
-    height: 84,
-    borderRadius: 8,
-    backgroundColor: '#1e1e2c',
+    width: '100%',
+    height: '100%',
   },
   posterFallback: {
     alignItems: 'center',
     justifyContent: 'center',
   },
   posterPlayOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(5, 6, 15, 0.45)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   cardInfo: {
     flex: 1,
-    gap: 4,
+    gap: 7,
   },
-  cardTitle: {
-    color: '#ffffff',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  metaRow: {
+  titleStatusRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-  },
-  epTag: {
-    backgroundColor: 'rgba(229, 9, 20, 0.15)',
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
-    borderRadius: 4,
-    borderWidth: 1,
-    borderColor: '#e50914',
-  },
-  epTagText: {
-    color: '#ffffff',
-    fontSize: 10,
-    fontWeight: '800',
-  },
-  qualityTag: {
-    backgroundColor: 'rgba(59, 130, 246, 0.15)',
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
-    borderRadius: 4,
-    borderWidth: 1,
-    borderColor: '#3b82f6',
-  },
-  qualityTagText: {
-    color: '#93c5fd',
-    fontSize: 10,
-    fontWeight: '800',
-  },
-  sizeText: {
-    color: '#8a8a9e',
-    fontSize: 11,
-  },
-  statusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    marginTop: 4,
-  },
-  readyText: {
-    color: '#10b981',
-    fontSize: 11.5,
-    fontWeight: '600',
-  },
-  progressContainer: {
-    marginTop: 4,
-    gap: 4,
-  },
-  progressTrack: {
-    height: 4,
-    backgroundColor: '#262638',
-    borderRadius: 2,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: 2,
-  },
-  progressStatsRow: {
-    flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  percentText: {
-    color: '#cbd5e1',
-    fontSize: 10.5,
-    fontWeight: '600',
-  },
-  speedText: {
-    color: '#8a8a9e',
-    fontSize: 10,
-  },
-  errorText: {
-    color: '#ef4444',
-    fontSize: 10,
-    maxWidth: 160,
-  },
-  cardActions: {
-    justifyContent: 'center',
-    alignItems: 'flex-end',
-  },
-  completedActions: {
-    alignItems: 'center',
     gap: 8,
   },
-  playBtn: {
+  cardTitle: {
+    flex: 1,
+    color: THEME.colors.headingLight,
+    fontSize: 14.5,
+    fontWeight: '600',
+  },
+  statusPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: THEME.borderRadius.full,
+    borderWidth: 1,
+    borderColor: THEME.colors.borderSubtle,
+  },
+  statusPillText: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  metaText: {
+    color: THEME.colors.textMuted,
+    fontSize: 11.5,
+    fontVariant: ['tabular-nums'],
+  },
+  statsActionsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#e50914',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 8,
+    justifyContent: 'space-between',
+    gap: 8,
+    marginTop: 2,
   },
-  playBtnText: {
-    color: '#ffffff',
+  speedText: {
+    flex: 1,
+    color: THEME.colors.textSecondary,
     fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.5,
+    fontVariant: ['tabular-nums'],
   },
-  activeActions: {
+  cardActions: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-  controlBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#242436',
-    alignItems: 'center',
-    justifyContent: 'center',
+  gridContent: {
+    paddingTop: 12,
+    paddingBottom: 28,
   },
-  resumeBtn: {
-    backgroundColor: '#e50914',
-  },
-  iconBtn: {
-    padding: 6,
-    borderRadius: 8,
+  columnWrapper: {
+    justifyContent: 'flex-start',
   },
   emptyContainer: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 36,
-    gap: 12,
-  },
-  emptyIconCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: '#161622',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
+    paddingHorizontal: 28,
+    gap: 10,
   },
   emptyTitle: {
-    color: '#ffffff',
+    color: THEME.colors.headingLight,
     fontSize: 17,
-    fontWeight: '700',
-    textAlign: 'center',
+    fontWeight: '600',
+    marginTop: 4,
   },
   emptySubtitle: {
-    color: '#777788',
+    color: THEME.colors.textMuted,
     fontSize: 13,
     textAlign: 'center',
-    lineHeight: 18,
-  },
-  exploreBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#e50914',
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: 10,
-    marginTop: 8,
-  },
-  exploreBtnText: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '700',
+    lineHeight: 19,
   },
 });

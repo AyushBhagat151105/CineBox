@@ -1,3 +1,5 @@
+import { PreferredQuality, Release } from '@/types';
+
 /**
  * Parses human-readable duration strings (e.g. "2h 46m", "142 min", "01:45:20") into seconds.
  */
@@ -69,4 +71,59 @@ export function sanitizeDownloadFilenameStem(title: string): string {
     .trim()
     .replace(/\s+/g, '_');
   return cleaned.length > 0 ? cleaned.slice(0, 80) : 'CineBox_Video';
+}
+
+function getTargetResolution(quality: PreferredQuality): number {
+  if (quality === '4K') return 2160;
+  if (quality === '1080p') return 1080;
+  if (quality === '720p') return 720;
+  return 1080;
+}
+
+/**
+ * Orders candidate releases cleanly by user quality + preferred language before playback/auto-failover.
+ */
+export function sortReleasesByPreference(
+  releases: Release[],
+  preferredQuality: PreferredQuality = 'Auto',
+  preferredLanguage?: string
+): Release[] {
+  if (releases.length <= 1) return releases;
+  const targetRes = getTargetResolution(preferredQuality);
+  const langNeedle = (preferredLanguage || '').trim().toLowerCase();
+
+  return [...releases].sort((a, b) => {
+    const aRes = a.resolution || 0;
+    const bRes = b.resolution || 0;
+
+    if (preferredQuality === 'Auto') {
+      const aScore = aRes === 1080 ? 3 : aRes === 2160 ? 2 : aRes === 720 ? 1 : 0;
+      const bScore = bRes === 1080 ? 3 : bRes === 2160 ? 2 : bRes === 720 ? 1 : 0;
+      if (bScore !== aScore) return bScore - aScore;
+    } else {
+      const aExact = aRes === targetRes ? 1 : 0;
+      const bExact = bRes === targetRes ? 1 : 0;
+      if (bExact !== aExact) return bExact - aExact;
+      const aDiff = Math.abs(aRes - targetRes);
+      const bDiff = Math.abs(bRes - targetRes);
+      if (aDiff !== bDiff) return aDiff - bDiff;
+    }
+
+    if (langNeedle) {
+      const aText = `${a.audioLanguage || ''} ${a.filename} ${a.releaseName || ''}`.toLowerCase();
+      const bText = `${b.audioLanguage || ''} ${b.filename} ${b.releaseName || ''}`.toLowerCase();
+      const aHasLang = aText.includes(langNeedle) ? 1 : 0;
+      const bHasLang = bText.includes(langNeedle) ? 1 : 0;
+      if (bHasLang !== aHasLang) return bHasLang - aHasLang;
+    }
+
+    // In Auto mode, prefer lighter fast-start prints over huge 25-45GB REMUX files unless resolution requires it
+    if (preferredQuality === 'Auto') {
+      const aRemux = /remux/i.test(`${a.filename} ${a.releaseName || ''}`) ? 1 : 0;
+      const bRemux = /remux/i.test(`${b.filename} ${b.releaseName || ''}`) ? 1 : 0;
+      if (aRemux !== bRemux) return aRemux - bRemux;
+    }
+
+    return (b.mirrors?.length || 0) - (a.mirrors?.length || 0);
+  });
 }

@@ -1,51 +1,38 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { ProviderId } from '@/types';
+import { THEME } from '@/constants/theme';
 
 interface ProviderBadgeProps {
   provider: ProviderId;
   size?: 'small' | 'medium';
 }
 
-const PROVIDER_CONFIG: Record<
-  ProviderId,
-  { label: string; bg: string; text: string; border: string }
-> = {
+const PROVIDER_CONFIG: Record<ProviderId, { label: string; tint: string }> = {
   hdhub4u: {
     label: 'HDHub4u',
-    bg: 'rgba(16, 185, 129, 0.15)',
-    text: '#10b981',
-    border: 'rgba(16, 185, 129, 0.4)',
+    tint: THEME.colors.headingBlue,
   },
   fourkhdhub: {
     label: '4KHDHub',
-    bg: 'rgba(245, 158, 11, 0.15)',
-    text: '#f59e0b',
-    border: 'rgba(245, 158, 11, 0.4)',
+    tint: THEME.colors.buttonGlow,
   },
 };
 
 export const ProviderBadge: React.FC<ProviderBadgeProps> = ({ provider, size = 'small' }) => {
   const config = PROVIDER_CONFIG[provider] || {
-    label: provider.toUpperCase(),
-    bg: 'rgba(255, 255, 255, 0.1)',
-    text: '#ffffff',
-    border: 'rgba(255, 255, 255, 0.2)',
+    label: provider,
+    tint: THEME.colors.actionInk,
   };
-
   const isSmall = size === 'small';
 
   return (
-    <View
-      style={[
-        styles.badge,
-        { backgroundColor: config.bg, borderColor: config.border },
-        isSmall ? styles.smallBadge : styles.mediumBadge,
-      ]}>
+    <View style={[styles.badge, isSmall ? styles.smallBadge : styles.mediumBadge]}>
+      <View style={[styles.dot, { backgroundColor: config.tint }]} />
       <Text
         style={[
           styles.text,
-          { color: config.text },
+          { color: config.tint },
           isSmall ? styles.smallText : styles.mediumText,
         ]}>
         {config.label}
@@ -56,13 +43,22 @@ export const ProviderBadge: React.FC<ProviderBadgeProps> = ({ provider, size = '
 
 const styles = StyleSheet.create({
   badge: {
-    borderRadius: 6,
-    borderWidth: 1,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 5,
+    borderRadius: THEME.borderRadius.full,
+    backgroundColor: THEME.colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: THEME.colors.capsuleBorder,
+  },
+  dot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
   },
   smallBadge: {
-    paddingHorizontal: 6,
+    paddingHorizontal: 7,
     paddingVertical: 2,
   },
   mediumBadge: {
@@ -70,13 +66,12 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   text: {
-    fontWeight: '700',
-    letterSpacing: 0.3,
+    fontWeight: '600',
   },
   smallText: {
     fontSize: 10,
   },
   mediumText: {
-    fontSize: 12,
+    fontSize: 11.5,
   },
 });

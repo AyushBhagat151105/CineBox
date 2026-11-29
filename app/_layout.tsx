@@ -3,10 +3,16 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useState } from 'react';
 import 'react-native-reanimated';
+import { configureReanimatedLogger, ReanimatedLogLevel } from 'react-native-reanimated';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+
+configureReanimatedLogger({
+  level: ReanimatedLogLevel.warn,
+  strict: false, // Prevents third-party RNGH v3 internal handler updates from flooding dev console
+});
 import { StatusBar } from 'expo-status-bar';
 import { useAppStore } from '@/store';
-import { RewardedAdModal, UpdateModal } from '@/components';
+import { AnimatedSplashOverlay, RewardedAdModal, UpdateModal } from '@/components';
 import { downloaderService } from '@/services/downloader';
 import { updaterService, UpdateInfo } from '@/services/updater';
 
@@ -19,29 +25,32 @@ export default function RootLayout() {
 
   const loadStorage = useAppStore((s) => s.loadStorage);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [splashDone, setSplashDone] = useState(false);
 
   useEffect(() => {
     if (error) throw error;
   }, [error]);
 
   useEffect(() => {
-    let active = true;
-    loadStorage().then(() => {
-      if (active) {
+    loadStorage()
+      .then(() => {
         downloaderService.initialize().catch(() => {});
-      }
+      })
+      .catch(() => {});
+  }, [loadStorage]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    let active = true;
+    SplashScreen.hideAsync();
+    // Silently check for GitHub OTA updates on app mount
+    updaterService.checkForUpdates().then((info) => {
+      if (active && info) setUpdateInfo(info);
     });
-    if (loaded) {
-      SplashScreen.hideAsync();
-      // Silently check for GitHub OTA updates on app mount
-      updaterService.checkForUpdates().then((info) => {
-        if (active && info) setUpdateInfo(info);
-      });
-    }
     return () => {
       active = false;
     };
-  }, [loaded, loadStorage]);
+  }, [loaded]);
 
   if (!loaded) {
     return null;
@@ -52,9 +61,9 @@ export default function RootLayout() {
       <StatusBar style="light" />
       <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: '#121216' },
-          headerTintColor: '#ffffff',
-          contentStyle: { backgroundColor: '#0a0a0c' },
+          headerStyle: { backgroundColor: '#090a14' },
+          headerTintColor: '#d8ecf8',
+          contentStyle: { backgroundColor: '#05060f' },
           animation: 'fade_from_bottom',
         }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -88,6 +97,9 @@ export default function RootLayout() {
         visible={!!updateInfo}
         onClose={() => setUpdateInfo(null)}
       />
+      {!splashDone ? (
+        <AnimatedSplashOverlay ready={loaded} onFinish={() => setSplashDone(true)} />
+      ) : null}
     </GestureHandlerRootView>
   );
 }

@@ -1,24 +1,24 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
-import { useRouter, usePathname } from 'expo-router';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { usePathname, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { THEME } from '@/constants/theme';
 
 interface NavItem {
   id: string;
   label: string;
   icon: keyof typeof Ionicons.glyphMap;
-  path: '/(tabs)' | '/(tabs)/search' | '/(tabs)/favorites' | '/(tabs)/settings' | '/(tabs)/downloads';
+  path: '/(tabs)' | '/(tabs)/search' | '/(tabs)/downloads' | '/(tabs)/settings';
 }
 
 const TOP_NAV_ITEMS: NavItem[] = [
-  { id: 'search', label: 'Search', icon: 'search', path: '/(tabs)/search' },
-  { id: 'home', label: 'Home', icon: 'film', path: '/(tabs)' },
+  { id: 'home', label: 'Home', icon: 'film-outline', path: '/(tabs)' },
+  { id: 'search', label: 'Search', icon: 'search-outline', path: '/(tabs)/search' },
 ];
 
 const BOTTOM_NAV_ITEMS: NavItem[] = [
-  { id: 'downloads', label: 'Downloads', icon: 'download-outline', path: '/(tabs)/downloads' },
-  { id: 'favorites', label: 'Watchlist', icon: 'bookmark', path: '/(tabs)/favorites' },
-  { id: 'settings', label: 'Settings', icon: 'settings-sharp', path: '/(tabs)/settings' },
+  { id: 'downloads', label: 'Vault', icon: 'download-outline', path: '/(tabs)/downloads' },
+  { id: 'settings', label: 'Settings', icon: 'settings-outline', path: '/(tabs)/settings' },
 ];
 
 export function TVSidebar() {
@@ -29,6 +29,9 @@ export function TVSidebar() {
   const isCurrentActive = (item: NavItem) => {
     if (item.id === 'home') {
       return pathname === '/' || pathname === '/(tabs)' || pathname === '/(tabs)/index';
+    }
+    if (item.id === 'downloads' && pathname.includes('favorites')) {
+      return true;
     }
     return pathname.includes(item.id);
   };
@@ -51,8 +54,14 @@ export function TVSidebar() {
         ]}>
         <Ionicons
           name={item.icon}
-          size={22}
-          color={isFocused ? '#ffffff' : active ? '#e50914' : '#8a8a9e'}
+          size={20}
+          color={
+            isFocused
+              ? THEME.colors.headingLight
+              : active
+                ? THEME.colors.buttonGlow
+                : THEME.colors.textMuted
+          }
         />
         <Text
           style={[
@@ -68,25 +77,16 @@ export function TVSidebar() {
 
   return (
     <View style={styles.sidebar}>
-      {/* Brand Icon Header */}
       <View style={styles.brandBox}>
         <View style={styles.brandBadge}>
-          <Ionicons name="film" size={20} color="#e50914" />
+          <View style={styles.brandUpperRim} />
+          <Ionicons name="film" size={18} color={THEME.colors.headingLight} />
         </View>
       </View>
 
-      {/* Top Navigation Links (Search, Home) */}
-      <View style={styles.navGroup}>
-        {TOP_NAV_ITEMS.map(renderNavButton)}
-      </View>
-
-      {/* Center Spacer to span both screen halves for D-Pad horizontal alignment */}
+      <View style={styles.navGroup}>{TOP_NAV_ITEMS.map(renderNavButton)}</View>
       <View style={styles.centerSpacer} />
-
-      {/* Bottom Navigation Links (Watchlist, Settings) */}
-      <View style={styles.navGroup}>
-        {BOTTOM_NAV_ITEMS.map(renderNavButton)}
-      </View>
+      <View style={styles.navGroup}>{BOTTOM_NAV_ITEMS.map(renderNavButton)}</View>
     </View>
   );
 }
@@ -94,69 +94,70 @@ export function TVSidebar() {
 const styles = StyleSheet.create({
   sidebar: {
     width: 76,
-    backgroundColor: '#08080c',
+    backgroundColor: THEME.colors.tile,
     borderRightWidth: 1,
-    borderRightColor: '#161622',
+    borderRightColor: THEME.colors.border,
     alignItems: 'center',
     paddingVertical: 18,
     zIndex: 100,
   },
   brandBox: {
-    marginBottom: 20,
+    marginBottom: 22,
     alignItems: 'center',
   },
   brandBadge: {
     width: 42,
     height: 42,
-    borderRadius: 21,
-    backgroundColor: 'rgba(229, 9, 20, 0.12)',
+    borderRadius: 14,
+    backgroundColor: THEME.colors.surfaceElevated,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(229, 9, 20, 0.3)',
+    borderColor: THEME.colors.capsuleBorder,
+    overflow: 'hidden',
+  },
+  brandUpperRim: {
+    position: 'absolute',
+    top: 0,
+    left: 8,
+    right: 8,
+    height: 1,
+    backgroundColor: THEME.colors.upperRim,
   },
   navGroup: {
-    gap: 16,
+    gap: 14,
     alignItems: 'center',
-    width: '100%',
   },
   centerSpacer: {
     flex: 1,
   },
   navButton: {
     width: 60,
-    height: 56,
+    paddingVertical: 10,
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'transparent',
-    borderWidth: 2,
+    gap: 4,
+    borderWidth: 1,
     borderColor: 'transparent',
   },
   navButtonActive: {
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    backgroundColor: THEME.colors.surfaceElevated,
+    borderColor: THEME.colors.capsuleBorder,
   },
   navButtonFocused: {
-    backgroundColor: '#e50914',
-    borderColor: '#ffffff',
-    transform: [{ scale: 1.15 }],
-    elevation: 12,
-    shadowColor: '#e50914',
-    shadowOpacity: 0.9,
-    shadowRadius: 14,
+    borderColor: THEME.colors.buttonGlow,
+    backgroundColor: 'rgba(186, 214, 247, 0.14)',
   },
   navLabel: {
-    fontSize: 9.5,
-    fontWeight: '700',
-    color: '#8a8a9e',
-    marginTop: 3,
+    fontSize: 10.5,
+    fontWeight: '500',
+    color: THEME.colors.textMuted,
   },
   navLabelActive: {
-    color: '#e50914',
-    fontWeight: '800',
+    color: THEME.colors.actionInk,
   },
   navLabelFocused: {
-    color: '#ffffff',
-    fontWeight: '900',
+    color: THEME.colors.headingLight,
   },
 });

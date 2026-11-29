@@ -11,6 +11,16 @@ import {
 import { sanitizeStreamUrl } from '@/utils';
 import axios from 'axios';
 
+const GENRE_QUERY_MAP: Record<string, { hdhub: string; fourk: string }> = {
+  action: { hdhub: 'Action', fourk: 'Action' },
+  scifi: { hdhub: 'Sci-Fi', fourk: 'Sci-Fi' },
+  thriller: { hdhub: 'Thriller', fourk: 'Thriller' },
+  comedy: { hdhub: 'Comedy', fourk: 'Comedy' },
+  drama: { hdhub: 'Drama', fourk: 'Drama' },
+  horror: { hdhub: 'Horror', fourk: 'Horror' },
+  anime: { hdhub: 'Animation', fourk: 'Anime' },
+};
+
 export class AggregatorService {
   private providers: Map<ProviderId, MediaProvider> = new Map();
 
@@ -54,7 +64,13 @@ export class AggregatorService {
       if (!p) return [];
       try {
         return await p.releases(id, season, episode);
-      } catch (err) {
+      } catch (err: any) {
+        if (err?.message === 'Network Error') {
+          await new Promise((r) => setTimeout(r, 350));
+          try {
+            return await p.releases(id, season, episode);
+          } catch {}
+        }
         console.warn(`[Aggregator] Failed getting releases for ${provider}:`, err);
         return [];
       }
@@ -108,10 +124,10 @@ export class AggregatorService {
       return { isHealthy: false, isSeekable: false, status: 0 };
     }
 
-    // Send a lightweight Range probe (bytes=0-10) with 3.5s timeout.
+    // Send a lightweight Range probe (bytes=0-10) with 2.2s timeout.
     // Abort controller ensures we never buffer multi-gigabyte video into memory.
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3500);
+    const timer = setTimeout(() => controller.abort(), 2200);
 
     try {
       const probeRes = await fetch(url, {
@@ -127,11 +143,14 @@ export class AggregatorService {
 
       clearTimeout(timer);
       const status = probeRes.status;
+      const contentType = probeRes.headers.get('content-type')?.toLowerCase() || '';
       const contentRange = probeRes.headers.get('content-range');
-      const isSeekable = status === 206 || !!contentRange;
-      const isHealthy = status >= 200 && status < 400;
+      const acceptRanges = probeRes.headers.get('accept-ranges')?.toLowerCase();
+      const isSeekable = status === 206 || !!contentRange || acceptRanges === 'bytes';
+      const isHealthy = status >= 200 && status < 400 && !contentType.includes('text/html');
 
-      // Abort body immediately to prevent downloading
+      // Cancel stream body before aborting signal to prevent downloading video bytes cleanly
+      await probeRes.body?.cancel().catch(() => {});
       controller.abort();
 
       if (isHealthy) {
@@ -161,6 +180,7 @@ export class AggregatorService {
     console.log(`[Aggregator] 🎬 Starting stream resolution across ${releases.length} candidate release(s)...`);
     const errors: string[] = [];
     let unseekableFallback: PlaybackSource | null = null;
+    let fallbackScans = 0;
 
     for (let i = 0; i < releases.length; i++) {
       const release = releases[i];
@@ -182,18 +202,24 @@ export class AggregatorService {
           const probe = await this.probeStream(source.url, source.headers);
           if (probe.isHealthy) {
             source.isSeekable = probe.isSeekable;
+
             if (probe.isSeekable) {
               console.log(
-                `[Aggregator] 🎉 [${i + 1}/${releases.length}] SUCCESS! Playing "${release.filename}" via ${source.sourceLabel || 'Direct Stream'} (100% Seekable HTTP 206)`
+                `[Aggregator] 🎉 [${i + 1}/${releases.length}] Playing "${release.filename}" via ${source.sourceLabel || 'Direct Stream'} (HTTP ${probe.status}, seekable: true)`
               );
               return source;
-            } else {
-              console.warn(
-                `[Aggregator] ⚠️ [${i + 1}/${releases.length}] Stream is unseekable HTTP 200 (timeline scrub disabled), saving as fallback...`
-              );
-              if (!unseekableFallback) {
-                unseekableFallback = source;
-              }
+            }
+
+            console.warn(
+              `[Aggregator] ⚠️ [${i + 1}/${releases.length}] Stream returned HTTP ${probe.status} without Range support (seekable: false), saving as fallback...`
+            );
+            if (!unseekableFallback) {
+              unseekableFallback = source;
+            }
+            fallbackScans++;
+            // Check up to 3 candidates when unseekable so a seekable PixelDrain/R2 mirror can win
+            if (fallbackScans >= 3 || i + 1 >= releases.length) {
+              return unseekableFallback;
             }
           } else {
             console.warn(`[Aggregator] ❌ [${i + 1}/${releases.length}] Preflight validation failed for "${release.filename}", trying next candidate...`);
@@ -211,7 +237,7 @@ export class AggregatorService {
     }
 
     if (unseekableFallback) {
-      console.log(`[Aggregator] ⚠️ No seekable candidate found; using unseekable fallback: ${unseekableFallback.url.slice(0, 80)}...`);
+      console.log(`[Aggregator] ⚠️ Using fast fallback stream: ${unseekableFallback.url.slice(0, 80)}...`);
       return unseekableFallback;
     }
 
@@ -268,25 +294,34 @@ export class AggregatorService {
     const hdhub = this.providers.get('hdhub4u') as HDHub4uProvider;
     const fourk = this.providers.get('fourkhdhub') as FourKHdHubProvider;
 
-    const queryTarget = genre && genre !== 'all' ? genre : '2026';
+    const currentYear = String(new Date().getFullYear());
+    const hasGenre = Boolean(genre && genre !== 'all');
+    const genreKey = (genre || '').toLowerCase();
+    const mappedGenre = hasGenre
+      ? GENRE_QUERY_MAP[genreKey] || { hdhub: genre!, fourk: genre! }
+      : null;
+
+    const hdhubQuery = mappedGenre ? mappedGenre.hdhub : currentYear;
+    const fourkQuery = mappedGenre ? mappedGenre.fourk : currentYear;
     const promises: Promise<CatalogItem[]>[] = [];
 
     switch (category) {
       case 'all': {
-        if (fourk) promises.push(fourk.browse(page));
-        if (hdhub) promises.push(hdhub.search(queryTarget, page));
+        if (fourk) {
+          promises.push(hasGenre ? fourk.search(fourkQuery, page) : fourk.browse(page));
+        }
+        if (hdhub) promises.push(hdhub.search(hdhubQuery, page));
         break;
       }
       case 'movies': {
         if (fourk) {
-          promises.push(
-            fourk.browse(page).then((items) => items.filter((i) => i.mediaType === 'movie'))
-          );
+          const req = hasGenre ? fourk.search(fourkQuery, page) : fourk.browse(page);
+          promises.push(req.then((items) => items.filter((i) => i.mediaType === 'movie')));
         }
         if (hdhub) {
           promises.push(
             hdhub
-              .search(genre && genre !== 'all' ? genre : 'movie', page)
+              .search(hasGenre ? hdhubQuery : 'movie', page)
               .then((items) => items.filter((i) => i.mediaType === 'movie'))
           );
         }
@@ -294,35 +329,42 @@ export class AggregatorService {
       }
       case 'series': {
         if (fourk) {
-          promises.push(
-            fourk.browse(page).then((items) => items.filter((i) => i.mediaType === 'series'))
-          );
+          const req = hasGenre ? fourk.search(fourkQuery, page) : fourk.browse(page);
+          promises.push(req.then((items) => items.filter((i) => i.mediaType === 'series')));
         }
         if (hdhub) {
           promises.push(
             hdhub
-              .search(genre && genre !== 'all' ? `${genre} series` : 'season', page)
+              .search(hasGenre ? `${hdhubQuery} season` : 'season', page)
               .then((items) => items.filter((i) => i.mediaType === 'series'))
           );
         }
         break;
       }
       case '4k': {
-        if (fourk) promises.push(fourk.browse(page));
-        if (hdhub) promises.push(hdhub.search('4k', page));
+        if (fourk) {
+          promises.push(hasGenre ? fourk.search(fourkQuery, page) : fourk.browse(page));
+        }
+        if (hdhub) {
+          promises.push(hdhub.search(hasGenre ? `${hdhubQuery} 4k` : '4k', page));
+        }
         break;
       }
       case 'bollywood': {
         if (hdhub) {
-          promises.push(hdhub.search(genre && genre !== 'all' ? `${genre} hindi` : 'bollywood', page));
-          if (page === 1) promises.push(hdhub.search('hindi', page));
+          promises.push(hdhub.search(hasGenre ? `${hdhubQuery} hindi` : 'bollywood', page));
+          if (page === 1 && !hasGenre) promises.push(hdhub.search('hindi', page));
         }
-        if (fourk) promises.push(fourk.search('hindi', page));
+        if (fourk) {
+          promises.push(fourk.search(hasGenre ? `${fourkQuery} hindi` : 'hindi', page));
+        }
         break;
       }
       case 'trending': {
-        if (fourk) promises.push(fourk.browse(page));
-        if (hdhub) promises.push(hdhub.search('2026', page));
+        if (fourk) {
+          promises.push(hasGenre ? fourk.search(fourkQuery, page) : fourk.browse(page));
+        }
+        if (hdhub) promises.push(hdhub.search(hdhubQuery, page));
         break;
       }
     }
@@ -335,7 +377,20 @@ export class AggregatorService {
       }
     }
 
-    return this.deduplicateCatalog(combined);
+    const deduped = this.deduplicateCatalog(combined);
+
+    if (category === 'trending') {
+      return deduped.sort((a, b) => {
+        const provDiff = (b.availableProviders?.length || 1) - (a.availableProviders?.length || 1);
+        if (provDiff !== 0) return provDiff;
+        const ratingA = parseFloat(a.rating || '0') || 0;
+        const ratingB = parseFloat(b.rating || '0') || 0;
+        if (ratingB !== ratingA) return ratingB - ratingA;
+        return (parseInt(b.year || '0', 10) || 0) - (parseInt(a.year || '0', 10) || 0);
+      });
+    }
+
+    return deduped;
   }
 }
 

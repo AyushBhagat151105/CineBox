@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import React, { useCallback, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   type SharedValue,
   useAnimatedStyle,
@@ -13,6 +13,7 @@ import {
   useTapGesture,
 } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
+import { THEME } from '@/constants/theme';
 import { formatClockTime } from '@/utils';
 
 interface PlayerSeekBarProps {
@@ -40,9 +41,22 @@ export const PlayerSeekBar: React.FC<PlayerSeekBarProps> = ({
   const lastPreviewSecSV = useSharedValue(-1);
   const [scrubPreviewSec, setScrubPreviewSec] = useState<number | null>(null);
 
-  const updatePreview = (sec: number | null) => {
+  const onSeekCommitRef = useRef(onSeekCommit);
+  onSeekCommitRef.current = onSeekCommit;
+  const onInteractionRef = useRef(onInteraction);
+  onInteractionRef.current = onInteraction;
+
+  const updatePreview = useCallback((sec: number | null) => {
     setScrubPreviewSec(sec);
-  };
+  }, []);
+
+  const commitSeek = useCallback((targetMs: number) => {
+    onSeekCommitRef.current(targetMs);
+  }, []);
+
+  const notifyInteraction = useCallback(() => {
+    onInteractionRef.current?.();
+  }, []);
 
   const panGesture = usePanGesture({
     enabled: isSeekable,
@@ -60,7 +74,7 @@ export const PlayerSeekBar: React.FC<PlayerSeekBarProps> = ({
       const sec = Math.floor(targetMs / 1000);
       lastPreviewSecSV.value = sec;
       scheduleOnRN(updatePreview, sec);
-      if (onInteraction) scheduleOnRN(onInteraction);
+      scheduleOnRN(notifyInteraction);
     },
     onUpdate: (e) => {
       'worklet';
@@ -75,7 +89,7 @@ export const PlayerSeekBar: React.FC<PlayerSeekBarProps> = ({
         lastPreviewSecSV.value = sec;
         scheduleOnRN(updatePreview, sec);
       }
-      if (onInteraction) scheduleOnRN(onInteraction);
+      scheduleOnRN(notifyInteraction);
     },
     onFinalize: (e) => {
       'worklet';
@@ -90,7 +104,7 @@ export const PlayerSeekBar: React.FC<PlayerSeekBarProps> = ({
       const ratio = Math.max(0, Math.min(1, e.x / w));
       const targetMs = ratio * dur;
       positionMsSV.value = targetMs;
-      scheduleOnRN(onSeekCommit, targetMs);
+      scheduleOnRN(commitSeek, targetMs);
     },
   });
 
@@ -105,26 +119,27 @@ export const PlayerSeekBar: React.FC<PlayerSeekBarProps> = ({
       const ratio = Math.max(0, Math.min(1, e.x / w));
       const targetMs = ratio * dur;
       positionMsSV.value = targetMs;
-      scheduleOnRN(onSeekCommit, targetMs);
-      if (onInteraction) scheduleOnRN(onInteraction);
+      scheduleOnRN(commitSeek, targetMs);
+      scheduleOnRN(notifyInteraction);
     },
   });
 
   const composed = useCompetingGestures(panGesture, tapGesture);
 
+  // Pure GPU-thread scaleX transforms (zero Yoga layout recalculation during scrub)
   const bufferedStyle = useAnimatedStyle(() => {
     const dur = durationMsSV.value;
-    if (dur <= 0) return { width: '0%' };
-    const pct = Math.max(0, Math.min(100, (bufferedMsSV.value / dur) * 100));
-    return { width: `${pct}%` };
+    if (dur <= 0) return { transform: [{ scaleX: 0 }] };
+    const ratio = Math.max(0, Math.min(1, bufferedMsSV.value / dur));
+    return { transform: [{ scaleX: ratio }] };
   });
 
   const progressStyle = useAnimatedStyle(() => {
     const dur = durationMsSV.value;
-    if (dur <= 0) return { width: '0%' };
+    if (dur <= 0) return { transform: [{ scaleX: 0 }] };
     const activeMs = isScrubbingSV.value ? scrubMsSV.value : positionMsSV.value;
-    const pct = Math.max(0, Math.min(100, (activeMs / dur) * 100));
-    return { width: `${pct}%` };
+    const ratio = Math.max(0, Math.min(1, activeMs / dur));
+    return { transform: [{ scaleX: ratio }] };
   });
 
   const thumbStyle = useAnimatedStyle(() => {
@@ -196,33 +211,37 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   touchArea: {
-    height: 30,
+    height: 32,
     justifyContent: 'center',
     position: 'relative',
   },
   trackBg: {
     height: 4,
     borderRadius: 2,
-    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+    backgroundColor: 'rgba(186, 207, 247, 0.16)',
     overflow: 'hidden',
     position: 'relative',
   },
   trackBuffered: {
     position: 'absolute',
     left: 0,
+    right: 0,
     top: 0,
     bottom: 0,
-    backgroundColor: 'rgba(255, 255, 255, 0.35)',
+    backgroundColor: 'rgba(186, 207, 247, 0.28)',
+    transformOrigin: 'left',
   },
   trackFill: {
     position: 'absolute',
     left: 0,
+    right: 0,
     top: 0,
     bottom: 0,
-    backgroundColor: '#e50914',
+    backgroundColor: THEME.colors.demoPurple,
+    transformOrigin: 'left',
   },
   trackFillUnseekable: {
-    backgroundColor: '#f59e0b',
+    backgroundColor: THEME.colors.warning,
   },
   thumb: {
     position: 'absolute',
@@ -230,25 +249,25 @@ const styles = StyleSheet.create({
     width: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: '#e50914',
+    backgroundColor: THEME.colors.buttonGlow,
     borderWidth: 2,
-    borderColor: '#ffffff',
-    elevation: 4,
+    borderColor: THEME.colors.headingLight,
   },
   scrubBubble: {
     position: 'absolute',
-    bottom: 34,
+    bottom: 36,
     width: 64,
     paddingVertical: 4,
-    borderRadius: 6,
-    backgroundColor: 'rgba(12, 12, 18, 0.92)',
+    borderRadius: 9999,
+    backgroundColor: 'rgba(9, 10, 20, 0.94)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.18)',
+    borderColor: THEME.colors.upperRim,
     alignItems: 'center',
   },
   scrubBubbleText: {
-    color: '#ffffff',
+    color: THEME.colors.headingLight,
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
 });

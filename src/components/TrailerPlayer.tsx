@@ -231,7 +231,7 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
             {isTrailerReady && isPlaying ? (
               <View style={styles.trailerIndicator}>
                 <View style={styles.livePulseDot} />
-                <Text style={styles.trailerIndicatorText}>OFFICIAL TRAILER</Text>
+                <Text style={styles.trailerIndicatorText}>Official trailer</Text>
               </View>
             ) : (
               <View />
@@ -245,7 +245,7 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
                 onPress={openFullscreen}
                 activeOpacity={0.75}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                <Ionicons name="expand" size={14} color="#ffffff" />
+                <Ionicons name="expand" size={14} color="#d1e4fa" />
               </TouchableOpacity>
 
               {/* Mute / Unmute Toggle Button */}
@@ -256,8 +256,8 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
                 <Ionicons
                   name={isMuted ? 'volume-mute' : 'volume-high'}
-                  size={16}
-                  color={isMuted ? '#ffffff' : '#10b981'}
+                  size={15}
+                  color={isMuted ? '#d1e4fa' : '#c2ccff'}
                 />
               </TouchableOpacity>
             </View>
@@ -273,7 +273,7 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
           <View style={styles.fullscreenModal}>
             <View style={styles.modalHeader}>
               <View style={styles.modalTitleRow}>
-                <Ionicons name="film" size={20} color="#e50914" />
+                <Ionicons name="film-outline" size={18} color="#98c0ef" />
                 <Text numberOfLines={1} style={styles.modalTitle}>
                   {title} — Official Trailer
                 </Text>
@@ -283,7 +283,7 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
                 hasTVPreferredFocus={isTVDevice}
                 style={styles.modalCloseBtn}
                 onPress={() => setShowFullModal(false)}>
-                <Ionicons name="close" size={24} color="#ffffff" />
+                <Ionicons name="close" size={22} color="#d8ecf8" />
               </Pressable>
             </View>
 
@@ -301,7 +301,7 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
                   }}
                 />
               ) : (
-                <ActivityIndicator size="large" color="#e50914" />
+                <ActivityIndicator size="large" color="#98c0ef" />
               )}
             </View>
           </View>
@@ -315,7 +315,7 @@ const styles = StyleSheet.create({
   container: {
     overflow: 'hidden',
     position: 'relative',
-    backgroundColor: '#0a0a12',
+    backgroundColor: '#05060f',
   },
   backdropImage: {
     ...StyleSheet.absoluteFill,
@@ -354,25 +354,24 @@ const styles = StyleSheet.create({
   trailerIndicator: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
-    paddingHorizontal: 8,
+    backgroundColor: 'rgba(5, 6, 15, 0.82)',
+    paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 9999,
     gap: 6,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
+    borderColor: 'rgba(186, 215, 247, 0.16)',
   },
   livePulseDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#e50914',
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: '#c2ccff',
   },
   trailerIndicatorText: {
-    color: '#ffffff',
-    fontSize: 9.5,
-    fontWeight: '800',
-    letterSpacing: 0.6,
+    color: '#d1e4fa',
+    fontSize: 10.5,
+    fontWeight: '600',
   },
   actionsRight: {
     flexDirection: 'row',
@@ -383,19 +382,19 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    backgroundColor: 'rgba(5, 6, 15, 0.82)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.25)',
+    borderColor: 'rgba(186, 215, 247, 0.18)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   controlCircleActive: {
-    borderColor: 'rgba(16, 185, 129, 0.5)',
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    borderColor: 'rgba(194, 204, 255, 0.45)',
+    backgroundColor: 'rgba(16, 18, 29, 0.92)',
   },
   fullscreenModal: {
     flex: 1,
-    backgroundColor: '#000000',
+    backgroundColor: '#05060f',
     justifyContent: 'center',
   },
   modalHeader: {

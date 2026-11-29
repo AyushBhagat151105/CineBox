@@ -76,7 +76,6 @@ export default function PlayerScreen() {
   const gesturesEnabled = useAppStore((s) => s.gesturesEnabled);
   const autoFailoverEnabled = useAppStore((s) => s.autoFailoverEnabled);
   const saveProgress = useAppStore((s) => s.saveProgress);
-  const downloads = useAppStore((s) => s.downloads);
 
   // Initialize session once from pending memory store or route params
   const initialSession = useMemo<ActivePlayerSession | null>(() => {
@@ -143,9 +142,17 @@ export default function PlayerScreen() {
   const lastDisplaySecRef = useRef(-1);
   const lastSaveTimeRef = useRef(0);
   const failedCandidateIndexRef = useRef(0);
+  const failoverAttemptsRef = useRef(0);
+  const triedUrlsRef = useRef<Set<string>>(new Set());
   const hudTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isInPipRef = useRef(false);
+  const isSeekableRef = useRef(initialSession?.isSeekable ?? true);
+  isSeekableRef.current = isSeekable;
+  const upNextDismissedRef = useRef(false);
+  upNextDismissedRef.current = upNextDismissed;
+  const upNextSecondsLeftRef = useRef<number | null>(null);
+  upNextSecondsLeftRef.current = upNextSecondsLeft;
   const sessionRef = useRef(session);
   sessionRef.current = session;
 
@@ -252,37 +259,75 @@ export default function PlayerScreen() {
     };
   }, [isTV, skipSeconds, flushWatchProgress]);
 
-  // Load current session into Media3 view
+  // Load current session into Media3 view (retries briefly until Fabric view ref & nativeTag mount)
   useEffect(() => {
     if (!session || !isBuiltinPlayerAvailable()) return;
     setErrorState(null);
     setIsBuffering(true);
+    setIsSeekable(session.isSeekable !== false);
     setUpNextSecondsLeft(null);
     setUpNextDismissed(false);
+    triedUrlsRef.current.add(session.streamUrl);
+
     const resumeMs = Math.max(0, (session.resumeSeconds || 0) * 1000);
-    latestPosMsRef.current = resumeMs;
+    const effectiveResumeMs = session.isSeekable !== false ? resumeMs : 0;
+    latestPosMsRef.current = effectiveResumeMs;
     latestDurMsRef.current = Math.max(0, (session.durationSeconds || 0) * 1000);
-    positionMsSV.value = resumeMs;
+    positionMsSV.value = effectiveResumeMs;
     durationMsSV.value = latestDurMsRef.current;
 
-    const timer = setTimeout(() => {
-      playerRef.current
-        ?.loadSource(
-          session.streamUrl,
-          session.headers || null,
-          resumeMs,
-          session.subtitles || null,
-          preferredLanguage
-        )
-        .catch((err) => {
+    let cancelled = false;
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const invokeLoad = () => {
+      if (cancelled) return;
+      const view = playerRef.current as (CineBoxPlayerViewMethods & { nativeTag?: number | null }) | null;
+      if (!view || typeof view.loadSource !== 'function' || view.nativeTag == null) {
+        if (attempts < 25) {
+          attempts += 1;
+          timer = setTimeout(invokeLoad, 32);
+        } else {
+          console.error('[CineBoxPlayer] ❌ Native surface ref did not attach in time');
+          setIsBuffering(false);
           setErrorState({
-            message: err?.message || 'Could not start video playback',
+            message: 'Native video surface failed to initialize. Try External Player.',
             isCodecError: false,
           });
-        });
-    }, 60);
+        }
+        return;
+      }
 
-    return () => clearTimeout(timer);
+      console.log(
+        `[CineBoxPlayer] ▶ Loading source (seekable=${session.isSeekable !== false}, resume=${Math.round(effectiveResumeMs / 1000)}s): ${session.streamUrl.slice(0, 80)}...`
+      );
+      view
+        .loadSource(
+          session.streamUrl,
+          session.headers || null,
+          effectiveResumeMs,
+          session.subtitles || null,
+          preferredLanguage,
+          session.isSeekable !== false
+        )
+        .catch((err) => {
+          console.error('[CineBoxPlayer] ❌ loadSource rejected:', err?.message);
+          if (!cancelled) {
+            setIsBuffering(false);
+            setErrorState({
+              message: err?.message || 'Could not start video playback',
+              isCodecError: false,
+            });
+          }
+        });
+    };
+
+    timer = setTimeout(invokeLoad, 16);
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
   }, [session?.streamUrl]);
 
   // HUD Auto-Hide timer
@@ -355,7 +400,16 @@ export default function PlayerScreen() {
     [isSeekable, handleSeekCommit, showFeedback]
   );
 
-  // Listen to PiP & hardware media keys + AppState lifecycle
+  const handleTogglePlayRef = useRef(handleTogglePlay);
+  handleTogglePlayRef.current = handleTogglePlay;
+  const handleSeekRelativeRef = useRef(handleSeekRelative);
+  handleSeekRelativeRef.current = handleSeekRelative;
+  const flushWatchProgressRef = useRef(flushWatchProgress);
+  flushWatchProgressRef.current = flushWatchProgress;
+  const resetHudTimerRef = useRef(resetHudTimer);
+  resetHudTimerRef.current = resetHudTimer;
+
+  // Listen to PiP & hardware media keys + AppState lifecycle once per mount
   useEffect(() => {
     if (!CineBoxPlayerNative?.addListener) return;
 
@@ -368,30 +422,30 @@ export default function PlayerScreen() {
         setHudVisible(false);
         hudOpacitySV.value = 0;
       } else {
-        resetHudTimer(true);
+        resetHudTimerRef.current(true);
       }
     });
 
     const pipActionSub = CineBoxPlayerNative.addListener('onPipAction', (e) => {
       const action = e?.action;
-      if (action === 'toggle_play') handleTogglePlay();
-      else if (action === 'rewind') handleSeekRelative(-skipSeconds);
-      else if (action === 'forward') handleSeekRelative(skipSeconds);
+      if (action === 'toggle_play') handleTogglePlayRef.current();
+      else if (action === 'rewind') handleSeekRelativeRef.current(-skipSeconds);
+      else if (action === 'forward') handleSeekRelativeRef.current(skipSeconds);
     });
 
     const mediaKeySub = CineBoxPlayerNative.addListener('onMediaKey', (e) => {
       const action = e?.action;
-      if (action === 'play_pause') handleTogglePlay();
+      if (action === 'play_pause') handleTogglePlayRef.current();
       else if (action === 'play') playerRef.current?.play();
       else if (action === 'pause') playerRef.current?.pause();
-      else if (action === 'rewind') handleSeekRelative(-skipSeconds);
-      else if (action === 'forward') handleSeekRelative(skipSeconds);
-      resetHudTimer(true);
+      else if (action === 'rewind') handleSeekRelativeRef.current(-skipSeconds);
+      else if (action === 'forward') handleSeekRelativeRef.current(skipSeconds);
+      resetHudTimerRef.current(true);
     });
 
     const appSub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'background' || nextState === 'inactive') {
-        flushWatchProgress();
+        flushWatchProgressRef.current();
         if (!isInPipRef.current) {
           playerRef.current?.pause();
         }
@@ -404,7 +458,7 @@ export default function PlayerScreen() {
       mediaKeySub.remove();
       appSub.remove();
     };
-  }, [handleTogglePlay, handleSeekRelative, skipSeconds, flushWatchProgress, resetHudTimer, hudOpacitySV]);
+  }, [skipSeconds, hudOpacitySV]);
 
   // Android Hardware Back handler
   useEffect(() => {
@@ -433,7 +487,8 @@ export default function PlayerScreen() {
     flushWatchProgress(true);
 
     try {
-      const offline = findMatchingOfflineDownload(downloads, {
+      const currentDownloads = useAppStore.getState().downloads;
+      const offline = findMatchingOfflineDownload(currentDownloads, {
         mediaId: session.mediaId,
         title: session.title,
         mediaType: 'series',
@@ -444,6 +499,9 @@ export default function PlayerScreen() {
       if (offline) {
         const uri = await downloaderService.resolveOfflinePlayableUri(offline.fileUri);
         if (uri) {
+          failoverAttemptsRef.current = 0;
+          failedCandidateIndexRef.current = 0;
+          triedUrlsRef.current.clear();
           setSession({
             ...session,
             streamUrl: uri,
@@ -459,6 +517,9 @@ export default function PlayerScreen() {
       }
 
       const source = await aggregator.resolveWithFallback(nextEpisodeRelease);
+      failoverAttemptsRef.current = 0;
+      failedCandidateIndexRef.current = 0;
+      triedUrlsRef.current.clear();
       setSession({
         ...session,
         streamUrl: source.url,
@@ -478,7 +539,7 @@ export default function PlayerScreen() {
     } finally {
       setIsBuffering(false);
     }
-  }, [nextEpisodeRelease, session, downloads, flushWatchProgress]);
+  }, [nextEpisodeRelease, session, flushWatchProgress]);
 
   // Up Next countdown ticker
   useEffect(() => {
@@ -514,37 +575,28 @@ export default function PlayerScreen() {
         if (durSec > 0) setDisplayDurationSec(durSec);
       }
 
-      if (typeof seekOk === 'boolean' && seekOk !== isSeekable) {
+      if (typeof seekOk === 'boolean' && seekOk !== isSeekableRef.current) {
+        isSeekableRef.current = seekOk;
         setIsSeekable(seekOk);
       }
 
       // Throttled progress persistence every 10 seconds
       if (Date.now() - lastSaveTimeRef.current >= 10000) {
-        flushWatchProgress();
+        flushWatchProgressRef.current();
       }
 
       // Trigger Up Next near completion (>= 92%)
       if (
         nextEpisodeRelease &&
-        !upNextDismissed &&
-        upNextSecondsLeft === null &&
+        !upNextDismissedRef.current &&
+        upNextSecondsLeftRef.current === null &&
         durSec > 60 &&
         posSec / durSec >= 0.92
       ) {
         setUpNextSecondsLeft(8);
       }
     },
-    [
-      isScrubbingSV,
-      positionMsSV,
-      durationMsSV,
-      bufferedMsSV,
-      isSeekable,
-      flushWatchProgress,
-      nextEpisodeRelease,
-      upNextDismissed,
-      upNextSecondsLeft,
-    ]
+    [isScrubbingSV, positionMsSV, durationMsSV, bufferedMsSV, nextEpisodeRelease]
   );
 
   const handlePlaybackStateChanged = useCallback(
@@ -553,7 +605,10 @@ export default function PlayerScreen() {
         e.nativeEvent;
       setIsPlaying(playing);
       setIsBuffering(status === 'buffering');
-      if (typeof seekOk === 'boolean') setIsSeekable(seekOk);
+      if (typeof seekOk === 'boolean' && seekOk !== isSeekableRef.current) {
+        isSeekableRef.current = seekOk;
+        setIsSeekable(seekOk);
+      }
       if (durationMs > 0) {
         latestDurMsRef.current = durationMs;
         durationMsSV.value = durationMs;
@@ -566,21 +621,13 @@ export default function PlayerScreen() {
       CineBoxPlayerNative?.setKeepScreenOn(playing);
 
       if (status === 'ended') {
-        flushWatchProgress(true);
-        if (nextEpisodeRelease && !upNextDismissed && upNextSecondsLeft === null) {
+        flushWatchProgressRef.current(true);
+        if (nextEpisodeRelease && !upNextDismissedRef.current && upNextSecondsLeftRef.current === null) {
           setUpNextSecondsLeft(6);
         }
       }
     },
-    [
-      durationMsSV,
-      positionMsSV,
-      isScrubbingSV,
-      flushWatchProgress,
-      nextEpisodeRelease,
-      upNextDismissed,
-      upNextSecondsLeft,
-    ]
+    [durationMsSV, positionMsSV, isScrubbingSV, nextEpisodeRelease]
   );
 
   const handleTracksChanged = useCallback((e: { nativeEvent: NativeTracksChangedEvent }) => {
@@ -613,41 +660,55 @@ export default function PlayerScreen() {
 
   const handleNativeError = useCallback(
     async (e: { nativeEvent: NativeErrorEvent }) => {
-      const { message, isCodecError } = e.nativeEvent;
+      const { code, message, isCodecError } = e.nativeEvent;
+      console.error(`[CineBoxPlayer] ❌ Native error [${code}]: ${message}`);
       const s = sessionRef.current;
       const pool = s?.candidates || [];
 
       if (
         autoFailoverEnabled &&
-        !isCodecError &&
+        failoverAttemptsRef.current < 2 &&
         !s?.isOffline &&
         failedCandidateIndexRef.current + 1 < pool.length
       ) {
-        const remaining = pool.slice(failedCandidateIndexRef.current + 1);
-        failedCandidateIndexRef.current += 1;
+        const startIdx = failedCandidateIndexRef.current + 1;
+        const remainingRaw = pool.slice(startIdx);
+        // On codec/size failure (e.g. Dolby Vision 4K MKV), prefer lighter 1080p/720p mirrors first
+        const remaining =
+          isCodecError || (s?.releaseName && /2160p|4k|remux|dv/i.test(s.releaseName))
+            ? [...remainingRaw].sort((a, b) => (a.resolution === 1080 ? -1 : b.resolution === 1080 ? 1 : 0))
+            : remainingRaw;
+
+        failedCandidateIndexRef.current = startIdx + Math.min(2, remainingRaw.length);
+        failoverAttemptsRef.current += 1;
         setIsBuffering(true);
         try {
-          const fallbackSource = await aggregator.resolveWithFallback(remaining);
-          const resumeSec = Math.floor(latestPosMsRef.current / 1000);
-          setSession((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  streamUrl: fallbackSource.url,
-                  headers: fallbackSource.headers,
-                  resumeSeconds: resumeSec,
-                  isSeekable: fallbackSource.isSeekable ?? true,
-                }
-              : prev
-          );
-          return;
-        } catch {
-          // Fall through to error screen
+          const fallbackSource = await aggregator.resolveWithFallback(remaining.slice(0, 3));
+          if (fallbackSource?.url && !triedUrlsRef.current.has(fallbackSource.url)) {
+            triedUrlsRef.current.add(fallbackSource.url);
+            const resumeSec = Math.floor(latestPosMsRef.current / 1000);
+            setSession((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    streamUrl: fallbackSource.url,
+                    headers: fallbackSource.headers,
+                    releaseName: fallbackSource.title || prev.releaseName,
+                    resumeSeconds: fallbackSource.isSeekable === false ? 0 : resumeSec,
+                    isSeekable: fallbackSource.isSeekable ?? true,
+                  }
+                : prev
+            );
+            return;
+          }
+        } catch (failErr: any) {
+          console.warn('[CineBoxPlayer] ⚠️ Auto-failover exhausted:', failErr?.message);
         } finally {
           setIsBuffering(false);
         }
       }
 
+      setIsBuffering(false);
       setErrorState({
         message: message || 'Unable to play this video stream',
         isCodecError,
@@ -664,13 +725,16 @@ export default function PlayerScreen() {
       try {
         const source = await aggregator.resolveWithFallback([rel]);
         const resumeSec = Math.floor(latestPosMsRef.current / 1000);
+        failoverAttemptsRef.current = 0;
+        failedCandidateIndexRef.current = 0;
+        triedUrlsRef.current.clear();
         setDrawerVisible(false);
         setSession({
           ...session,
           streamUrl: source.url,
           headers: source.headers,
           releaseName: rel.releaseName || rel.filename,
-          resumeSeconds: resumeSec,
+          resumeSeconds: source.isSeekable === false ? 0 : resumeSec,
           isOffline: false,
           isSeekable: source.isSeekable ?? true,
         });
@@ -797,6 +861,57 @@ export default function PlayerScreen() {
   const tapComposition = useExclusiveGestures(doubleTap, singleTap);
   const rootGesture = useCompetingGestures(verticalPan, pinchGesture, tapComposition);
 
+  const handleHudInteraction = useCallback(() => {
+    resetHudTimer(true);
+  }, [resetHudTimer]);
+
+  const handleBackPress = useCallback(() => {
+    flushWatchProgress();
+    router.back();
+  }, [flushWatchProgress, router]);
+
+  const handleToggleLock = useCallback(() => setIsLocked((p) => !p), []);
+
+  const handleCycleResizeMode = useCallback(() => {
+    setResizeMode((prev) => {
+      const next: ResizeMode =
+        prev === 'contain' ? 'cover' : prev === 'cover' ? 'stretch' : 'contain';
+      playerRef.current?.setResizeMode(next);
+      return next;
+    });
+  }, []);
+
+  const handleEnterPip = useCallback(() => {
+    CineBoxPlayerNative?.enterPictureInPicture();
+  }, []);
+
+  const handleOpenDrawer = useCallback((tab: TrackDrawerTab) => {
+    setDrawerTab(tab);
+    setDrawerVisible(true);
+  }, []);
+
+  const handleCancelUpNext = useCallback(() => {
+    setUpNextDismissed(true);
+    setUpNextSecondsLeft(null);
+  }, []);
+
+  const handleRetryStream = useCallback(() => {
+    const s = sessionRef.current;
+    if (!s) return;
+    setErrorState(null);
+    setIsBuffering(true);
+    const seekOk = s.isSeekable !== false;
+    const resumeMs = seekOk ? Math.max(0, latestPosMsRef.current) : 0;
+    playerRef.current?.loadSource(
+      s.streamUrl,
+      s.headers || null,
+      resumeMs,
+      s.subtitles || null,
+      preferredLanguage,
+      seekOk
+    );
+  }, [preferredLanguage]);
+
   if (!session || !isBuiltinPlayerAvailable() || !CineBoxPlayerSurface) {
     return <View style={styles.root} />;
   }
@@ -849,46 +964,19 @@ export default function PlayerScreen() {
           bufferedMsSV={bufferedMsSV}
           scrubMsSV={scrubMsSV}
           isScrubbingSV={isScrubbingSV}
-          onInteraction={() => resetHudTimer(true)}
-          onBack={() => {
-            flushWatchProgress();
-            router.back();
-          }}
+          onInteraction={handleHudInteraction}
+          onBack={handleBackPress}
           onTogglePlay={handleTogglePlay}
           onSeekRelative={handleSeekRelative}
           onSeekCommit={handleSeekCommit}
-          onToggleLock={() => setIsLocked((p) => !p)}
-          onCycleResizeMode={() => {
-            const next: ResizeMode =
-              resizeMode === 'contain' ? 'cover' : resizeMode === 'cover' ? 'stretch' : 'contain';
-            setResizeMode(next);
-            playerRef.current?.setResizeMode(next);
-          }}
-          onEnterPip={() => {
-            CineBoxPlayerNative?.enterPictureInPicture();
-          }}
-          onOpenDrawer={(tab) => {
-            setDrawerTab(tab);
-            setDrawerVisible(true);
-          }}
+          onToggleLock={handleToggleLock}
+          onCycleResizeMode={handleCycleResizeMode}
+          onEnterPip={handleEnterPip}
+          onOpenDrawer={handleOpenDrawer}
           onOpenExternalPlayer={handleOpenExternalPlayer}
           onPlayNextEpisode={handlePlayNextEpisode}
-          onCancelUpNext={() => {
-            setUpNextDismissed(true);
-            setUpNextSecondsLeft(null);
-          }}
-          onRetryStream={() => {
-            setErrorState(null);
-            setIsBuffering(true);
-            const resumeMs = Math.max(0, latestPosMsRef.current);
-            playerRef.current?.loadSource(
-              session.streamUrl,
-              session.headers || null,
-              resumeMs,
-              session.subtitles || null,
-              preferredLanguage
-            );
-          }}
+          onCancelUpNext={handleCancelUpNext}
+          onRetryStream={handleRetryStream}
         />
       )}
 

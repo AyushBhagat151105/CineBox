@@ -1,19 +1,26 @@
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  TextInput,
-  ScrollView,
-  StyleSheet,
   ActivityIndicator,
   FlatList,
   Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { aggregator } from '@/providers';
 import { CatalogItem, MediaType, ProviderId } from '@/types';
-import { MovieCard } from '@/components';
+import {
+  CircuitBackdrop,
+  GlowingCapsule,
+  LuminousGlassCard,
+  MovieCard,
+  RuledEyebrow,
+} from '@/components';
+import { THEME } from '@/constants/theme';
 import { useAppStore } from '@/store';
 import { useResponsiveLayout } from '@/utils/responsive';
 
@@ -21,47 +28,44 @@ type FilterProvider = 'all' | ProviderId;
 
 export default function SearchScreen() {
   const insets = useSafeAreaInsets();
-  const {
-    numColumns,
-    cardSpacing,
-    horizontalPadding,
-    cardWidth,
-    cardHeight,
-  } = useResponsiveLayout(16);
+  const { numColumns, cardSpacing, horizontalPadding, cardWidth, cardHeight } =
+    useResponsiveLayout(16);
+
   const [query, setQuery] = useState('');
+  const [inputFocused, setInputFocused] = useState(false);
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<CatalogItem[]>([]);
   const [selectedProvider, setSelectedProvider] = useState<FilterProvider>('all');
   const [selectedType, setSelectedType] = useState<'all' | MediaType>('all');
-  const [focusedChip, setFocusedChip] = useState<string | null>(null);
-  const debounceTimer = useRef<any>(null);
+  const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const searchHistory = useAppStore((s) => s.searchHistory);
   const addSearchQuery = useAppStore((s) => s.addSearchQuery);
   const removeSearchQuery = useAppStore((s) => s.removeSearchQuery);
   const clearSearchHistory = useAppStore((s) => s.clearSearchHistory);
 
-  const performSearch = useCallback(async (searchQuery: string) => {
-    const trimmed = searchQuery.trim();
-    if (!trimmed) {
-      setResults([]);
-      setLoading(false);
-      return;
-    }
+  const performSearch = useCallback(
+    async (searchQuery: string) => {
+      const trimmed = searchQuery.trim();
+      if (!trimmed) {
+        setResults([]);
+        setLoading(false);
+        return;
+      }
 
-    // Record into recent search history
-    addSearchQuery(trimmed);
-
-    setLoading(true);
-    try {
-      const data = await aggregator.searchAll(trimmed);
-      setResults(data);
-    } catch (err) {
-      console.warn('Search failed:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [addSearchQuery]);
+      addSearchQuery(trimmed);
+      setLoading(true);
+      try {
+        const data = await aggregator.searchAll(trimmed);
+        setResults(data);
+      } catch (err) {
+        console.warn('Search failed:', err);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [addSearchQuery]
+  );
 
   const handleQueryChange = (text: string) => {
     setQuery(text);
@@ -70,7 +74,7 @@ export default function SearchScreen() {
     }
     debounceTimer.current = setTimeout(() => {
       performSearch(text);
-    }, 450);
+    }, 420);
   };
 
   const filteredResults = results.filter((item) => {
@@ -78,82 +82,91 @@ export default function SearchScreen() {
       selectedProvider === 'all' ||
       item.id.provider === selectedProvider ||
       item.availableProviders?.includes(selectedProvider as ProviderId);
-
     const typeMatches = selectedType === 'all' || item.mediaType === selectedType;
-
     return providerMatches && typeMatches;
   });
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Search Header */}
-      <View style={styles.header}>
-        <View style={styles.searchBar}>
-          <Ionicons name="search" size={18} color="#888899" />
-          <TextInput
-            value={query}
-            onChangeText={handleQueryChange}
-            placeholder="Search movies, Bollywood, 4K UHD, series..."
-            placeholderTextColor="#666677"
-            style={styles.input}
-            autoCorrect={false}
-            returnKeyType="search"
-            onSubmitEditing={() => performSearch(query)}
-          />
-          {query.length > 0 && (
-            <Pressable onPress={() => handleQueryChange('')}>
-              <Ionicons name="close-circle" size={18} color="#888899" />
-            </Pressable>
-          )}
-        </View>
-      </View>
+      <View style={[styles.header, { paddingHorizontal: horizontalPadding }]}>
+        <LuminousGlassCard
+          tone="glass"
+          radius={THEME.borderRadius.full}
+          glintBorder={inputFocused}
+          style={styles.searchCard}>
+          <View style={styles.searchBarRow}>
+            <Ionicons
+              name="search-outline"
+              size={17}
+              color={inputFocused ? THEME.colors.buttonGlow : THEME.colors.textMuted}
+            />
+            <TextInput
+              value={query}
+              onChangeText={handleQueryChange}
+              onFocus={() => setInputFocused(true)}
+              onBlur={() => setInputFocused(false)}
+              placeholder="Search titles, directors, dubs..."
+              placeholderTextColor={THEME.colors.textMuted}
+              style={styles.input}
+              autoCorrect={false}
+              returnKeyType="search"
+              onSubmitEditing={() => performSearch(query)}
+            />
+            {query.length > 0 ? (
+              <Pressable onPress={() => handleQueryChange('')} hitSlop={8}>
+                <Ionicons name="close-circle" size={18} color={THEME.colors.textSecondary} />
+              </Pressable>
+            ) : null}
+          </View>
+        </LuminousGlassCard>
 
-      {/* Provider Filter Chips */}
-      <View style={styles.filterRow}>
-        <FlatList
+        {/* Wired Media Type + Provider Capsules */}
+        <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterScroll}
-          data={[
-            { id: 'all', label: 'All Sources', activeStyle: styles.filterChipActive, textActive: styles.filterTextActive },
-            { id: 'hdhub4u', label: 'HDHub4u (Bollywood)', activeStyle: styles.filterChipActiveHdhub, textActive: styles.filterTextHdhub },
-            { id: 'fourkhdhub', label: '4KHDHub (2160p)', activeStyle: styles.filterChipActive4k, textActive: styles.filterText4k },
-          ]}
-          keyExtractor={(item) => item.id}
-          renderItem={({ item }) => {
-            const active = selectedProvider === item.id;
-            const isFocused = focusedChip === item.id;
+          contentContainerStyle={styles.filterScroll}>
+          {(
+            [
+              { id: 'all', label: 'All types' },
+              { id: 'movie', label: 'Movies' },
+              { id: 'series', label: 'Series' },
+            ] as const
+          ).map((t) => (
+            <GlowingCapsule
+              key={t.id}
+              size="sm"
+              label={t.label}
+              active={selectedType === t.id}
+              onPress={() => setSelectedType(t.id)}
+            />
+          ))}
 
-            return (
-              <Pressable
-                focusable={true}
-                onFocus={() => setFocusedChip(item.id)}
-                onBlur={() => setFocusedChip((prev) => (prev === item.id ? null : prev))}
-                style={[
-                  styles.filterChip,
-                  active && item.activeStyle,
-                  isFocused && styles.filterChipFocused,
-                ]}
-                onPress={() => setSelectedProvider(item.id as FilterProvider)}>
-                <Text
-                  style={[
-                    styles.filterText,
-                    active && item.textActive,
-                    isFocused && styles.filterTextFocused,
-                  ]}>
-                  {item.label}
-                </Text>
-              </Pressable>
-            );
-          }}
-        />
+          <View style={styles.chipSeparator} />
+
+          {(
+            [
+              { id: 'all', label: 'All sources' },
+              { id: 'fourkhdhub', label: '4KHDHub' },
+              { id: 'hdhub4u', label: 'HDHub4u' },
+            ] as const
+          ).map((p) => (
+            <GlowingCapsule
+              key={p.id}
+              size="sm"
+              label={p.label}
+              active={selectedProvider === p.id}
+              variant={selectedProvider === p.id ? 'active' : 'ghost'}
+              onPress={() => setSelectedProvider(p.id)}
+            />
+          ))}
+        </ScrollView>
       </View>
 
-      {/* Content Area */}
       {loading ? (
         <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color="#e50914" />
-          <Text style={styles.centerText}>Searching providers simultaneously...</Text>
+          <CircuitBackdrop variant="lattice" />
+          <ActivityIndicator size="large" color={THEME.colors.headingBlue} />
+          <Text style={styles.centerText}>Querying HDHub4u & 4KHDHub...</Text>
         </View>
       ) : filteredResults.length > 0 ? (
         <FlatList
@@ -161,6 +174,11 @@ export default function SearchScreen() {
           data={filteredResults}
           keyExtractor={(item, index) => `${item.id.provider}_${item.id.value}_${index}`}
           numColumns={numColumns}
+          ListHeaderComponent={
+            <View style={styles.resultHeader}>
+              <RuledEyebrow label={`${filteredResults.length} matching titles`} />
+            </View>
+          }
           columnWrapperStyle={[styles.columnWrapper, { gap: cardSpacing }]}
           contentContainerStyle={[styles.gridContent, { paddingHorizontal: horizontalPadding }]}
           initialNumToRender={numColumns * 2}
@@ -171,83 +189,72 @@ export default function SearchScreen() {
             <MovieCard item={item} width={cardWidth} height={cardHeight} />
           )}
         />
-      ) : query.length > 0 ? (
+      ) : query.trim().length > 0 ? (
         <View style={styles.centerContainer}>
-          <Ionicons name="film-outline" size={48} color="#444455" />
-          <Text style={styles.emptyTitle}>No results found</Text>
-          <Text style={styles.emptySubtitle}>Try searching by movie title, actor, or year</Text>
+          <CircuitBackdrop variant="lattice" />
+          <Ionicons name="film-outline" size={44} color={THEME.colors.textMuted} />
+          <Text style={styles.emptyTitle}>No matching titles</Text>
+          <Text style={styles.emptySubtitle}>
+            Try another keyword, switch All types, or clear the provider filter
+          </Text>
         </View>
       ) : (
-        <ScrollView style={styles.historyContainer} contentContainerStyle={styles.historyContent}>
-          {searchHistory.length > 0 && (
+        <ScrollView
+          style={styles.historyContainer}
+          contentContainerStyle={[styles.historyContent, { paddingHorizontal: horizontalPadding }]}>
+          {searchHistory.length > 0 ? (
             <View style={styles.historySection}>
-              <View style={styles.historyHeaderRow}>
-                <View style={styles.historyTitleRow}>
-                  <Ionicons name="time-outline" size={16} color="#e50914" />
-                  <Text style={styles.historySectionTitle}>RECENT SEARCHES</Text>
-                </View>
-                <Pressable
-                  focusable={true}
-                  onPress={clearSearchHistory}
-                  style={styles.clearAllBtn}>
-                  <Ionicons name="trash-outline" size={13} color="#8e8e9e" />
-                  <Text style={styles.clearAllText}>Clear All</Text>
-                </Pressable>
-              </View>
-
+              <RuledEyebrow
+                label="Recent searches"
+                actionLabel="Clear all"
+                onActionPress={clearSearchHistory}
+              />
               <View style={styles.chipsWrapper}>
                 {searchHistory.map((item) => (
-                  <Pressable
-                    key={item.id}
-                    focusable={true}
-                    style={({ pressed }) => [
-                      styles.historyChip,
-                      pressed && styles.historyChipPressed,
-                    ]}
-                    onPress={() => {
-                      setQuery(item.query);
-                      performSearch(item.query);
-                    }}>
-                    <Ionicons name="search-outline" size={13} color="#8e8e9e" style={{ marginRight: 6 }} />
-                    <Text style={styles.historyChipText}>{item.query}</Text>
-                    <Pressable
-                      hitSlop={8}
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        removeSearchQuery(item.id);
+                  <View key={item.id} style={styles.recentPillWrap}>
+                    <GlowingCapsule
+                      size="sm"
+                      icon="time-outline"
+                      label={item.query}
+                      trailingIcon="close"
+                      onPress={() => {
+                        setQuery(item.query);
+                        performSearch(item.query);
                       }}
-                      style={styles.historyChipClose}>
-                      <Ionicons name="close" size={14} color="#8e8e9e" />
-                    </Pressable>
-                  </Pressable>
+                    />
+                    <Pressable
+                      accessibilityLabel={`Remove ${item.query}`}
+                      onPress={() => removeSearchQuery(item.id)}
+                      style={styles.removeOverlay}
+                      hitSlop={6}
+                    />
+                  </View>
                 ))}
               </View>
             </View>
-          )}
+          ) : null}
 
-          {/* Quick Discoveries / Popular Suggestions */}
           <View style={styles.historySection}>
-            <View style={styles.historyHeaderRow}>
-              <View style={styles.historyTitleRow}>
-                <Ionicons name="flame-outline" size={16} color="#f59e0b" />
-                <Text style={styles.historySectionTitle}>POPULAR SUGGESTIONS</Text>
-              </View>
-            </View>
+            <RuledEyebrow label="Popular queries" />
             <View style={styles.chipsWrapper}>
-              {['Reacher', 'Mirzapur', 'Game of Thrones', 'Dexter', 'Bollywood 4K', 'Hindi Dubbed', 'Action Thriller'].map((tag) => (
-                <Pressable
+              {[
+                'Reacher',
+                'Mirzapur',
+                'Game of Thrones',
+                'Dexter',
+                '4K Hindi',
+                'Dual Audio',
+                'Sci-Fi Thriller',
+              ].map((tag) => (
+                <GlowingCapsule
                   key={tag}
-                  focusable={true}
-                  style={({ pressed }) => [
-                    styles.suggestionChip,
-                    pressed && styles.suggestionChipPressed,
-                  ]}
+                  size="sm"
+                  label={tag}
                   onPress={() => {
                     setQuery(tag);
                     performSearch(tag);
-                  }}>
-                  <Text style={styles.suggestionChipText}>#{tag}</Text>
-                </Pressable>
+                  }}
+                />
               ))}
             </View>
           </View>
@@ -260,201 +267,98 @@ export default function SearchScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0a0a0f',
+    backgroundColor: THEME.colors.background,
   },
   header: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingTop: 12,
+    paddingBottom: 10,
+    gap: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: THEME.colors.borderSubtle,
   },
-  searchBar: {
+  searchCard: {
+    height: 46,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+  },
+  searchBarRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#161622',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    height: 44,
-    gap: 8,
-    borderWidth: 1,
-    borderColor: '#242436',
+    gap: 10,
   },
   input: {
     flex: 1,
-    color: '#ffffff',
-    fontSize: 14,
-  },
-  filterRow: {
-    borderBottomWidth: 1,
-    borderBottomColor: '#161622',
-    paddingBottom: 10,
+    color: THEME.colors.headingLight,
+    fontSize: 14.5,
+    paddingVertical: 6,
   },
   filterScroll: {
-    paddingHorizontal: 16,
+    alignItems: 'center',
     gap: 8,
   },
-  filterChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-    backgroundColor: '#161620',
-    borderWidth: 1,
-    borderColor: '#222230',
+  chipSeparator: {
+    width: 1,
+    height: 16,
+    backgroundColor: THEME.colors.border,
+    marginHorizontal: 2,
   },
-  filterChipActive: {
-    backgroundColor: '#ffffff',
-    borderColor: '#ffffff',
-  },
-  filterChipActiveHdhub: {
-    backgroundColor: 'rgba(16, 185, 129, 0.2)',
-    borderColor: '#10b981',
-  },
-  filterChipActive4k: {
-    backgroundColor: 'rgba(245, 158, 11, 0.2)',
-    borderColor: '#f59e0b',
-  },
-  filterChipFocused: {
-    borderColor: '#ffffff',
-    borderWidth: 2,
-    backgroundColor: '#e50914',
-    transform: [{ scale: 1.1 }],
-    elevation: 6,
-  },
-  filterText: {
-    color: '#8e8e9e',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  filterTextActive: {
-    color: '#000000',
-  },
-  filterTextFocused: {
-    color: '#ffffff',
-    fontWeight: '800',
-  },
-  filterTextHdhub: {
-    color: '#10b981',
-  },
-  filterText4k: {
-    color: '#f59e0b',
+  resultHeader: {
+    marginBottom: 12,
   },
   gridContent: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 40,
+    paddingTop: 14,
+    paddingBottom: 28,
   },
   columnWrapper: {
     justifyContent: 'flex-start',
-    gap: 8,
-    marginBottom: 12,
   },
   centerContainer: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 32,
+    paddingHorizontal: 28,
     gap: 10,
   },
   centerText: {
-    color: '#8e8e9e',
-    fontSize: 13,
+    color: THEME.colors.textSecondary,
+    fontSize: 13.5,
   },
   emptyTitle: {
-    color: '#ffffff',
-    fontSize: 16,
-    fontWeight: '700',
+    color: THEME.colors.headingLight,
+    fontSize: 17,
+    fontWeight: '600',
+    marginTop: 6,
   },
   emptySubtitle: {
-    color: '#777788',
+    color: THEME.colors.textMuted,
     fontSize: 13,
     textAlign: 'center',
+    lineHeight: 19,
   },
   historyContainer: {
     flex: 1,
   },
   historyContent: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 40,
+    paddingTop: 18,
+    paddingBottom: 28,
+    gap: 22,
   },
   historySection: {
-    marginBottom: 24,
-  },
-  historyHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  historyTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  historySectionTitle: {
-    fontSize: 11.5,
-    fontWeight: '800',
-    color: '#94a3b8',
-    letterSpacing: 0.8,
-  },
-  clearAllBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    borderRadius: 6,
-    backgroundColor: '#161622',
-    borderWidth: 1,
-    borderColor: '#242436',
-  },
-  clearAllText: {
-    fontSize: 11,
-    color: '#8e8e9e',
-    fontWeight: '600',
+    gap: 12,
   },
   chipsWrapper: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
   },
-  historyChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#161622',
-    borderWidth: 1,
-    borderColor: '#242436',
-    borderRadius: 20,
-    paddingVertical: 7,
-    paddingLeft: 12,
-    paddingRight: 8,
+  recentPillWrap: {
+    position: 'relative',
   },
-  historyChipPressed: {
-    backgroundColor: '#202030',
-    borderColor: '#e50914',
-  },
-  historyChipText: {
-    color: '#e2e8f0',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  historyChipClose: {
-    marginLeft: 6,
-    padding: 2,
-  },
-  suggestionChip: {
-    backgroundColor: '#13141f',
-    borderWidth: 1,
-    borderColor: '#1e2130',
-    borderRadius: 20,
-    paddingVertical: 7,
-    paddingHorizontal: 13,
-  },
-  suggestionChipPressed: {
-    backgroundColor: '#241a20',
-    borderColor: '#f59e0b',
-  },
-  suggestionChipText: {
-    color: '#cbd5e1',
-    fontSize: 12.5,
-    fontWeight: '600',
+  removeOverlay: {
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    bottom: 0,
+    width: 28,
   },
 });

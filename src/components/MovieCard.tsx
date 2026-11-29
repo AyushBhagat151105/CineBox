@@ -1,18 +1,19 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import {
-  View,
-  Text,
-  Image,
-  StyleSheet,
-  Pressable,
   Dimensions,
+  Image,
   Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { CatalogItem } from '@/types';
 import { useAppStore } from '@/store';
-import { ProviderBadge } from './ProviderBadge';
-import { Ionicons } from '@expo/vector-icons';
+import { THEME } from '@/constants/theme';
 import { cleanDisplayTitle, findMatchingOfflineDownload } from '@/utils';
 
 interface MovieCardProps {
@@ -25,131 +26,155 @@ interface MovieCardProps {
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const isTV = Platform.isTV || SCREEN_WIDTH > 800;
 const DEFAULT_WIDTH = isTV ? 150 : Math.floor((SCREEN_WIDTH - 48) / 3);
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
-export const MovieCard: React.FC<MovieCardProps> = React.memo(({
-  item,
-  width = DEFAULT_WIDTH,
-  height,
-  showProviders = true,
-}) => {
-  const router = useRouter();
-  const [isFocused, setIsFocused] = useState(false);
-  const downloads = useAppStore((s) => s.downloads);
+export const MovieCard: React.FC<MovieCardProps> = React.memo(
+  ({ item, width = DEFAULT_WIDTH, height, showProviders = true }) => {
+    const router = useRouter();
+    const [isFocused, setIsFocused] = useState(false);
+    const scale = useSharedValue(1);
+    const isOffline = useAppStore((s) =>
+      Boolean(
+        findMatchingOfflineDownload(s.downloads, {
+          mediaId: item.id.value,
+          title: item.title,
+          mediaType: item.mediaType,
+        })
+      )
+    );
 
-  // Check if content is downloaded and available offline
-  const isOffline = useMemo(() => {
-    return !!findMatchingOfflineDownload(downloads, {
-      mediaId: item.id.value,
-      title: item.title,
-      mediaType: item.mediaType,
-    });
-  }, [downloads, item.id.value, item.title, item.mediaType]);
+    const cardHeight = height || Math.round(width * 1.48);
+    const cleanedTitle = cleanDisplayTitle(item.title);
 
-  const cardHeight = height || Math.round(width * 1.48);
-  const cleanedTitle = cleanDisplayTitle(item.title);
+    // Strictly cap poster overlays to ONE frosted top-right indicator (no badge soup)
+    const topRightBadge = isOffline
+      ? { label: 'Offline', color: THEME.colors.success, icon: 'checkmark-circle' as const }
+      : item.rating
+        ? { label: Number(item.rating).toFixed(1), color: THEME.colors.headingLight, icon: 'star' as const }
+        : item.mediaType === 'series'
+          ? { label: 'Series', color: THEME.colors.headingBlue, icon: undefined }
+          : null;
 
-  const handlePress = () => {
-    router.push({
-      pathname: '/details',
-      params: {
-        provider: item.id.provider,
-        id: item.id.value,
-        title: cleanedTitle,
-        year: item.year || '',
-        posterUrl: item.posterUrl || '',
-        mediaType: item.mediaType,
-      },
-    });
-  };
+    const providerLabel =
+      showProviders && item.availableProviders?.length
+        ? item.availableProviders[0] === 'fourkhdhub'
+          ? '4KHDHub'
+          : 'HDHub4u'
+        : null;
 
-  return (
-    <Pressable
-      focusable={true}
-      onFocus={() => setIsFocused(true)}
-      onBlur={() => setIsFocused(false)}
-      onPress={handlePress}
-      style={[styles.container, { width }, isFocused && styles.containerFocused]}>
-      <View style={[styles.posterContainer, { height: cardHeight }, isFocused && styles.posterFocused]}>
-        {item.posterUrl ? (
-          <Image
-            source={{ uri: item.posterUrl }}
-            style={styles.poster}
-            resizeMode="cover"
-          />
-        ) : (
-          <View style={styles.fallbackPoster}>
-            <Ionicons name="film-outline" size={32} color="#555566" />
-          </View>
-        )}
+    const metaParts = [item.year, item.mediaType === 'series' ? 'Series' : undefined, providerLabel]
+      .filter(Boolean)
+      .join(' · ');
 
-        {item.rating && (
-          <View style={styles.ratingBadge}>
-            <Ionicons name="star" size={10} color="#fbbf24" />
-            <Text style={styles.ratingText}>{Number(item.rating).toFixed(1)}</Text>
-          </View>
-        )}
+    const animatedStyle = useAnimatedStyle(() => ({
+      transform: [{ scale: scale.value }],
+    }));
 
-        {item.mediaType === 'series' && (
-          <View style={styles.seriesBadge}>
-            <Text style={styles.seriesText}>SERIES</Text>
-          </View>
-        )}
+    const handlePress = () => {
+      router.push({
+        pathname: '/details',
+        params: {
+          provider: item.id.provider,
+          id: item.id.value,
+          title: cleanedTitle,
+          year: item.year || '',
+          posterUrl: item.posterUrl || '',
+          mediaType: item.mediaType,
+        },
+      });
+    };
 
-        {isOffline && (
-          <View style={styles.offlineCornerBadge}>
-            <Ionicons name="arrow-down-circle" size={11} color="#22c55e" />
-            <Text style={styles.offlineCornerText}>OFFLINE</Text>
-          </View>
-        )}
-      </View>
+    return (
+      <AnimatedPressable
+        focusable={true}
+        onFocus={() => {
+          setIsFocused(true);
+          scale.value = withSpring(1.04, { damping: 16, stiffness: 260 });
+        }}
+        onBlur={() => {
+          setIsFocused(false);
+          scale.value = withSpring(1, { damping: 16, stiffness: 260 });
+        }}
+        onPressIn={() => {
+          scale.value = withSpring(THEME.motion.pressScale, { damping: 18, stiffness: 320 });
+        }}
+        onPressOut={() => {
+          scale.value = withSpring(isFocused ? 1.04 : 1, { damping: 16, stiffness: 260 });
+        }}
+        onPress={handlePress}
+        style={[styles.container, { width }, isFocused && styles.containerFocused, animatedStyle]}>
+        <View
+          style={[
+            styles.posterContainer,
+            { height: cardHeight },
+            isFocused && styles.posterFocused,
+          ]}>
+          {/* Cool upper rim highlight */}
+          <View pointerEvents="none" style={styles.upperRim} />
 
-      <Text numberOfLines={1} style={[styles.title, isFocused && styles.titleFocused]}>
-        {cleanedTitle}
-      </Text>
+          {item.posterUrl ? (
+            <Image source={{ uri: item.posterUrl }} style={styles.poster} resizeMode="cover" />
+          ) : (
+            <View style={styles.fallbackPoster}>
+              <Ionicons name="film-outline" size={28} color={THEME.colors.textMuted} />
+            </View>
+          )}
 
-      <View style={styles.metaRow}>
-        {item.year ? <Text style={styles.year}>{item.year}</Text> : null}
-        {showProviders && item.availableProviders && item.availableProviders.length > 0 && (
-          <View style={styles.providersRow}>
-            {item.availableProviders.slice(0, 2).map((prov) => (
-              <ProviderBadge key={prov} provider={prov} size="small" />
-            ))}
-          </View>
-        )}
-      </View>
-    </Pressable>
-  );
-});
+          {topRightBadge ? (
+            <View style={styles.cornerPill}>
+              {topRightBadge.icon ? (
+                <Ionicons name={topRightBadge.icon} size={10} color={topRightBadge.color} />
+              ) : null}
+              <Text style={[styles.cornerPillText, { color: topRightBadge.color }]}>
+                {topRightBadge.label}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+
+        <Text numberOfLines={1} style={[styles.title, isFocused && styles.titleFocused]}>
+          {cleanedTitle}
+        </Text>
+
+        {metaParts ? (
+          <Text numberOfLines={1} style={styles.metaText}>
+            {metaParts}
+          </Text>
+        ) : null}
+      </AnimatedPressable>
+    );
+  }
+);
 
 const styles = StyleSheet.create({
   container: {
-    marginRight: 12,
-    marginBottom: 16,
+    marginRight: 10,
+    marginBottom: 14,
   },
   containerFocused: {
     zIndex: 10,
   },
   posterContainer: {
-    borderRadius: 8,
+    borderRadius: THEME.borderRadius.lg,
     overflow: 'hidden',
-    backgroundColor: '#16161e',
+    backgroundColor: THEME.colors.tile,
     position: 'relative',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 5,
-    elevation: 4,
-    borderWidth: 2,
-    borderColor: 'transparent',
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
   },
   posterFocused: {
-    borderColor: '#e50914',
-    borderWidth: 3,
-    transform: [{ scale: 1.08 }],
-    shadowColor: '#e50914',
-    shadowOpacity: 0.9,
-    shadowRadius: 12,
-    elevation: 10,
+    borderColor: THEME.colors.buttonGlow,
+    borderWidth: 2,
+  },
+  upperRim: {
+    position: 'absolute',
+    top: 0,
+    left: 12,
+    right: 12,
+    height: 1,
+    backgroundColor: THEME.colors.upperRim,
+    zIndex: 2,
+    opacity: 0.7,
   },
   poster: {
     width: '100%',
@@ -160,82 +185,41 @@ const styles = StyleSheet.create({
     height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#14141c',
+    backgroundColor: THEME.colors.tile,
   },
-  ratingBadge: {
+  cornerPill: {
     position: 'absolute',
-    top: 6,
-    right: 6,
+    top: 7,
+    right: 7,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.75)',
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-    borderRadius: 4,
     gap: 3,
-  },
-  ratingText: {
-    color: '#ffffff',
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  seriesBadge: {
-    position: 'absolute',
-    top: 6,
-    left: 6,
-    backgroundColor: '#3b82f6',
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  seriesText: {
-    color: '#ffffff',
-    fontSize: 9,
-    fontWeight: '800',
-  },
-  offlineCornerBadge: {
-    position: 'absolute',
-    bottom: 6,
-    right: 6,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(15, 23, 42, 0.92)',
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-    borderRadius: 4,
-    gap: 3,
+    backgroundColor: 'rgba(5, 6, 15, 0.82)',
     borderWidth: 1,
-    borderColor: 'rgba(34, 197, 94, 0.6)',
+    borderColor: THEME.colors.capsuleBorder,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: THEME.borderRadius.full,
   },
-  offlineCornerText: {
-    color: '#4ade80',
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 0.5,
+  cornerPillText: {
+    fontSize: 10,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
   title: {
-    color: '#f0f0f5',
+    color: THEME.colors.textQuote,
     fontSize: 13,
-    fontWeight: '600',
-    marginTop: 6,
+    fontWeight: '500',
+    marginTop: 7,
+    letterSpacing: 0,
   },
   titleFocused: {
-    color: '#ffffff',
-    fontWeight: '800',
+    color: THEME.colors.headingLight,
   },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 3,
-  },
-  year: {
-    color: '#8e8e9e',
+  metaText: {
+    color: THEME.colors.textMuted,
     fontSize: 11,
-    fontWeight: '500',
-  },
-  providersRow: {
-    flexDirection: 'row',
-    gap: 4,
+    marginTop: 2,
+    fontVariant: ['tabular-nums'],
   },
 });

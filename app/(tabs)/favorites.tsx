@@ -1,30 +1,27 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  FlatList,
-  StyleSheet,
-  Pressable,
-} from 'react-native';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppStore } from '@/store';
-import { MovieCard } from '@/components';
 import { CatalogItem } from '@/types';
+import { THEME } from '@/constants/theme';
 import { useResponsiveLayout } from '@/utils/responsive';
+import {
+  CircuitBackdrop,
+  FrostHeading,
+  GlowingCapsule,
+  MovieCard,
+  RuledEyebrow,
+} from '@/components';
 
 export default function FavoritesScreen() {
   const insets = useSafeAreaInsets();
-  const {
-    numColumns,
-    cardSpacing,
-    horizontalPadding,
-    cardWidth,
-    cardHeight,
-  } = useResponsiveLayout(16);
+  const router = useRouter();
+  const { numColumns, cardSpacing, horizontalPadding, cardWidth, cardHeight } =
+    useResponsiveLayout(16);
   const favorites = useAppStore((s) => s.favorites);
   const [filter, setFilter] = useState<'all' | 'movie' | 'series'>('all');
-  const [focusedTab, setFocusedTab] = useState<string | null>(null);
 
   const catalogItems: CatalogItem[] = favorites
     .filter((f) => filter === 'all' || f.mediaType === filter)
@@ -44,70 +41,30 @@ export default function FavoritesScreen() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={[styles.header, { paddingHorizontal: horizontalPadding }]}>
         <View style={styles.titleRow}>
-          <Text style={styles.title}>My Watchlist</Text>
-          <View style={styles.countBadge}>
+          <FrostHeading size={22} lineHeight={26}>
+            Saved Watchlist
+          </FrostHeading>
+          <View style={styles.countPill}>
             <Text style={styles.countText}>{favorites.length}</Text>
           </View>
         </View>
 
         <View style={styles.tabsRow}>
-          <Pressable
-            focusable={true}
-            onFocus={() => setFocusedTab('all')}
-            onBlur={() => setFocusedTab((prev) => (prev === 'all' ? null : prev))}
-            style={[
-              styles.tab,
-              filter === 'all' && styles.tabActive,
-              focusedTab === 'all' && styles.tabFocused,
-            ]}
-            onPress={() => setFilter('all')}>
-            <Text
-              style={[
-                styles.tabText,
-                filter === 'all' && styles.tabTextActive,
-                focusedTab === 'all' && styles.tabTextFocused,
-              ]}>
-              All
-            </Text>
-          </Pressable>
-          <Pressable
-            focusable={true}
-            onFocus={() => setFocusedTab('movie')}
-            onBlur={() => setFocusedTab((prev) => (prev === 'movie' ? null : prev))}
-            style={[
-              styles.tab,
-              filter === 'movie' && styles.tabActive,
-              focusedTab === 'movie' && styles.tabFocused,
-            ]}
-            onPress={() => setFilter('movie')}>
-            <Text
-              style={[
-                styles.tabText,
-                filter === 'movie' && styles.tabTextActive,
-                focusedTab === 'movie' && styles.tabTextFocused,
-              ]}>
-              Movies
-            </Text>
-          </Pressable>
-          <Pressable
-            focusable={true}
-            onFocus={() => setFocusedTab('series')}
-            onBlur={() => setFocusedTab((prev) => (prev === 'series' ? null : prev))}
-            style={[
-              styles.tab,
-              filter === 'series' && styles.tabActive,
-              focusedTab === 'series' && styles.tabFocused,
-            ]}
-            onPress={() => setFilter('series')}>
-            <Text
-              style={[
-                styles.tabText,
-                filter === 'series' && styles.tabTextActive,
-                focusedTab === 'series' && styles.tabTextFocused,
-              ]}>
-              Series
-            </Text>
-          </Pressable>
+          {(
+            [
+              { id: 'all', label: 'All' },
+              { id: 'movie', label: 'Movies' },
+              { id: 'series', label: 'Series' },
+            ] as const
+          ).map((tab) => (
+            <GlowingCapsule
+              key={tab.id}
+              size="sm"
+              label={tab.label}
+              active={filter === tab.id}
+              onPress={() => setFilter(tab.id)}
+            />
+          ))}
         </View>
       </View>
 
@@ -117,6 +74,11 @@ export default function FavoritesScreen() {
           data={catalogItems}
           keyExtractor={(item) => `${item.id.provider}_${item.id.value}`}
           numColumns={numColumns}
+          ListHeaderComponent={
+            <View style={styles.eyebrowWrap}>
+              <RuledEyebrow label={`${catalogItems.length} saved titles`} />
+            </View>
+          }
           columnWrapperStyle={[styles.columnWrapper, { gap: cardSpacing }]}
           contentContainerStyle={[styles.gridContent, { paddingHorizontal: horizontalPadding }]}
           initialNumToRender={numColumns * 2}
@@ -129,11 +91,19 @@ export default function FavoritesScreen() {
         />
       ) : (
         <View style={styles.centerContainer}>
-          <Ionicons name="bookmark-outline" size={54} color="#333344" />
-          <Text style={styles.emptyTitle}>Your watchlist is empty</Text>
+          <CircuitBackdrop variant="lattice" />
+          <Ionicons name="bookmark-outline" size={44} color={THEME.colors.textMuted} />
+          <Text style={styles.emptyTitle}>Watchlist is empty</Text>
           <Text style={styles.emptySubtitle}>
-            Save movies & shows by tapping the bookmark icon on any title
+            Tap Bookmark on any title in Discover or Search to pin it here
           </Text>
+          <GlowingCapsule
+            variant="primary"
+            icon="film-outline"
+            label="Browse Discover"
+            onPress={() => router.push('/(tabs)')}
+            style={{ marginTop: 6 }}
+          />
         </View>
       )}
     </View>
@@ -143,97 +113,64 @@ export default function FavoritesScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0a0a0f',
+    backgroundColor: THEME.colors.background,
   },
   header: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#161622',
+    borderBottomColor: THEME.colors.borderSubtle,
     gap: 12,
   },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
-  title: {
-    color: '#ffffff',
-    fontSize: 22,
-    fontWeight: '800',
-    letterSpacing: 0.5,
-  },
-  countBadge: {
-    backgroundColor: '#e50914',
-    paddingHorizontal: 8,
+  countPill: {
+    backgroundColor: THEME.colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: THEME.colors.capsuleBorder,
+    paddingHorizontal: 9,
     paddingVertical: 2,
-    borderRadius: 12,
+    borderRadius: THEME.borderRadius.full,
   },
   countText: {
-    color: '#ffffff',
-    fontSize: 11,
-    fontWeight: '800',
+    color: THEME.colors.buttonGlow,
+    fontSize: 12,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
   tabsRow: {
     flexDirection: 'row',
     gap: 8,
   },
-  tab: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: '#161620',
-    borderWidth: 1.5,
-    borderColor: '#242436',
-  },
-  tabActive: {
-    backgroundColor: '#262638',
-    borderColor: '#383852',
-  },
-  tabFocused: {
-    borderColor: '#ffffff',
-    backgroundColor: '#e50914',
-    transform: [{ scale: 1.08 }],
-    elevation: 6,
-  },
-  tabText: {
-    color: '#777788',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  tabTextActive: {
-    color: '#ffffff',
-  },
-  tabTextFocused: {
-    color: '#ffffff',
-    fontWeight: '800',
+  eyebrowWrap: {
+    marginBottom: 12,
   },
   gridContent: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 40,
+    paddingTop: 14,
+    paddingBottom: 28,
   },
   columnWrapper: {
     justifyContent: 'flex-start',
-    gap: 8,
-    marginBottom: 12,
   },
   centerContainer: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 32,
-    gap: 12,
+    paddingHorizontal: 28,
+    gap: 10,
   },
   emptyTitle: {
-    color: '#ffffff',
+    color: THEME.colors.headingLight,
     fontSize: 17,
-    fontWeight: '700',
+    fontWeight: '600',
+    marginTop: 6,
   },
   emptySubtitle: {
-    color: '#777788',
+    color: THEME.colors.textMuted,
     fontSize: 13,
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 19,
   },
 });

@@ -3,6 +3,7 @@ import { decodeBase64 } from '../../utils/base64';
 
 let activeDomain = 'https://hdhub4u.eco';
 let lastProbeTime = 0;
+let inFlightProbe: Promise<string> | null = null;
 const PROBE_TTL = 15 * 60 * 1000; // 15 minutes cache
 
 const FALLBACK_DOMAINS = [
@@ -19,64 +20,75 @@ const ROUTER_HOSTS = [
   'https://cdn.hub4u.cloud/host/',
 ];
 
+const BROWSER_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+
 export async function getActiveHDHub4uDomain(): Promise<string> {
   const now = Date.now();
   if (now - lastProbeTime < PROBE_TTL && activeDomain) {
     return activeDomain;
   }
 
-  const d = new Date();
-  const v =
-    1000000 * d.getUTCFullYear() +
-    10000 * (d.getUTCMonth() + 1) +
-    100 * d.getUTCDate() +
-    d.getUTCHours() +
-    1;
-
-  for (const host of ROUTER_HOSTS) {
-    try {
-      const url = host.includes('?') ? `${host}&v=${v}` : `${host}?v=${v}`;
-      const res = await axios.get(url, {
-        timeout: 4500,
-        headers: {
-          'User-Agent':
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        },
-      });
-
-      const data = res.data;
-      if (data && data.c) {
-        // Base64 decode destination
-        const decoded = decodeBase64(data.c);
-
-        // Extract origin: https://new10.hdhub4u.cl/?utm=mn1 -> https://new10.hdhub4u.cl
-        const parsed = new URL(decoded);
-        activeDomain = parsed.origin;
-        lastProbeTime = now;
-        return activeDomain;
-      }
-    } catch {
-      // Try next host in pool
-      continue;
-    }
+  if (inFlightProbe) {
+    return inFlightProbe;
   }
 
-  // Fallback: probe static fallback domains when all dynamic routers fail
-  for (const fallback of FALLBACK_DOMAINS) {
-    try {
-      const res = await axios.head(fallback, {
-        timeout: 3500,
-        validateStatus: (s) => s >= 200 && s < 400,
-      });
-      if (res.status >= 200 && res.status < 400) {
-        activeDomain = fallback;
-        lastProbeTime = now;
-        return activeDomain;
-      }
-    } catch {
-      continue;
-    }
-  }
+  inFlightProbe = (async () => {
+    const d = new Date();
+    const v =
+      1000000 * d.getUTCFullYear() +
+      10000 * (d.getUTCMonth() + 1) +
+      100 * d.getUTCDate() +
+      d.getUTCHours() +
+      1;
 
-  return activeDomain;
+    try {
+      const origin = await Promise.any(
+        ROUTER_HOSTS.map(async (host) => {
+          const url = host.includes('?') ? `${host}&v=${v}` : `${host}?v=${v}`;
+          const res = await axios.get(url, {
+            timeout: 3200,
+            headers: { 'User-Agent': BROWSER_UA },
+          });
+          if (res.data?.c) {
+            const decoded = decodeBase64(res.data.c);
+            const parsed = new URL(decoded);
+            return parsed.origin;
+          }
+          throw new Error('Missing router host payload');
+        })
+      );
+
+      activeDomain = origin;
+      lastProbeTime = Date.now();
+      return activeDomain;
+    } catch {
+      // Fall back concurrently across static fallback origins
+    }
+
+    try {
+      const fallbackOrigin = await Promise.any(
+        FALLBACK_DOMAINS.map(async (fallback) => {
+          const res = await axios.head(fallback, {
+            timeout: 2500,
+            validateStatus: (s) => s >= 200 && s < 400,
+          });
+          if (res.status >= 200 && res.status < 400) {
+            return fallback;
+          }
+          throw new Error(`Fallback HTTP ${res.status}`);
+        })
+      );
+
+      activeDomain = fallbackOrigin;
+      lastProbeTime = Date.now();
+      return activeDomain;
+    } catch {
+      return activeDomain;
+    }
+  })().finally(() => {
+    inFlightProbe = null;
+  });
+
+  return inFlightProbe;
 }
