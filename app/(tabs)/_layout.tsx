@@ -1,23 +1,23 @@
 import React from 'react';
-import { View, StyleSheet, Platform, Dimensions } from 'react-native';
+import { View, StyleSheet, Platform } from 'react-native';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { TVSidebar } from '@/components';
+import { useResponsiveLayout } from '@/utils/responsive';
 
 export default function TabLayout() {
-  const { width } = Dimensions.get('window');
-  const isTV = Platform.isTV || width > 800;
+  const { isWide } = useResponsiveLayout();
 
   return (
     <View style={styles.rootContainer}>
-      {isTV && <TVSidebar />}
+      {isWide && <TVSidebar />}
       <View style={styles.contentArea}>
         <Tabs
           screenOptions={{
             headerShown: false,
             tabBarActiveTintColor: '#e50914',
             tabBarInactiveTintColor: '#8a8a9e',
-            tabBarStyle: isTV
+            tabBarStyle: isWide
               ? { display: 'none' }
               : {
                   backgroundColor: '#0d0d12',

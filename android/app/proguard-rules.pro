@@ -12,3 +12,5 @@
 -keep class com.facebook.react.turbomodule.** { *; }
 
 # Add any project specific keep options here:
+-keep class expo.modules.cineboxplayer.** { *; }
+-keep class androidx.media3.decoder.ffmpeg.** { *; }

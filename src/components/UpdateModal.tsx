@@ -5,15 +5,13 @@ import {
   Text,
   StyleSheet,
   Pressable,
-  Dimensions,
   ScrollView,
   Alert,
   ActivityIndicator,
+  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { updaterService, UpdateInfo } from '@/services/updater';
-
-const { width } = Dimensions.get('window');
 
 interface UpdateModalProps {
   updateInfo: UpdateInfo | null;
@@ -26,6 +24,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
   visible,
   onClose,
 }) => {
+  const { width } = useWindowDimensions();
   const [status, setStatus] = useState<'idle' | 'downloading' | 'ready'>('idle');
   const [progress, setProgress] = useState(0);
   const [isLaunching, setIsLaunching] = useState(false);
@@ -124,7 +123,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
       statusBarTranslucent
       onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <View style={styles.card}>
+        <View style={[styles.card, { width: Math.min(width - 40, 380) }]}>
           {/* Header Icon */}
           <View
             style={[
@@ -258,7 +257,8 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   card: {
-    width: Math.min(width - 40, 380),
+    width: '92%',
+    maxWidth: 380,
     backgroundColor: '#121218',
     borderRadius: 24,
     borderWidth: 1,

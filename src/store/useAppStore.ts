@@ -1,19 +1,28 @@
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { DownloadItem, DownloadStatus, FavoriteItem, SearchHistoryItem, WatchHistoryItem } from '@/types';
-import { cleanMovieTitle } from '@/utils';
+import {
+  DownloadItem,
+  DownloadStatus,
+  FavoriteItem,
+  PreferredPlayer,
+  PreferredQuality,
+  SearchHistoryItem,
+  WatchHistoryItem,
+} from '@/types';
 
-export type PreferredPlayer = 'ask' | 'vlc' | 'mx' | 'just' | 'chooser';
+export type { PreferredPlayer, PreferredQuality };
 
 interface AppState {
   watchHistory: WatchHistoryItem[];
   favorites: FavoriteItem[];
   searchHistory: SearchHistoryItem[];
   downloads: DownloadItem[];
-  preferredQuality: '4K' | '1080p' | '720p' | 'Auto';
+  preferredQuality: PreferredQuality;
   preferredLanguage: string;
   preferredPlayer: PreferredPlayer;
   skipSeconds: number; // 5, 10, 15, 30
+  gesturesEnabled: boolean;
+  autoFailoverEnabled: boolean;
   isLoaded: boolean;
 
   loadStorage: () => Promise<void>;
@@ -22,6 +31,10 @@ interface AppState {
   removeFromHistory: (mediaId: string, season?: number, episode?: number) => Promise<void>;
   setSkipSeconds: (seconds: number) => Promise<void>;
   setPreferredPlayer: (player: PreferredPlayer) => Promise<void>;
+  setPreferredQuality: (quality: PreferredQuality) => Promise<void>;
+  setPreferredLanguage: (language: string) => Promise<void>;
+  setGesturesEnabled: (enabled: boolean) => Promise<void>;
+  setAutoFailoverEnabled: (enabled: boolean) => Promise<void>;
   toggleFavorite: (item: Omit<FavoriteItem, 'addedAt'>) => Promise<void>;
   isFavorite: (mediaId: string) => boolean;
   clearHistory: () => Promise<void>;
@@ -43,22 +56,39 @@ export const useAppStore = create<AppState>((set, get) => ({
   downloads: [],
   preferredQuality: 'Auto',
   preferredLanguage: 'Hindi',
-  preferredPlayer: 'ask',
+  preferredPlayer: 'builtin',
   skipSeconds: 10,
+  gesturesEnabled: true,
+  autoFailoverEnabled: true,
   isLoaded: false,
 
   loadStorage: async () => {
     try {
-      const [historyJson, favsJson, skipStr, playerStr, searchJson, downloadsJson] = await Promise.all([
+      const [
+        historyJson,
+        favsJson,
+        skipStr,
+        playerStr,
+        searchJson,
+        downloadsJson,
+        qualityStr,
+        languageStr,
+        gesturesStr,
+        failoverStr,
+      ] = await Promise.all([
         AsyncStorage.getItem('@cinebox_history'),
         AsyncStorage.getItem('@cinebox_favorites'),
         AsyncStorage.getItem('@cinebox_skip_seconds'),
         AsyncStorage.getItem('@cinebox_preferred_player'),
         AsyncStorage.getItem('@cinebox_search_history'),
         AsyncStorage.getItem('@cinebox_downloads'),
+        AsyncStorage.getItem('@cinebox_preferred_quality'),
+        AsyncStorage.getItem('@cinebox_preferred_language'),
+        AsyncStorage.getItem('@cinebox_gestures_enabled'),
+        AsyncStorage.getItem('@cinebox_auto_failover'),
       ]);
 
-      let parsedHistory: WatchHistoryItem[] = historyJson ? JSON.parse(historyJson) : [];
+      const parsedHistory: WatchHistoryItem[] = historyJson ? JSON.parse(historyJson) : [];
 
       // Validate watch history records, discarding null or malformed entries
       const sanitizedHistory = parsedHistory.filter(
@@ -69,23 +99,32 @@ export const useAppStore = create<AppState>((set, get) => ({
         AsyncStorage.setItem('@cinebox_history', JSON.stringify(sanitizedHistory)).catch(() => {});
       }
 
-      // Parse and sanitize downloads: interrupted downloads become paused
-      let parsedDownloads: DownloadItem[] = downloadsJson ? JSON.parse(downloadsJson) : [];
+      // Interrupted active downloads become queued/paused cleanly; preserve queued items for startup recovery
+      const parsedDownloads: DownloadItem[] = downloadsJson ? JSON.parse(downloadsJson) : [];
       const sanitizedDownloads = parsedDownloads.map((item) => {
-        if (item.status === 'downloading' || item.status === 'queued') {
+        if (item.status === 'downloading') {
           return { ...item, status: 'paused' as DownloadStatus };
         }
         return item;
       });
 
-      console.log(`[Store] 📦 loadStorage finished. Loaded ${sanitizedHistory.length} history, ${sanitizedDownloads.length} downloads:`, JSON.stringify(sanitizedDownloads));
+      const normalizedPlayer: PreferredPlayer =
+        playerStr === 'chooser'
+          ? 'ask'
+          : ((playerStr as PreferredPlayer) || 'builtin');
+
+      console.log(`[Store] 📦 loadStorage finished. Loaded ${sanitizedHistory.length} history, ${sanitizedDownloads.length} downloads`);
       set({
         watchHistory: sanitizedHistory,
         favorites: favsJson ? JSON.parse(favsJson) : [],
         searchHistory: searchJson ? JSON.parse(searchJson) : [],
         downloads: sanitizedDownloads,
         skipSeconds: skipStr ? parseInt(skipStr, 10) : 10,
-        preferredPlayer: (playerStr as PreferredPlayer) || 'ask',
+        preferredPlayer: normalizedPlayer,
+        preferredQuality: (qualityStr as PreferredQuality) || 'Auto',
+        preferredLanguage: languageStr || 'Hindi',
+        gesturesEnabled: gesturesStr !== 'false',
+        autoFailoverEnabled: failoverStr !== 'false',
         isLoaded: true,
       });
     } catch (err: any) {
@@ -133,6 +172,26 @@ export const useAppStore = create<AppState>((set, get) => ({
   setPreferredPlayer: async (player: PreferredPlayer) => {
     set({ preferredPlayer: player });
     await AsyncStorage.setItem('@cinebox_preferred_player', player);
+  },
+
+  setPreferredQuality: async (quality: PreferredQuality) => {
+    set({ preferredQuality: quality });
+    await AsyncStorage.setItem('@cinebox_preferred_quality', quality);
+  },
+
+  setPreferredLanguage: async (language: string) => {
+    set({ preferredLanguage: language });
+    await AsyncStorage.setItem('@cinebox_preferred_language', language);
+  },
+
+  setGesturesEnabled: async (enabled: boolean) => {
+    set({ gesturesEnabled: enabled });
+    await AsyncStorage.setItem('@cinebox_gestures_enabled', String(enabled));
+  },
+
+  setAutoFailoverEnabled: async (enabled: boolean) => {
+    set({ autoFailoverEnabled: enabled });
+    await AsyncStorage.setItem('@cinebox_auto_failover', String(enabled));
   },
 
   getProgress: (mediaId: string, season?: number, episode?: number) => {

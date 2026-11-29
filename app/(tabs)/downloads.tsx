@@ -6,10 +6,8 @@ import {
   FlatList,
   Pressable,
   Image,
-  Dimensions,
   Alert,
   ActivityIndicator,
-  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,9 +16,6 @@ import { useAppStore } from '@/store';
 import { downloaderService, formatBytes } from '@/services/downloader';
 import { DownloadItem } from '@/types';
 import { cleanDisplayTitle } from '@/utils';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const isTV = Platform.isTV || SCREEN_WIDTH > 800;
 
 type FilterTab = 'all' | 'completed' | 'active';
 
@@ -48,7 +43,6 @@ export default function DownloadsScreen() {
 
   useEffect(() => {
     refreshStorage();
-    downloaderService.migrateLegacyDownloads().then(refreshStorage).catch(() => {});
     if (!hasActiveDownloads) return;
     const interval = setInterval(refreshStorage, 10000);
     return () => clearInterval(interval);

@@ -1,0 +1,659 @@
+import React, { useState } from 'react';
+import {
+  Modal,
+  View,
+  Text,
+  StyleSheet,
+  Pressable,
+  ScrollView,
+  TextInput,
+  ActivityIndicator,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Release } from '@/types';
+import {
+  type NativeAudioTrack,
+  type NativeSubtitleTrack,
+  type ResizeMode,
+} from '../../../modules/cinebox-player/src';
+
+export type TrackDrawerTab = 'audio' | 'subtitles' | 'streams' | 'playback';
+
+interface TrackSelectorModalProps {
+  visible: boolean;
+  initialTab?: TrackDrawerTab;
+  onClose: () => void;
+  audioTracks: NativeAudioTrack[];
+  subtitleTracks: NativeSubtitleTrack[];
+  candidates: Release[];
+  activeReleaseName?: string;
+  playbackSpeed: number;
+  resizeMode: ResizeMode;
+  switchingRelease: string | null;
+  onSelectAudio: (track: NativeAudioTrack) => void;
+  onSelectSubtitle: (track: NativeSubtitleTrack | null) => void;
+  onAddExternalSubtitle: (url: string, label?: string) => void;
+  onSelectRelease: (release: Release) => void;
+  onSelectSpeed: (speed: number) => void;
+  onSelectResizeMode: (mode: ResizeMode) => void;
+  onOpenExternalPlayer: () => void;
+}
+
+const SPEEDS = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+const RESIZE_MODES: { id: ResizeMode; label: string; desc: string }[] = [
+  { id: 'contain', label: 'Fit (Original)', desc: 'Preserve full frame & aspect ratio' },
+  { id: 'cover', label: 'Fill / Zoom', desc: 'Crop black bars to fill screen' },
+  { id: 'stretch', label: 'Stretch', desc: 'Stretch frame to screen edges' },
+];
+
+export const TrackSelectorModal: React.FC<TrackSelectorModalProps> = ({
+  visible,
+  initialTab = 'audio',
+  onClose,
+  audioTracks,
+  subtitleTracks,
+  candidates,
+  activeReleaseName,
+  playbackSpeed,
+  resizeMode,
+  switchingRelease,
+  onSelectAudio,
+  onSelectSubtitle,
+  onAddExternalSubtitle,
+  onSelectRelease,
+  onSelectSpeed,
+  onSelectResizeMode,
+  onOpenExternalPlayer,
+}) => {
+  const [activeTab, setActiveTab] = useState<TrackDrawerTab>(initialTab);
+  const [focusedKey, setFocusedKey] = useState<string | null>(null);
+  const [subUrlInput, setSubUrlInput] = useState('');
+
+  React.useEffect(() => {
+    if (visible) {
+      setActiveTab(initialTab);
+    }
+  }, [visible, initialTab]);
+
+  if (!visible) return null;
+
+  const anySubSelected = subtitleTracks.some((s) => s.isSelected);
+
+  const handleLoadSubUrl = () => {
+    const trimmed = subUrlInput.trim();
+    if (!trimmed.startsWith('http') && !trimmed.startsWith('file://')) return;
+    onAddExternalSubtitle(trimmed, 'Custom Subtitle');
+    setSubUrlInput('');
+  };
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={onClose}>
+      <View style={styles.backdrop}>
+        <Pressable style={styles.backdropDismiss} onPress={onClose} />
+        <View style={styles.sheet}>
+          {/* Header */}
+          <View style={styles.header}>
+            <View style={styles.tabsRow}>
+              {(
+                [
+                  { id: 'audio', label: `Audio (${audioTracks.length})`, icon: 'volume-high' },
+                  { id: 'subtitles', label: `Subtitles (${subtitleTracks.length})`, icon: 'chatbox-ellipses' },
+                  { id: 'streams', label: `Mirrors (${candidates.length})`, icon: 'layers' },
+                  { id: 'playback', label: 'Speed & Fit', icon: 'options' },
+                ] as const
+              ).map((tab) => {
+                const active = activeTab === tab.id;
+                const focused = focusedKey === `tab_${tab.id}`;
+                return (
+                  <Pressable
+                    key={tab.id}
+                    focusable
+                    onFocus={() => setFocusedKey(`tab_${tab.id}`)}
+                    onBlur={() => setFocusedKey(null)}
+                    onPress={() => setActiveTab(tab.id)}
+                    style={[
+                      styles.tabBtn,
+                      active && styles.tabBtnActive,
+                      focused && styles.focusedRing,
+                    ]}>
+                    <Ionicons
+                      name={tab.icon}
+                      size={14}
+                      color={active || focused ? '#ffffff' : '#9ca3af'}
+                    />
+                    <Text
+                      style={[
+                        styles.tabText,
+                        (active || focused) && styles.tabTextActive,
+                      ]}>
+                      {tab.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Pressable
+              focusable
+              onFocus={() => setFocusedKey('close')}
+              onBlur={() => setFocusedKey(null)}
+              onPress={onClose}
+              style={[styles.closeBtn, focusedKey === 'close' && styles.focusedRing]}>
+              <Ionicons name="close" size={20} color="#ffffff" />
+            </Pressable>
+          </View>
+
+          {/* Body */}
+          <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
+            {activeTab === 'audio' && (
+              <View style={styles.listGap}>
+                {audioTracks.length === 0 ? (
+                  <Text style={styles.emptyText}>
+                    No selectable audio tracks exposed for this stream.
+                  </Text>
+                ) : (
+                  audioTracks.map((track) => {
+                    const focused = focusedKey === `aud_${track.id}`;
+                    const channelLabel =
+                      track.channels >= 8
+                        ? '7.1'
+                        : track.channels >= 6
+                        ? '5.1'
+                        : track.channels === 2
+                        ? 'Stereo'
+                        : `${track.channels}ch`;
+                    return (
+                      <Pressable
+                        key={track.id}
+                        focusable
+                        onFocus={() => setFocusedKey(`aud_${track.id}`)}
+                        onBlur={() => setFocusedKey(null)}
+                        onPress={() => {
+                          onSelectAudio(track);
+                          onClose();
+                        }}
+                        style={[
+                          styles.optionRow,
+                          track.isSelected && styles.optionRowActive,
+                          focused && styles.focusedRing,
+                        ]}>
+                        <View style={styles.optionLeft}>
+                          <Text style={styles.optionTitle}>{track.label}</Text>
+                          <View style={styles.badgesRow}>
+                            {track.codec ? (
+                              <View style={styles.metaPill}>
+                                <Text style={styles.metaPillText}>{track.codec}</Text>
+                              </View>
+                            ) : null}
+                            <View style={styles.metaPill}>
+                              <Text style={styles.metaPillText}>{channelLabel}</Text>
+                            </View>
+                            {!track.supported && (
+                              <View style={[styles.metaPill, styles.warnPill]}>
+                                <Text style={styles.warnPillText}>Unsupported</Text>
+                              </View>
+                            )}
+                          </View>
+                        </View>
+                        {track.isSelected && (
+                          <Ionicons name="checkmark-circle" size={20} color="#e50914" />
+                        )}
+                      </Pressable>
+                    );
+                  })
+                )}
+              </View>
+            )}
+
+            {activeTab === 'subtitles' && (
+              <View style={styles.listGap}>
+                <Pressable
+                  focusable
+                  onFocus={() => setFocusedKey('sub_off')}
+                  onBlur={() => setFocusedKey(null)}
+                  onPress={() => {
+                    onSelectSubtitle(null);
+                    onClose();
+                  }}
+                  style={[
+                    styles.optionRow,
+                    !anySubSelected && styles.optionRowActive,
+                    focusedKey === 'sub_off' && styles.focusedRing,
+                  ]}>
+                  <Text style={styles.optionTitle}>Off (Disable Subtitles)</Text>
+                  {!anySubSelected && (
+                    <Ionicons name="checkmark-circle" size={20} color="#e50914" />
+                  )}
+                </Pressable>
+
+                {subtitleTracks.map((sub) => {
+                  const focused = focusedKey === `sub_${sub.id}`;
+                  const fmt = sub.mimeType.includes('vtt')
+                    ? 'VTT'
+                    : sub.mimeType.includes('ssa') || sub.mimeType.includes('ass')
+                    ? 'ASS/SSA'
+                    : sub.mimeType.includes('pgs')
+                    ? 'PGS'
+                    : 'SRT';
+                  return (
+                    <Pressable
+                      key={sub.id}
+                      focusable
+                      onFocus={() => setFocusedKey(`sub_${sub.id}`)}
+                      onBlur={() => setFocusedKey(null)}
+                      onPress={() => {
+                        onSelectSubtitle(sub);
+                        onClose();
+                      }}
+                      style={[
+                        styles.optionRow,
+                        sub.isSelected && styles.optionRowActive,
+                        focused && styles.focusedRing,
+                      ]}>
+                      <View style={styles.optionLeft}>
+                        <Text style={styles.optionTitle}>{sub.label}</Text>
+                        <View style={styles.badgesRow}>
+                          <View style={styles.metaPill}>
+                            <Text style={styles.metaPillText}>{fmt}</Text>
+                          </View>
+                        </View>
+                      </View>
+                      {sub.isSelected && (
+                        <Ionicons name="checkmark-circle" size={20} color="#e50914" />
+                      )}
+                    </Pressable>
+                  );
+                })}
+
+                <View style={styles.sidecarBox}>
+                  <Text style={styles.sidecarLabel}>Load External Subtitle (.srt / .vtt URL)</Text>
+                  <View style={styles.sidecarInputRow}>
+                    <TextInput
+                      value={subUrlInput}
+                      onChangeText={setSubUrlInput}
+                      placeholder="https://example.com/subtitles.srt"
+                      placeholderTextColor="#6b7280"
+                      style={styles.sidecarInput}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
+                    <Pressable
+                      focusable
+                      onFocus={() => setFocusedKey('load_sub')}
+                      onBlur={() => setFocusedKey(null)}
+                      onPress={handleLoadSubUrl}
+                      style={[styles.sidecarBtn, focusedKey === 'load_sub' && styles.focusedRing]}>
+                      <Text style={styles.sidecarBtnText}>Load</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              </View>
+            )}
+
+            {activeTab === 'streams' && (
+              <View style={styles.listGap}>
+                <Pressable
+                  focusable
+                  onFocus={() => setFocusedKey('ext_player')}
+                  onBlur={() => setFocusedKey(null)}
+                  onPress={() => {
+                    onClose();
+                    onOpenExternalPlayer();
+                  }}
+                  style={[styles.externalBtn, focusedKey === 'ext_player' && styles.focusedRing]}>
+                  <Ionicons name="open-outline" size={18} color="#ffffff" />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.externalBtnTitle}>Open in External Player (VLC / MX / Just)</Text>
+                    <Text style={styles.externalBtnSub}>
+                      Recommended for Dolby Vision Profile 5 or stylized ASS anime subtitles
+                    </Text>
+                  </View>
+                </Pressable>
+
+                {candidates.map((rel, idx) => {
+                  const key = `${rel.provider}_${idx}_${rel.filename}`;
+                  const isActive =
+                    activeReleaseName === (rel.releaseName || rel.filename) ||
+                    activeReleaseName === rel.filename;
+                  const isSwitching = switchingRelease === rel.filename;
+                  const focused = focusedKey === `rel_${idx}`;
+                  return (
+                    <Pressable
+                      key={key}
+                      focusable
+                      disabled={!!switchingRelease}
+                      onFocus={() => setFocusedKey(`rel_${idx}`)}
+                      onBlur={() => setFocusedKey(null)}
+                      onPress={() => onSelectRelease(rel)}
+                      style={[
+                        styles.optionRow,
+                        isActive && styles.optionRowActive,
+                        focused && styles.focusedRing,
+                      ]}>
+                      <View style={styles.optionLeft}>
+                        <Text numberOfLines={2} style={styles.optionTitle}>
+                          {rel.filename}
+                        </Text>
+                        <View style={styles.badgesRow}>
+                          <View style={styles.metaPill}>
+                            <Text style={styles.metaPillText}>{rel.quality}</Text>
+                          </View>
+                          {rel.size ? (
+                            <View style={styles.metaPill}>
+                              <Text style={styles.metaPillText}>{rel.size}</Text>
+                            </View>
+                          ) : null}
+                        </View>
+                      </View>
+                      {isSwitching ? (
+                        <ActivityIndicator size="small" color="#e50914" />
+                      ) : isActive ? (
+                        <Ionicons name="checkmark-circle" size={20} color="#e50914" />
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+
+            {activeTab === 'playback' && (
+              <View style={styles.listGap}>
+                <Text style={styles.sectionLabel}>PLAYBACK SPEED</Text>
+                <View style={styles.speedGrid}>
+                  {SPEEDS.map((spd) => {
+                    const active = Math.abs(playbackSpeed - spd) < 0.01;
+                    const focused = focusedKey === `spd_${spd}`;
+                    return (
+                      <Pressable
+                        key={spd}
+                        focusable
+                        onFocus={() => setFocusedKey(`spd_${spd}`)}
+                        onBlur={() => setFocusedKey(null)}
+                        onPress={() => onSelectSpeed(spd)}
+                        style={[
+                          styles.speedChip,
+                          active && styles.speedChipActive,
+                          focused && styles.focusedRing,
+                        ]}>
+                        <Text style={[styles.speedText, active && styles.speedTextActive]}>
+                          {spd}x
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                <Text style={[styles.sectionLabel, { marginTop: 14 }]}>ASPECT RATIO / FIT</Text>
+                {RESIZE_MODES.map((m) => {
+                  const active = resizeMode === m.id;
+                  const focused = focusedKey === `fit_${m.id}`;
+                  return (
+                    <Pressable
+                      key={m.id}
+                      focusable
+                      onFocus={() => setFocusedKey(`fit_${m.id}`)}
+                      onBlur={() => setFocusedKey(null)}
+                      onPress={() => onSelectResizeMode(m.id)}
+                      style={[
+                        styles.optionRow,
+                        active && styles.optionRowActive,
+                        focused && styles.focusedRing,
+                      ]}>
+                      <View style={styles.optionLeft}>
+                        <Text style={styles.optionTitle}>{m.label}</Text>
+                        <Text style={styles.optionSub}>{m.desc}</Text>
+                      </View>
+                      {active && <Ionicons name="checkmark-circle" size={20} color="#e50914" />}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  backdropDismiss: {
+    ...StyleSheet.absoluteFill,
+  },
+  sheet: {
+    width: '92%',
+    maxWidth: 680,
+    maxHeight: '86%',
+    backgroundColor: '#12121a',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#252536',
+    overflow: 'hidden',
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#1f1f2e',
+    gap: 8,
+  },
+  tabsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    flex: 1,
+  },
+  tabBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#1a1a26',
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+  },
+  tabBtnActive: {
+    backgroundColor: '#e50914',
+  },
+  tabText: {
+    color: '#9ca3af',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  tabTextActive: {
+    color: '#ffffff',
+  },
+  closeBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#1e1e2c',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+  },
+  body: {
+    maxHeight: 360,
+  },
+  bodyContent: {
+    padding: 14,
+  },
+  listGap: {
+    gap: 8,
+  },
+  emptyText: {
+    color: '#9ca3af',
+    fontSize: 13,
+    textAlign: 'center',
+    paddingVertical: 20,
+  },
+  optionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: '#181824',
+    borderWidth: 1.5,
+    borderColor: '#242436',
+    gap: 12,
+  },
+  optionRowActive: {
+    borderColor: '#e50914',
+    backgroundColor: 'rgba(229, 9, 20, 0.12)',
+  },
+  optionLeft: {
+    flex: 1,
+    gap: 4,
+  },
+  optionTitle: {
+    color: '#ffffff',
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  optionSub: {
+    color: '#9ca3af',
+    fontSize: 11.5,
+  },
+  badgesRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  metaPill: {
+    backgroundColor: '#252538',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 5,
+  },
+  metaPillText: {
+    color: '#cbd5e1',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  warnPill: {
+    backgroundColor: 'rgba(239, 68, 68, 0.2)',
+  },
+  warnPillText: {
+    color: '#fca5a5',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  sidecarBox: {
+    marginTop: 8,
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: '#161622',
+    borderWidth: 1,
+    borderColor: '#242436',
+    gap: 8,
+  },
+  sidecarLabel: {
+    color: '#cbd5e1',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  sidecarInputRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  sidecarInput: {
+    flex: 1,
+    height: 38,
+    borderRadius: 8,
+    backgroundColor: '#0e0e16',
+    borderWidth: 1,
+    borderColor: '#2a2a3e',
+    paddingHorizontal: 10,
+    color: '#ffffff',
+    fontSize: 12.5,
+  },
+  sidecarBtn: {
+    height: 38,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+    backgroundColor: '#e50914',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+  },
+  sidecarBtnText: {
+    color: '#ffffff',
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  externalBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: 'rgba(59, 130, 246, 0.16)',
+    borderWidth: 1.5,
+    borderColor: '#3b82f6',
+  },
+  externalBtnTitle: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  externalBtnSub: {
+    color: '#93c5fd',
+    fontSize: 11,
+    marginTop: 2,
+  },
+  sectionLabel: {
+    color: '#9ca3af',
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+  },
+  speedGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  speedChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: '#181824',
+    borderWidth: 1.5,
+    borderColor: '#242436',
+  },
+  speedChipActive: {
+    backgroundColor: '#e50914',
+    borderColor: '#e50914',
+  },
+  speedText: {
+    color: '#cbd5e1',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  speedTextActive: {
+    color: '#ffffff',
+  },
+  focusedRing: {
+    borderColor: '#ffffff',
+    borderWidth: 2,
+  },
+});

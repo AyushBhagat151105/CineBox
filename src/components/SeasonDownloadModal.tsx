@@ -5,17 +5,15 @@ import {
   Text,
   StyleSheet,
   Pressable,
-  Dimensions,
   ScrollView,
   ActivityIndicator,
   Alert,
+  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ProviderId, Release } from '@/types';
 import { cleanDisplayTitle } from '@/utils';
 import { downloaderService, formatBytes } from '@/services/downloader';
-
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export interface SeasonEdition {
   key: string;
@@ -161,6 +159,7 @@ export const SeasonDownloadModal: React.FC<SeasonDownloadModalProps> = ({
   releases,
   onSeasonQueued,
 }) => {
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const [selectedSeason, setSelectedSeason] = useState<number>(
     initialSeason || availableSeasons[0] || 1
   );
@@ -227,7 +226,14 @@ export const SeasonDownloadModal: React.FC<SeasonDownloadModalProps> = ({
       animationType="fade"
       onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <View style={styles.card}>
+        <View
+          style={[
+            styles.card,
+            {
+              width: Math.min(screenWidth - 24, 520),
+              maxHeight: screenHeight * 0.88,
+            },
+          ]}>
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.headerTitleRow}>
@@ -298,7 +304,7 @@ export const SeasonDownloadModal: React.FC<SeasonDownloadModalProps> = ({
 
           {/* Editions List */}
           <ScrollView
-            style={styles.editionsScroll}
+            style={[styles.editionsScroll, { maxHeight: screenHeight * 0.54 }]}
             contentContainerStyle={styles.editionsScrollContent}
             showsVerticalScrollIndicator={true}>
             {isEnqueuing ? (
@@ -429,8 +435,9 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   card: {
-    width: Math.min(SCREEN_WIDTH - 24, 520),
-    maxHeight: SCREEN_HEIGHT * 0.88,
+    width: '94%',
+    maxWidth: 520,
+    maxHeight: '88%',
     backgroundColor: '#12121a',
     borderRadius: 18,
     borderWidth: 1,
@@ -546,7 +553,6 @@ const styles = StyleSheet.create({
   },
   editionsScroll: {
     flexGrow: 1,
-    maxHeight: SCREEN_HEIGHT * 0.54,
   },
   editionsScrollContent: {
     padding: 14,

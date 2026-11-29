@@ -208,7 +208,7 @@ export class HDHub4uProvider implements MediaProvider {
     };
   }
 
-  async releases(postUrl: string): Promise<Release[]> {
+  async releases(postUrl: string, season = 0, episode = 0): Promise<Release[]> {
     const targetUrl = await this.normalizePostUrl(postUrl);
     const res = await this.client.get(targetUrl);
     const root = parse(res.data);
@@ -238,7 +238,11 @@ export class HDHub4uProvider implements MediaProvider {
       // Check if this block defines a Season
       const seasonHeadingMatch = text.match(/\b(?:Season|S)[\s.:_-]*(\d+)\b/i);
       if (seasonHeadingMatch && !text.includes('Pack') && text.length < 50) {
-        activeSeason = parseInt(seasonHeadingMatch[1], 10);
+        const nextSeason = parseInt(seasonHeadingMatch[1], 10);
+        if (nextSeason !== activeSeason) {
+          activeSeason = nextSeason;
+          currentEpisode = undefined;
+        }
       }
 
       // Check if this block defines quality for following episodes (e.g. ": Single Episode 720p 10Bit HEVC :")
@@ -385,6 +389,8 @@ export class HDHub4uProvider implements MediaProvider {
     // Deduplicate by filename and resolver URL
     const seen = new Set<string>();
     const unique = releases.filter((r) => {
+      if (season > 0 && r.season !== undefined && r.season !== season) return false;
+      if (episode > 0 && r.episode !== episode) return false;
       const key = `${r.filename}_${r.mirrors[0]?.resolverUrl}`;
       if (seen.has(key)) return false;
       seen.add(key);

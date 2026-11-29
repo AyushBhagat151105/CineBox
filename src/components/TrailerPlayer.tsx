@@ -7,17 +7,19 @@ import React, {
   forwardRef,
 } from 'react';
 import {
-  View,
-  Text,
-  Image,
-  StyleSheet,
-  TouchableOpacity,
   ActivityIndicator,
+  AppState,
+  Image,
   Modal,
-  Dimensions,
-  StyleProp,
-  ViewStyle,
   Platform,
+  Pressable,
+  StyleProp,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  ViewStyle,
+  useWindowDimensions,
 } from 'react-native';
 import YoutubePlayer, {
   PLAYER_STATES,
@@ -47,8 +49,7 @@ export interface TrailerPlayerProps {
   children?: React.ReactNode;
 }
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const isTVDevice = Platform.isTV || SCREEN_WIDTH > 800;
+const isTVDevice = Platform.isTV;
 
 export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
   (
@@ -58,7 +59,7 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
       posterUrl,
       backdropUrl,
       height = 240,
-      width = SCREEN_WIDTH,
+      width,
       borderRadius = 0,
       isActive = true,
       autoPlayDelay = 800,
@@ -68,12 +69,24 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
     },
     ref
   ) => {
+    const { width: screenWidth } = useWindowDimensions();
+    const resolvedWidth = width ?? screenWidth;
     const [videoId, setVideoId] = useState<string | null>(null);
     const [isTrailerReady, setIsTrailerReady] = useState(false);
     const [isPlaying, setIsPlaying] = useState(false);
     const [isMuted, setIsMuted] = useState(true);
     const [showFullModal, setShowFullModal] = useState(false);
     const [hasError, setHasError] = useState(false);
+    const [isAppForeground, setIsAppForeground] = useState(AppState.currentState === 'active');
+
+    useEffect(() => {
+      const sub = AppState.addEventListener('change', (nextState) => {
+        setIsAppForeground(nextState === 'active');
+      });
+      return () => sub.remove();
+    }, []);
+
+    const effectiveActive = isActive && isAppForeground && !showFullModal;
 
     const playerRef = useRef<YoutubeIframeRef | null>(null);
     const timerRef = useRef<any>(null);
@@ -103,7 +116,7 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
     useEffect(() => {
       if (timerRef.current) clearTimeout(timerRef.current);
 
-      if (isActive && videoId && !hasError) {
+      if (effectiveActive && videoId && !hasError) {
         timerRef.current = setTimeout(() => {
           setIsPlaying(true);
         }, autoPlayDelay);
@@ -114,14 +127,14 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
       return () => {
         if (timerRef.current) clearTimeout(timerRef.current);
       };
-    }, [isActive, videoId, hasError, autoPlayDelay]);
+    }, [effectiveActive, videoId, hasError, autoPlayDelay]);
 
     // 3. YouTube State Changes & Ready handler
     const handleReady = useCallback(() => {
-      if (isActive && !hasError) {
+      if (effectiveActive && !hasError) {
         setIsPlaying(true);
       }
-    }, [isActive, hasError]);
+    }, [effectiveActive, hasError]);
 
     const handleStateChange = useCallback((state: PLAYER_STATES) => {
       if (state === PLAYER_STATES.PLAYING) {
@@ -161,7 +174,7 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
     );
 
     return (
-      <View style={[styles.container, { width, height, borderRadius }, style]}>
+      <View style={[styles.container, { width: resolvedWidth, height, borderRadius }, style]}>
         {/* Background Poster Image (shown before trailer starts or on error) */}
         {imageSource && (
           <Image
@@ -174,7 +187,7 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
           />
         )}
 
-        {/* Embedded YouTube Player (Only active on mobile devices, skipped on TV to prevent 1GB RAM starvation) */}
+        {/* Embedded YouTube Player (Only active on mobile/tablet devices, skipped on TV to prevent 1GB RAM starvation) */}
         {!isTVDevice && videoId && !hasError && (
           <View
             style={[
@@ -184,8 +197,8 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
             <YoutubePlayer
               ref={playerRef}
               height={height}
-              width={width}
-              play={isActive && isPlaying}
+              width={resolvedWidth}
+              play={effectiveActive && isPlaying}
               videoId={videoId}
               mute={isMuted}
               forceAndroidAutoplay={true}
@@ -265,19 +278,20 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
                   {title} — Official Trailer
                 </Text>
               </View>
-              <TouchableOpacity
+              <Pressable
+                focusable={true}
+                hasTVPreferredFocus={isTVDevice}
                 style={styles.modalCloseBtn}
-                onPress={() => setShowFullModal(false)}
-                activeOpacity={0.7}>
+                onPress={() => setShowFullModal(false)}>
                 <Ionicons name="close" size={24} color="#ffffff" />
-              </TouchableOpacity>
+              </Pressable>
             </View>
 
             <View style={styles.modalPlayerContainer}>
               {videoId ? (
                 <YoutubePlayer
-                  height={Dimensions.get('window').width * 0.5625}
-                  width={Dimensions.get('window').width}
+                  height={screenWidth * 0.5625}
+                  width={screenWidth}
                   play={showFullModal}
                   videoId={videoId}
                   mute={false}

@@ -23,18 +23,6 @@ const PROVIDER_CONFIG: Record<
     text: '#f59e0b',
     border: 'rgba(245, 158, 11, 0.4)',
   },
-  addons: {
-    label: 'Stremio',
-    bg: 'rgba(147, 51, 234, 0.15)',
-    text: '#c084fc',
-    border: 'rgba(147, 51, 234, 0.4)',
-  },
-  bdix: {
-    label: 'BDIX',
-    bg: 'rgba(59, 130, 246, 0.15)',
-    text: '#60a5fa',
-    border: 'rgba(59, 130, 246, 0.4)',
-  },
 };
 
 export const ProviderBadge: React.FC<ProviderBadgeProps> = ({ provider, size = 'small' }) => {

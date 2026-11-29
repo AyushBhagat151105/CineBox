@@ -62,7 +62,8 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             TAG_NAME=${GITHUB_REF#refs/tags/}
           else
-            TAG_NAME="v1.0.1"
+            PKG_VER=$(node -p "require('./package.json').version")
+            TAG_NAME="v${PKG_VER}"
           fi
           echo "TAG_NAME=$TAG_NAME" >> $GITHUB_ENV
           mkdir -p output

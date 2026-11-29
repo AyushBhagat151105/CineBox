@@ -125,7 +125,7 @@ export class FourKHdHubProvider implements MediaProvider {
     };
   }
 
-  async releases(postUrl: string): Promise<Release[]> {
+  async releases(postUrl: string, season = 0, episode = 0): Promise<Release[]> {
     const res = await this.client.get(postUrl);
     const root = parse(res.data);
     const releases: Release[] = [];
@@ -223,6 +223,8 @@ export class FourKHdHubProvider implements MediaProvider {
 
     const seen = new Set<string>();
     const unique = releases.filter((r) => {
+      if (season > 0 && r.season !== undefined && r.season !== season) return false;
+      if (episode > 0 && r.episode !== episode) return false;
       const url = r.mirrors[0]?.resolverUrl;
       if (!url || seen.has(url)) return false;
       seen.add(url);

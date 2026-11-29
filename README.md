@@ -8,7 +8,7 @@
 [![Build](https://img.shields.io/github/actions/workflow/status/AyushBhagat151105/CineBox/release.yml?style=for-the-badge&label=CI%2FCD%20Build&color=00d26a)](https://github.com/AyushBhagat151105/CineBox/actions)
 [![React Native](https://img.shields.io/badge/React%20Native-0.88.0-61dafb?style=for-the-badge&logo=react)](https://reactnative.dev/)
 [![Expo SDK](https://img.shields.io/badge/Expo%20SDK-58.0-black?style=for-the-badge&logo=expo)](https://expo.dev/)
-[![Player](https://img.shields.io/badge/Player-VLC%20Native-ff9900?style=for-the-badge&logo=vlc-media-player)](https://www.videolan.org/vlc/)
+[![Player](https://img.shields.io/badge/Player-Media3%20%2B%20FFmpeg-e50914?style=for-the-badge&logo=android)](docs/VLC_PLAYER.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=for-the-badge)](LICENSE-APACHE)
 
@@ -41,23 +41,22 @@
 
 **CineBox** is a high-performance Android media streaming and catalog aggregation application engineered for cinema enthusiasts who demand uncompromised playback quality.
 
-Traditional mobile streaming clients rely on stock `ExoPlayer` or React Native video components that choke on high-bitrate **4K UHD BluRay Remuxes**, stutter on **DTS-HD Master Audio 5.1**, or drop multichannel Dolby TrueHD tracks. CineBox resolves this by pairing a **Federated Multi-Source Catalog Aggregator** with an external **Native VLC for Android Intent Bridge**, giving you full hardware decoding, gesture controls, and dual-audio language switching in a featherlight ~25 MB APK.
+Traditional mobile streaming clients either rely on stock `ExoPlayer` builds that go silent on **DTS-HD MA / TrueHD / AC-3** tracks or offload every click to an external app. CineBox pairs a **Federated Multi-Source Catalog Aggregator (HDHub4u & 4KHDHub)** with an **in-app 60fps Jetpack Media3 + Jellyfin FFmpeg player** (with one-tap fallback to VLC, MX Player, Just Player, or mpv), delivering hardware HDR playback, live audio/subtitle switching, swipe gestures, PiP, and Android TV D-Pad navigation natively inside the app.
 
 ---
 
 ## ✨ Key Features
 
 ### 1. 🛰️ Federated Multi-Catalog Aggregation
-- **HDHub4u Anti-DMCA Gateway Router**: Dynamically probes live redirect gateways (`hdhub4u.fast` ➔ fallback `h4.suncdn.org/host/`) to circumvent ISP blocking and domain takedowns.
+- **HDHub4u Anti-DMCA Gateway Router**: Dynamically probes live redirect gateways (`h4.suncdn.org/host/`, `points.topapii.com/host/`, `dns.pingora.fyi/v2/host`) to circumvent ISP blocking and domain takedowns.
 - **4KHDHub 2160p Remux Engine**: Scrapes and indexes high-bitrate 4K UHD, HDR10, and Dolby Vision releases with embedded DTS-HD and Dolby Atmos audio tags.
-- **MovieBox Cryptographic API Port**: High-speed global indexer featuring cryptographic HMAC-MD5 signing (`x-client-token`, `x-tr-signature`) and automatic host rotation across 7 API endpoints.
-- **Deduplication & Preflight Probing**: Runs concurrent preflight requests (`Range: bytes=0-0`) to eliminate broken mirrors and automatically falls back to healthy CDNs.
+- **Deduplication & Preflight Probing**: Runs concurrent range preflight probes (`Range: bytes=0-10`) to confirm HTTP 206 seekability, discard broken mirrors, and auto-failover across backup sources.
 
-### 2. 🎬 Native VLC for Android Media Engine
-- **Hardware-Accelerated Decoders**: Offloads playback to native VLC via Android Intents (`org.videolan.vlc`), unlocking **DTS-HD MA 5.1**, **Dolby Atmos**, **TrueHD**, and **10-bit HEVC**.
-- **Container Audio Track Switching**: Seamlessly toggle between Hindi, English, Tamil, Telugu, and commentary tracks directly in the native VLC interface.
-- **Watch History Lifecycle Sidecar**: Automatically calculates watched duration when returning to CineBox (`AppState: background ➔ active`), updating resume timestamps and marking items as watched when exceeding 90%.
-- **Universal Fallback Chooser**: If VLC is not installed, CineBox offers one-tap installation from the Google Play Store or allows using any installed media player (MPV, MX Player, Just Player).
+### 2. 🎬 60fps Built-in Media3 + FFmpeg Player & External Fallback
+- **SurfaceView + Jellyfin FFmpeg**: Renders hardware-decoded 4K HEVC/HDR via `SurfaceView` paired with `org.jellyfin.media3:media3-ffmpeg-decoder` for **DTS, DTS-HD, TrueHD, AC3, and EAC3** tracks.
+- **UI-Thread Gestures & HUD**: Built on `react-native-gesture-handler` v3 worklets and `react-native-reanimated` v4 for smooth scrubbers, double-tap seek, left/right brightness & volume swipes, pinch-to-fit, Picture-in-Picture, and Android TV D-Pad controls.
+- **Live Audio, Subtitle & Sideloading**: Switch multi-language embedded audio tracks, select or sideload SRT/VTT/ASS subtitles, auto-match preferred audio language, and trigger automatic Up Next episode countdowns.
+- **External Player Bridge & Sidecar**: Optionally launch or fail over to **VLC, MX Player, Just Player, mpv, or System Chooser** via native Android Intent with `AppState` watch-progress reconciliation.
 
 ### 3. 🚀 Over-The-Air (OTA) APK Updates
 - **In-App GitHub Releases Interrogation**: Checks `api.github.com/repos/.../releases/latest` for new releases upon startup and via Settings.
@@ -77,44 +76,43 @@ flowchart TD
     User(["🎬 User Tap: Play / Resume"])
     
     subgraph Sourcing ["🛰️ Federated Media Layer"]
-        Engine["⚡ Multi-Source Aggregator<br/>HDHub4u Gateway • 4KHDHub Scraper • MovieBox HMAC"]
-        Resolver["🔍 Stream Resolvers & Preflight<br/>HubCloud CDN • PixelDrain 10Gbps • bytes=0-0 Probe"]
+        Engine["⚡ Multi-Source Aggregator<br/>HDHub4u Gateway • 4KHDHub Scraper"]
+        Resolver["🔍 Stream Resolvers & Preflight<br/>HubCloud CDN • PixelDrain 10Gbps • bytes=0-10 Probe"]
     end
 
     subgraph Intermission ["💎 Access Control"]
         AdModal["📢 Rewarded Sponsor Modal<br/>Chrome Custom Tabs • 25s Countdown • Safety Alerts"]
     end
 
-    subgraph MediaPlayback ["🎬 Native Playback Engine"]
-        VLCIntent["🚀 Android Intent Dispatch<br/>org.videolan.vlc • Offset (ms) • Title & Headers"]
-        VLCPlayer["📺 VLC for Android<br/>Hardware 4K HDR • DTS-HD & Atmos • Dual Audio"]
+    subgraph MediaPlayback ["🎬 Hybrid Playback Engine"]
+        Media3Player["🎞️ Built-in Media3 + FFmpeg Player<br/>SurfaceView 60fps • RNGH v3 • Audio/Sub Picker • PiP"]
+        ExtIntent["🚀 External Player Fallback<br/>VLC / MX / Just / mpv Intent + Offset (ms)"]
     end
 
-    subgraph Persistence ["💾 Lifecycle Sidecar"]
-        Sidecar["⏱️ AppState Listener (Background ➔ Active)<br/>Calculates Elapsed Time & Commits to Zustand / Storage"]
+    subgraph Persistence ["💾 Watch Progress Sync"]
+        Sidecar["⏱️ In-App Progress + AppState Sidecar<br/>Throttled Storage Sync & 90% Auto-Complete"]
     end
 
     User --> Engine
     Engine --> Resolver
     Resolver --> AdModal
-    AdModal -- "25s Completed" --> VLCIntent
-    VLCIntent --> VLCPlayer
-    VLCPlayer -. "Back to CineBox" .-> Sidecar
+    AdModal -- "Unlocked" --> Media3Player
+    AdModal -. "External Mode" .-> ExtIntent
+    Media3Player --> Sidecar
+    ExtIntent -. "Back to CineBox" .-> Sidecar
 ```
 
 ---
 
 ## 📊 Codec & Audio Capability Matrix
 
-| Feature / Codec | Standard ExoPlayer / Web Player | CineBox + VLC Native Engine |
+| Feature / Codec | Stock ExoPlayer / RN Video | CineBox Built-in Media3 + FFmpeg / VLC |
 | :--- | :---: | :---: |
-| **DTS-HD Master Audio 5.1 / 7.1** | ❌ Silent / Freeze | ✅ **Flawless Passthrough / Decode** |
-| **Dolby TrueHD & Atmos** | ❌ Unsupported | ✅ **Full Hardware Acceleration** |
-| **10-bit HEVC (H.265) 4K UHD** | ⚠️ High CPU / Frame Drop | ✅ **Ultra-smooth 60fps Decoded** |
-| **Dolby Vision (Profile 5 & 8)** | ❌ Green / Purple Tint | ✅ **Native Tone Mapping** |
-| **Multi-Language Audio Selector** | ⚠️ Unreliable | ✅ **Native VLC Audio Switcher** |
-| **PGS & Styled ASS Subtitles** | ❌ Text-only SRT | ✅ **Full Bitmap & SSA Styling** |
-| **Background Audio / PIP** | ⚠️ Platform Dependent | ✅ **Built-in VLC Background & PIP** |
+| **DTS / DTS-HD & AC-3 / EAC-3** | ❌ Silent / Unsupported | ✅ **Jellyfin FFmpeg Extension / VLC** |
+| **10-bit HEVC (H.265) 4K UHD** | ⚠️ TextureView Jitter | ✅ **SurfaceView Zero-Copy + Hardware Decode** |
+| **Multi-Language Audio Selector** | ⚠️ Often Unexposed | ✅ **In-App Track Drawer & Language Auto-Match** |
+| **Subtitles** | ❌ Limited | ✅ **Embedded + External SRT/VTT/ASS Sideload** |
+| **Touch & TV Controls** | ⚠️ JS PanResponder Lag | ✅ **Worklet Swipe/Scrub + PiP + D-Pad Seek** |
 
 ---
 
@@ -123,8 +121,8 @@ flowchart TD
 Comprehensive technical documentation is maintained under the [`docs/`](docs/) directory:
 
 - 🏛️ **[System Architecture](docs/ARCHITECTURE.md)**: Subsystem boundaries, unidirectional state flow, and persistence keys.
-- 🛰️ **[Federated Providers](docs/PROVIDERS.md)**: Anti-DMCA domain probing, cryptographic HMAC request signatures, and stream resolvers.
-- 🎬 **[VLC Media Engine](docs/VLC_PLAYER.md)**: Native intent specifications, lifecycle sidecar synchronization, and fallback routing.
+- 🛰️ **[Federated Providers](docs/PROVIDERS.md)**: Anti-DMCA domain probing, cipher unpacking, and preflight range probing.
+- 🎬 **[Hybrid Media3 & VLC Engine](docs/VLC_PLAYER.md)**: Custom `ExpoView` Media3 + FFmpeg architecture, external intent specs, and history sync.
 - 💎 **[Monetization Architecture](docs/MONETIZATION.md)**: Monetag Chrome Custom Tabs, countdown timer logic, and safety advisories.
 - 🚀 **[OTA Updater & CI/CD](docs/UPDATER_AND_CICD.md)**: GitHub Releases workflow, version bump scripts, and in-app streaming installation.
 

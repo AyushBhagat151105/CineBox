@@ -7,8 +7,6 @@ import {
   StyleSheet,
   ActivityIndicator,
   FlatList,
-  Dimensions,
-  Platform,
   Pressable,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,23 +15,19 @@ import { aggregator } from '@/providers';
 import { CatalogItem, MediaType, ProviderId } from '@/types';
 import { MovieCard } from '@/components';
 import { useAppStore } from '@/store';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const isTV = Platform.isTV || SCREEN_WIDTH > 800;
-const TV_SIDEBAR_WIDTH = isTV ? 76 : 0;
-const CONTENT_WIDTH = SCREEN_WIDTH - TV_SIDEBAR_WIDTH;
-const NUM_COLUMNS = isTV ? 5 : 3;
-const CARD_SPACING = isTV ? 14 : 8;
-const HORIZONTAL_PADDING = isTV ? 20 : 16;
-const CARD_WIDTH = Math.floor(
-  (CONTENT_WIDTH - (HORIZONTAL_PADDING * 2) - (CARD_SPACING * (NUM_COLUMNS - 1))) / NUM_COLUMNS
-);
-const CARD_HEIGHT = Math.round(CARD_WIDTH * 1.48);
+import { useResponsiveLayout } from '@/utils/responsive';
 
 type FilterProvider = 'all' | ProviderId;
 
 export default function SearchScreen() {
   const insets = useSafeAreaInsets();
+  const {
+    numColumns,
+    cardSpacing,
+    horizontalPadding,
+    cardWidth,
+    cardHeight,
+  } = useResponsiveLayout(16);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<CatalogItem[]>([]);
@@ -163,18 +157,18 @@ export default function SearchScreen() {
         </View>
       ) : filteredResults.length > 0 ? (
         <FlatList
-          key={`search-grid-${NUM_COLUMNS}`}
+          key={`search-grid-${numColumns}`}
           data={filteredResults}
           keyExtractor={(item, index) => `${item.id.provider}_${item.id.value}_${index}`}
-          numColumns={NUM_COLUMNS}
-          columnWrapperStyle={styles.columnWrapper}
-          contentContainerStyle={styles.gridContent}
-          initialNumToRender={NUM_COLUMNS * 2}
-          maxToRenderPerBatch={NUM_COLUMNS * 2}
+          numColumns={numColumns}
+          columnWrapperStyle={[styles.columnWrapper, { gap: cardSpacing }]}
+          contentContainerStyle={[styles.gridContent, { paddingHorizontal: horizontalPadding }]}
+          initialNumToRender={numColumns * 2}
+          maxToRenderPerBatch={numColumns * 2}
           windowSize={5}
           removeClippedSubviews
           renderItem={({ item }) => (
-            <MovieCard item={item} width={CARD_WIDTH} height={CARD_HEIGHT} />
+            <MovieCard item={item} width={cardWidth} height={cardHeight} />
           )}
         />
       ) : query.length > 0 ? (
@@ -317,10 +311,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(245, 158, 11, 0.2)',
     borderColor: '#f59e0b',
   },
-  filterChipActiveMb: {
-    backgroundColor: 'rgba(239, 68, 68, 0.2)',
-    borderColor: '#ef4444',
-  },
   filterChipFocused: {
     borderColor: '#ffffff',
     borderWidth: 2,
@@ -346,17 +336,14 @@ const styles = StyleSheet.create({
   filterText4k: {
     color: '#f59e0b',
   },
-  filterTextMb: {
-    color: '#ef4444',
-  },
   gridContent: {
-    paddingHorizontal: HORIZONTAL_PADDING,
+    paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 40,
   },
   columnWrapper: {
     justifyContent: 'flex-start',
-    gap: CARD_SPACING,
+    gap: 8,
     marginBottom: 12,
   },
   centerContainer: {

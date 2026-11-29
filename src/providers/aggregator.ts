@@ -145,13 +145,14 @@ export class AggregatorService {
       return { isHealthy, isSeekable, status };
     } catch (err: any) {
       clearTimeout(timer);
-      console.warn(`[Aggregator] ⚠️ Preflight probe network error (${err?.message}): ${url.slice(0, 70)}...`);
+      const isTimeout = err?.name === 'AbortError';
+      console.warn(`[Aggregator] ⚠️ Preflight probe ${isTimeout ? 'timeout' : 'network error'} (${err?.message}): ${url.slice(0, 70)}...`);
       const isKnownMedia =
         lower.includes('.mkv') ||
         lower.includes('.mp4') ||
         lower.includes('googleusercontent.com') ||
         lower.includes('pixeldrain.');
-      return { isHealthy: isKnownMedia, isSeekable: false, status: 0 };
+      return { isHealthy: isTimeout && isKnownMedia, isSeekable: false, status: 0 };
     }
   }
 
@@ -180,6 +181,7 @@ export class AggregatorService {
           console.log(`[Aggregator] 🔍 [${i + 1}/${releases.length}] Obtained resolved source: ${source.url.slice(0, 80)}...`);
           const probe = await this.probeStream(source.url, source.headers);
           if (probe.isHealthy) {
+            source.isSeekable = probe.isSeekable;
             if (probe.isSeekable) {
               console.log(
                 `[Aggregator] 🎉 [${i + 1}/${releases.length}] SUCCESS! Playing "${release.filename}" via ${source.sourceLabel || 'Direct Stream'} (100% Seekable HTTP 206)`

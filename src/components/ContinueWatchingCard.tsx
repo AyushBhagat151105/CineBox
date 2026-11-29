@@ -2,7 +2,7 @@ import { aggregator } from '@/providers';
 import { vlcService, downloaderService } from '@/services';
 import { useAppStore } from '@/store';
 import { WatchHistoryItem } from '@/types';
-import { cleanDisplayTitle, normalizeShowTitle } from '@/utils';
+import { cleanDisplayTitle, findMatchingOfflineDownload } from '@/utils';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useState, useMemo } from 'react';
@@ -33,16 +33,13 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
 
   // Check if this item is downloaded and available offline on disk
   const offlineDownload = useMemo(() => {
-    return downloads.find((d) => {
-      if (d.status !== 'completed' || !d.fileUri) return false;
-      const isSeriesItem = item.season !== undefined && item.episode !== undefined;
-      if (isSeriesItem) {
-        if (d.season !== item.season || d.episode !== item.episode) return false;
-      }
-      return (
-        d.mediaId === item.mediaId ||
-        normalizeShowTitle(d.title) === normalizeShowTitle(item.title)
-      );
+    const isSeriesItem = item.season !== undefined && item.episode !== undefined;
+    return findMatchingOfflineDownload(downloads, {
+      mediaId: item.mediaId,
+      title: item.title,
+      mediaType: isSeriesItem ? 'series' : 'movie',
+      season: item.season,
+      episode: item.episode,
     });
   }, [downloads, item.mediaId, item.season, item.episode, item.title]);
 
@@ -86,6 +83,7 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
         }
 
         const source = await aggregator.resolveWithFallback(candidates);
+        const matchedRelease = candidates.find((r) => r.filename === source.title) || candidates[0];
 
         await vlcService.launch({
           streamUrl: source.url,
@@ -94,11 +92,16 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
           provider: item.provider,
           posterUrl: item.posterUrl,
           backdropUrl: item.backdropUrl,
-          releaseName: candidates[0]?.releaseName || item.releaseName,
+          releaseName: matchedRelease?.releaseName || matchedRelease?.filename || item.releaseName,
           season: item.season,
           episode: item.episode,
+          resumeSeconds: item.positionSeconds,
+          durationSeconds: item.durationSeconds,
+          isSeekable: source.isSeekable,
+          candidates,
+          allReleases: releases,
           headers: source.headers,
-          forceChooser: preferredPlayer === 'chooser',
+          forceChooser: preferredPlayer === 'chooser' || preferredPlayer === 'ask',
         });
         return;
       }

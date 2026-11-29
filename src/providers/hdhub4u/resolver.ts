@@ -481,7 +481,8 @@ export async function resolveShortenerUrl(
 
   // 5. Direct PixelDrain resolution
   if (targetUrl.includes('pixeldrain.')) {
-    const id = targetUrl.split('/').pop()?.split('?')[0];
+    const pdMatch = targetUrl.match(/pixeldrain\.(?:com|dev)\/(?:u|api\/file)\/([a-zA-Z0-9_-]+)/);
+    const id = pdMatch ? pdMatch[1] : targetUrl.replace(/\/+$/, '').split('/').pop()?.split('?')[0];
     if (id) {
       console.log(`[Resolver] 🎯 Direct PixelDrain URL detected for ID: ${id}`);
       return {

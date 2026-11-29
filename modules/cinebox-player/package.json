@@ -1,0 +1,7 @@
+{
+  "name": "cinebox-player",
+  "version": "1.0.0",
+  "description": "CineBox hardware-accelerated Media3 + Jellyfin FFmpeg player module",
+  "main": "src/index.ts",
+  "private": true
+}

@@ -1,22 +1,23 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
+  AppState,
   Modal,
   View,
   Text,
   StyleSheet,
   Pressable,
-  Dimensions,
+  Platform,
   Animated,
+  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as WebBrowser from 'expo-web-browser';
 import { adService, AdPromptRequest, MONETAG_DIRECT_URL } from '@/services/ads';
 
-const { width } = Dimensions.get('window');
-
 const COUNTDOWN_SECONDS = 25;
 
 export const RewardedAdModal: React.FC = () => {
+  const { width } = useWindowDimensions();
   const [request, setRequest] = useState<AdPromptRequest | null>(null);
   const [isPlayingAd, setIsPlayingAd] = useState(false);
   const [countdown, setCountdown] = useState(COUNTDOWN_SECONDS);
@@ -25,6 +26,29 @@ export const RewardedAdModal: React.FC = () => {
 
   const progressAnim = useRef(new Animated.Value(0)).current;
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const endTimeRef = useRef<number | null>(null);
+
+  const syncRemainingFromClock = useCallback(() => {
+    const endAt = endTimeRef.current;
+    if (!endAt) return;
+    const msLeft = Math.max(0, endAt - Date.now());
+    const secLeft = Math.ceil(msLeft / 1000);
+    setCountdown(secLeft);
+
+    const elapsedRatio = Math.max(
+      0,
+      Math.min(1, 1 - msLeft / (COUNTDOWN_SECONDS * 1000))
+    );
+    progressAnim.setValue(elapsedRatio);
+
+    if (msLeft <= 0) {
+      if (timerRef.current) clearInterval(timerRef.current);
+      timerRef.current = null;
+      endTimeRef.current = null;
+      setIsCompleted(true);
+      progressAnim.setValue(1);
+    }
+  }, [progressAnim]);
 
   useEffect(() => {
     const unsubscribe = adService.subscribe((req) => {
@@ -34,15 +58,26 @@ export const RewardedAdModal: React.FC = () => {
         setCountdown(COUNTDOWN_SECONDS);
         setIsCompleted(false);
         progressAnim.setValue(0);
+        endTimeRef.current = null;
         if (timerRef.current) clearInterval(timerRef.current);
       }
     });
 
     return unsubscribe;
-  }, []);
+  }, [progressAnim]);
+
+  useEffect(() => {
+    if (!isPlayingAd || isCompleted) return;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        syncRemainingFromClock();
+      }
+    });
+    return () => sub.remove();
+  }, [isPlayingAd, isCompleted, syncRemainingFromClock]);
 
   const openSponsorOffer = async () => {
-    if (!MONETAG_DIRECT_URL) return;
+    if (!MONETAG_DIRECT_URL || Platform.isTV) return;
     try {
       await WebBrowser.openBrowserAsync(MONETAG_DIRECT_URL, {
         presentationStyle: WebBrowser.WebBrowserPresentationStyle.FULL_SCREEN,
@@ -59,32 +94,19 @@ export const RewardedAdModal: React.FC = () => {
     setCountdown(COUNTDOWN_SECONDS);
     setIsCompleted(false);
     progressAnim.setValue(0);
+    endTimeRef.current = Date.now() + COUNTDOWN_SECONDS * 1000;
 
-    // 1. Immediately launch sponsor offer in Chrome Custom Tab
+    // 1. Launch sponsor offer in Chrome Custom Tab on mobile/tablet
     openSponsorOffer();
 
-    // 2. Animate progress bar smoothly over COUNTDOWN_SECONDS
-    Animated.timing(progressAnim, {
-      toValue: 1,
-      duration: COUNTDOWN_SECONDS * 1000,
-      useNativeDriver: false,
-    }).start();
-
-    // 3. Tick countdown timer
-    timerRef.current = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          if (timerRef.current) clearInterval(timerRef.current);
-          setIsCompleted(true);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    // 2. Sync progress and countdown against wall-clock endTimeRef
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = setInterval(syncRemainingFromClock, 250);
   };
 
   const handleClaimReward = async () => {
     if (timerRef.current) clearInterval(timerRef.current);
+    endTimeRef.current = null;
     if (request) {
       await request.onSuccess();
     }
@@ -92,6 +114,7 @@ export const RewardedAdModal: React.FC = () => {
 
   const handleCancel = () => {
     if (timerRef.current) clearInterval(timerRef.current);
+    endTimeRef.current = null;
     if (request?.onCancel) {
       request.onCancel();
     }
@@ -109,7 +132,7 @@ export const RewardedAdModal: React.FC = () => {
       <View style={styles.overlay}>
         {!isPlayingAd ? (
           // 1. Introduction Card
-          <View style={styles.card}>
+          <View style={[styles.card, { width: Math.min(width - 40, 380) }]}>
             {/* Header Icon */}
             <View style={styles.iconCircle}>
               <Ionicons name="sparkles" size={32} color="#f5c518" />
@@ -181,7 +204,7 @@ export const RewardedAdModal: React.FC = () => {
           </View>
         ) : (
           // 2. Sponsor Ad Experience
-          <View style={styles.adContainer}>
+          <View style={[styles.adContainer, { width: Math.min(width - 32, 420) }]}>
             {/* Ad Top Bar */}
             <View style={styles.adHeader}>
               <View style={styles.sponsorBadge}>
@@ -299,7 +322,7 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   card: {
-    width: Math.min(width - 40, 380),
+    width: 340,
     backgroundColor: '#121218',
     borderRadius: 24,
     borderWidth: 1,
@@ -448,7 +471,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(229, 9, 20, 0.15)',
   },
   adContainer: {
-    width: Math.min(width - 32, 420),
+    width: 360,
     minHeight: 440,
     backgroundColor: '#0e0e14',
     borderRadius: 24,

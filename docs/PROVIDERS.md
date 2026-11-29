@@ -20,7 +20,6 @@ flowchart TD
         Aggregator["⚡ AggregatorService.searchAll()"]
         HDHub4u["🛰️ HDHub4u Provider<br/>Bollywood & Hollywood Dual Audio"]
         FourKHub["💎 4KHDHub Provider<br/>2160p UHD Remux & Dolby Vision"]
-        MovieBox["🔐 MovieBox Provider<br/>HMAC-MD5 Cryptographic API"]
     end
 
     subgraph Normalization ["3. Deduplication & Metadata Fusion"]
@@ -38,9 +37,9 @@ flowchart TD
     subgraph Preflight ["5. Preflight Probe & Fallback Cascade"]
         Probe{"🔍 probeStream()<br/>Is Direct Video & Healthy?"}
         Filter["🛡️ Ad / Interstitial Rejector<br/>Drops HTML, PHP, login gates, phishing"]
-        R2Probe["☁️ Cloudflare R2 / S3 Probe<br/>HEAD bytes=0-0 (Detects 403 Forbidden)"]
+        R2Probe["☁️ HTTP Range Probe<br/>GET bytes=0-10 (Detects 206 Seekable & 403)"]
         NextCandidate["⏭️ Fallback to Next Candidate Release"]
-        VLCPlay["🎬 Direct Intent Launch to Native VLC"]
+        VLCPlay["🎬 Launch Built-in Media3 or External Player"]
     end
 
     UserQuery --> Aggregator
@@ -48,10 +47,8 @@ flowchart TD
     Discovery --> ActiveDomain
     ActiveDomain --> HDHub4u
     Aggregator --> FourKHub
-    Aggregator --> MovieBox
     HDHub4u --> Normalizer
     FourKHub --> Normalizer
-    MovieBox --> Normalizer
     Normalizer --> UnifiedItem
     UnifiedItem --> ReleaseQueue
     ReleaseQueue --> GreenMotors
@@ -90,8 +87,7 @@ flowchart TD
  │ 2. PARALLEL CONCURRENT HARVESTING                                                            │
  │    Promise.all([                                                                             │
  │      HDHub4uProvider.search("Oppenheimer"),      // Bollywood / Hollywood Dual Audio         │
- │      FourKHdHubProvider.search("Oppenheimer"),   // 4K UHD Remux, Dolby Vision, DTS-HD       │
- │      MovieBoxProvider.search("Oppenheimer")      // Cryptographic HMAC API Indexer           │
+ │      FourKHdHubProvider.search("Oppenheimer")    // 4K UHD Remux, Dolby Vision, DTS-HD       │
  │    ])                                                                                        │
  └──────────────────────────────────────┬───────────────────────────────────────────────────────┘
                                         │
@@ -123,8 +119,8 @@ flowchart TD
  ┌──────────────────────────────────────────────────────────────────────────────────────────────┐
  │ 6. PRE-FLIGHT VALIDATION & ACTIVE RANGE PROBE                                                │
  │    • Rejects intermediate landing pages (cryptonewz, snvhost, login.php, .html)              │
- │    • Probes Cloudflare R2 / S3 URLs with HTTP HEAD (Range: bytes=0-0)                         │
- │    • 200/206 OK  ──► Validated stream handed to VLC Intent                                  │
+ │    • Probes direct streams with HTTP Range (Range: bytes=0-10)                               │
+ │    • 200/206 OK  ──► Validated stream handed to Built-in Media3 or External Player           │
  │    • 403/404 ERR ──► Automatically discards candidate & falls back to next release in queue  │
  └──────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -253,7 +249,7 @@ const directUrl = `https://pixeldrain.com/api/file/${fileId}?download`;
 
 A major flaw in traditional streaming apps is attempting to play dead links, expired presigned tokens, or interstitial landing pages, resulting in black screens or endless spinners in the video player.
 
-CineBox implements an active **Pre-flight Probe** before triggering the native VLC player:
+CineBox implements an active **Pre-flight Probe** before launching playback:
 
 #### 1. Blacklist Interstitial & Phishing Landing Pages
 Rejects ad networks, URL shorteners, and fake login gates immediately without making outbound network requests:
@@ -266,47 +262,44 @@ if (
   lower.endsWith('.html') ||
   lower.endsWith('.php')
 ) {
-  return false;
+  return { isHealthy: false, isSeekable: false, status: 0 };
 }
 ```
 
-#### 2. Cloudflare R2 & S3 Expired Token Detection
-Cloudflare R2 storage URLs often have expiring HMAC credentials. If an account is suspended or a link expired, S3 returns `403 Forbidden`:
+#### 2. Range Seekability & Dead-Token Detection
+Sends a lightweight aborted `fetch` range probe (`Range: bytes=0-10` with a `3.5s` timeout) to detect `206 Partial Content` / `content-range` support while discarding expired `403` / `404` URLs and non-timeout network failures:
 ```typescript
-if (lower.includes('cloudflarestorage.com') || lower.includes('.r2.dev')) {
-  const probeRes = await axios.head(url, {
-    headers: { 'User-Agent': BROWSER_UA, ...(headers || {}) },
-    timeout: 2500,
-    validateStatus: (s) => s >= 200 && s < 400,
-  });
-  return probeRes.status >= 200 && probeRes.status < 400;
-}
+const probeRes = await fetch(url, {
+  method: 'GET',
+  headers: { 'User-Agent': BROWSER_UA, Range: 'bytes=0-10', ...(headers || {}) },
+  signal: controller.signal,
+});
 ```
 
 #### 3. Seamless Auto-Fallback Cascade (`resolveWithFallback`)
 When a user requests playback:
-1. Releases are sorted by resolution: `2160p (4K UHD)` ➔ `1080p` ➔ `720p` ➔ `480p`.
+1. Releases are prioritized by quality preference and resolution tier.
 2. The Aggregator attempts Candidate 1:
    - Resolves stream link.
    - Runs `probeStream()`.
-   - If healthy ➔ Dispatches Android Intent to VLC! 🎬
+   - If healthy & seekable ➔ Starts playback in Built-in Media3 or the selected External Player! 🎬
 3. If Candidate 1 fails (403 expired, broken server, or bad redirect):
-   - Immediately logs warning and advances to Candidate 2 without user intervention.
-   - Repeats down the queue until a verified, working stream is handed to the native player.
+   - Logs a warning and advances to Candidate 2 without user intervention.
+   - Repeats down the queue until a verified, working stream plays.
 
 ---
 
 ## 📊 Provider Capability Comparison Matrix
 
-| Feature | HDHub4u | 4KHDHub | MovieBox API |
-| :--- | :---: | :---: | :---: |
-| **Primary Focus** | Bollywood, South Hindi Dubbed, Hollywood | 4K UHD, HDR10+, Dolby Vision Remuxes | Global Cinema, TV Series, Multilingual Dubs |
-| **Max Resolution** | 1080p FHD | **2160p (4K UHD)** | 1080p FHD |
-| **Multichannel Audio** | 5.1 Dolby Digital Plus | **DTS-HD MA 7.1 / Dolby Atmos** | Stereo / 5.1 Surround |
-| **Domain Resilience** | Active Dynamic Gateway Router | Static Mirror Scrubbing | Dynamic Endpoint Host Rotation |
-| **Authentication** | None (HTML Scraper) | None (HTML Scraper) | **HMAC-MD5 Cryptographic Signatures** |
-| **Resolvers Supported** | HubCloud, PixelDrain, GDrive | Fast Cloudflare R2, PixelDrain, 10Gbps CDN | Direct MP4 / HLS Streams |
-| **Preflight Probing** | Range GET / HEAD validation | S3/R2 Token Verification | Content-Length & Header Probing |
+| Feature | HDHub4u | 4KHDHub |
+| :--- | :---: | :---: |
+| **Primary Focus** | Bollywood, South Hindi Dubbed, Hollywood | 4K UHD, HDR10+, Dolby Vision Remuxes |
+| **Max Resolution** | 1080p FHD | **2160p (4K UHD)** |
+| **Multichannel Audio** | 5.1 Dolby Digital Plus | **DTS-HD MA 7.1 / Dolby Atmos** |
+| **Domain Resilience** | Active Dynamic Gateway Router | Mirror-Aware Domain Config |
+| **Authentication** | None (HTML Scraper) | None (HTML Scraper) |
+| **Resolvers Supported** | HubCloud, PixelDrain, GDrive | Fast Cloudflare R2, PixelDrain, 10Gbps CDN |
+| **Preflight Probing** | Range `bytes=0-10` Validation | Range `bytes=0-10` & Token Verification |
 
 ---
 

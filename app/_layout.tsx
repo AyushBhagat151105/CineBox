@@ -1,12 +1,13 @@
 import { useFonts } from 'expo-font';
-import { DarkTheme, Stack } from 'expo-router';
+import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useState } from 'react';
 import 'react-native-reanimated';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StatusBar } from 'expo-status-bar';
 import { useAppStore } from '@/store';
-import { THEME } from '@/constants';
 import { RewardedAdModal, UpdateModal } from '@/components';
+import { downloaderService } from '@/services/downloader';
 import { updaterService, UpdateInfo } from '@/services/updater';
 
 SplashScreen.preventAutoHideAsync();
@@ -24,35 +25,30 @@ export default function RootLayout() {
   }, [error]);
 
   useEffect(() => {
-    loadStorage();
+    let active = true;
+    loadStorage().then(() => {
+      if (active) {
+        downloaderService.initialize().catch(() => {});
+      }
+    });
     if (loaded) {
       SplashScreen.hideAsync();
       // Silently check for GitHub OTA updates on app mount
       updaterService.checkForUpdates().then((info) => {
-        if (info) setUpdateInfo(info);
+        if (active && info) setUpdateInfo(info);
       });
     }
-  }, [loaded]);
+    return () => {
+      active = false;
+    };
+  }, [loaded, loadStorage]);
 
   if (!loaded) {
     return null;
   }
 
-  // Pure dark cinematic theme
-  const CustomDarkTheme = {
-    ...DarkTheme,
-    colors: {
-      ...DarkTheme.colors,
-      background: '#0a0a0c',
-      card: '#121216',
-      text: '#ffffff',
-      border: '#202028',
-      primary: '#e50914', // Cinematic Red
-    },
-  };
-
   return (
-    <>
+    <GestureHandlerRootView style={{ flex: 1 }}>
       <StatusBar style="light" />
       <Stack
         screenOptions={{
@@ -92,6 +88,6 @@ export default function RootLayout() {
         visible={!!updateInfo}
         onClose={() => setUpdateInfo(null)}
       />
-    </>
+    </GestureHandlerRootView>
   );
 }

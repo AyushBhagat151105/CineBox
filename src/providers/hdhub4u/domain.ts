@@ -61,5 +61,22 @@ export async function getActiveHDHub4uDomain(): Promise<string> {
     }
   }
 
+  // Fallback: probe static fallback domains when all dynamic routers fail
+  for (const fallback of FALLBACK_DOMAINS) {
+    try {
+      const res = await axios.head(fallback, {
+        timeout: 3500,
+        validateStatus: (s) => s >= 200 && s < 400,
+      });
+      if (res.status >= 200 && res.status < 400) {
+        activeDomain = fallback;
+        lastProbeTime = now;
+        return activeDomain;
+      }
+    } catch {
+      continue;
+    }
+  }
+
   return activeDomain;
 }

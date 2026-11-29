@@ -1,7 +1,8 @@
 import { SvgProps } from 'react-native-svg';
 
-export type ProviderId = 'hdhub4u' | 'fourkhdhub' | 'addons' | 'bdix';
-export type PreferredPlayer = 'ask' | 'vlc' | 'mx' | 'just' | 'chooser';
+export type ProviderId = 'hdhub4u' | 'fourkhdhub';
+export type PreferredPlayer = 'builtin' | 'ask' | 'vlc' | 'mx' | 'just' | 'mpv' | 'chooser';
+export type PreferredQuality = '4K' | '1080p' | '720p' | 'Auto';
 
 export interface ProviderMediaId {
   provider: ProviderId;
@@ -27,12 +28,18 @@ export interface AudioTrackOption {
   subjectId: string;
   language: string;
   label: string;
+  channels?: number;
+  codec?: string;
+  isSelected?: boolean;
 }
 
 export interface SubtitleOption {
   name: string;
   url: string;
   language?: string;
+  mimeType?: string;
+  isEmbedded?: boolean;
+  isSelected?: boolean;
 }
 
 export interface SourceMirror {
@@ -92,6 +99,9 @@ export interface PlaybackSource {
   url: string;
   headers?: Record<string, string>;
   subtitle?: string;
+  subtitles?: SubtitleOption[];
+  audioTracks?: AudioTrackOption[];
+  isSeekable?: boolean;
   sourceLabel: string;
   title: string;
 }

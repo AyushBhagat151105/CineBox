@@ -8,6 +8,7 @@ import {
   Pressable,
   Alert,
   ActivityIndicator,
+  Switch,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,39 +16,38 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import { useAppStore } from '@/store';
 import { getActiveHDHub4uDomain } from '@/providers/hdhub4u/domain';
-import { adService, ADS_ENABLED } from '@/services/ads';
+import { ADS_ENABLED } from '@/services/ads';
 import { updaterService, UpdateInfo } from '@/services/updater';
 import { UpdateModal } from '@/components';
 
 export default function SettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const {
-    clearHistory,
-    watchHistory,
-    favorites,
-    skipSeconds,
-    setSkipSeconds,
-    preferredPlayer,
-    setPreferredPlayer,
-  } = useAppStore();
+  const clearHistory = useAppStore((s) => s.clearHistory);
+  const watchHistoryCount = useAppStore((s) => s.watchHistory.length);
+  const favoritesCount = useAppStore((s) => s.favorites.length);
+  const skipSeconds = useAppStore((s) => s.skipSeconds);
+  const setSkipSeconds = useAppStore((s) => s.setSkipSeconds);
+  const preferredPlayer = useAppStore((s) => s.preferredPlayer);
+  const setPreferredPlayer = useAppStore((s) => s.setPreferredPlayer);
+  const preferredQuality = useAppStore((s) => s.preferredQuality);
+  const setPreferredQuality = useAppStore((s) => s.setPreferredQuality);
+  const preferredLanguage = useAppStore((s) => s.preferredLanguage);
+  const setPreferredLanguage = useAppStore((s) => s.setPreferredLanguage);
+  const gesturesEnabled = useAppStore((s) => s.gesturesEnabled);
+  const setGesturesEnabled = useAppStore((s) => s.setGesturesEnabled);
+  const autoFailoverEnabled = useAppStore((s) => s.autoFailoverEnabled);
+  const setAutoFailoverEnabled = useAppStore((s) => s.setAutoFailoverEnabled);
 
   const [hdhubDomain, setHdhubDomain] = useState<string>('Probing...');
   const [probing, setProbing] = useState<boolean>(true);
-  const [remainingAdMinutes, setRemainingAdMinutes] = useState<number>(0);
   const [checkingUpdate, setCheckingUpdate] = useState<boolean>(false);
   const [manualUpdateInfo, setManualUpdateInfo] = useState<UpdateInfo | null>(null);
   const [focusedControl, setFocusedControl] = useState<string | null>(null);
 
   useEffect(() => {
     checkDomains();
-    checkAdStatus();
   }, []);
-
-  const checkAdStatus = async () => {
-    const mins = await adService.getRemainingUnlockMinutes();
-    setRemainingAdMinutes(mins);
-  };
 
   const handleCheckUpdateManual = async () => {
     if (!ADS_ENABLED) {
@@ -114,22 +114,22 @@ export default function SettingsScreen() {
       <ScrollView
         contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 40 }]}
         showsVerticalScrollIndicator={false}>
-        {/* Native Video Engine */}
+        {/* Video Player Engine */}
         <View style={styles.section}>
           <Text style={styles.sectionHeader}>VIDEO PLAYER ENGINE</Text>
           <View style={styles.card}>
             <View style={styles.settingRow}>
-              <View style={[styles.iconBox, { backgroundColor: 'rgba(255, 140, 0, 0.15)' }]}>
-                <Ionicons name="film-outline" size={18} color="#ff8c00" />
+              <View style={[styles.iconBox, { backgroundColor: 'rgba(229, 9, 20, 0.15)' }]}>
+                <Ionicons name="film-outline" size={18} color="#e50914" />
               </View>
               <View style={styles.settingTextWrap}>
-                <Text style={styles.settingTitle}>Native External Player</Text>
+                <Text style={styles.settingTitle}>60fps Media3 + FFmpeg Engine</Text>
                 <Text style={styles.settingSubtitle}>
-                  Direct system intent dispatch (VLC, MX Player, Just Player)
+                  Built-in hardware 4K playback, DTS-HD/TrueHD audio & subtitles, or route to external players
                 </Text>
               </View>
               <View style={[styles.pillBadge, { backgroundColor: 'rgba(16, 185, 129, 0.12)' }]}>
-                <Text style={[styles.pillBadgeText, { color: '#10b981' }]}>NATIVE</Text>
+                <Text style={[styles.pillBadgeText, { color: '#10b981' }]}>HYBRID</Text>
               </View>
             </View>
 
@@ -143,19 +143,22 @@ export default function SettingsScreen() {
                 <View style={styles.settingTextWrap}>
                   <Text style={styles.settingTitle}>Default Video Player</Text>
                   <Text style={styles.settingSubtitle}>
-                    Pick your player or prompt the system chooser on each play
+                    Use built-in 60fps player or dispatch directly to VLC / MX / Just / mpv
                   </Text>
                 </View>
               </View>
 
-              <View style={styles.segmentedControl}>
+              <View style={styles.wrapSegmentedControl}>
                 {[
+                  { id: 'builtin' as const, label: 'CineBox 60fps' },
                   { id: 'ask' as const, label: 'Ask / Chooser' },
                   { id: 'vlc' as const, label: 'VLC' },
                   { id: 'mx' as const, label: 'MX Player' },
                   { id: 'just' as const, label: 'Just Player' },
+                  { id: 'mpv' as const, label: 'mpv' },
                 ].map((item) => {
-                  const isActive = (preferredPlayer || 'ask') === item.id;
+                  const current = preferredPlayer === 'chooser' ? 'ask' : preferredPlayer || 'builtin';
+                  const isActive = current === item.id;
                   const isFocused = focusedControl === `player_${item.id}`;
                   return (
                     <Pressable
@@ -164,6 +167,94 @@ export default function SettingsScreen() {
                       onFocus={() => setFocusedControl(`player_${item.id}`)}
                       onBlur={() => setFocusedControl(null)}
                       onPress={() => setPreferredPlayer(item.id)}
+                      style={[
+                        styles.wrapSegmentBtn,
+                        isActive && styles.segmentBtnActive,
+                        isFocused && styles.segmentBtnFocused,
+                      ]}>
+                      <Text
+                        style={[
+                          styles.segmentText,
+                          (isActive || isFocused) && styles.segmentTextActive,
+                        ]}>
+                        {item.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={styles.divider} />
+
+            <View style={styles.settingBlock}>
+              <View style={styles.settingHeaderRow}>
+                <View style={[styles.iconBox, { backgroundColor: 'rgba(16, 185, 129, 0.12)' }]}>
+                  <Ionicons name="language-outline" size={18} color="#10b981" />
+                </View>
+                <View style={styles.settingTextWrap}>
+                  <Text style={styles.settingTitle}>Preferred Audio Language</Text>
+                  <Text style={styles.settingSubtitle}>
+                    Auto-selected in built-in player when multiple audio tracks exist
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.wrapSegmentedControl}>
+                {['Hindi', 'English', 'Tamil', 'Telugu', 'Japanese'].map((lang) => {
+                  const isActive = preferredLanguage === lang;
+                  const isFocused = focusedControl === `lang_${lang}`;
+                  return (
+                    <Pressable
+                      key={lang}
+                      focusable={true}
+                      onFocus={() => setFocusedControl(`lang_${lang}`)}
+                      onBlur={() => setFocusedControl(null)}
+                      onPress={() => setPreferredLanguage(lang)}
+                      style={[
+                        styles.wrapSegmentBtn,
+                        isActive && styles.segmentBtnActive,
+                        isFocused && styles.segmentBtnFocused,
+                      ]}>
+                      <Text
+                        style={[
+                          styles.segmentText,
+                          (isActive || isFocused) && styles.segmentTextActive,
+                        ]}>
+                        {lang}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={styles.divider} />
+
+            <View style={styles.settingBlock}>
+              <View style={styles.settingHeaderRow}>
+                <View style={[styles.iconBox, { backgroundColor: 'rgba(245, 158, 11, 0.12)' }]}>
+                  <Ionicons name="diamond-outline" size={18} color="#f59e0b" />
+                </View>
+                <View style={styles.settingTextWrap}>
+                  <Text style={styles.settingTitle}>Preferred Stream Quality</Text>
+                  <Text style={styles.settingSubtitle}>
+                    Default resolution preference when multiple prints exist
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.segmentedControl}>
+                {(['Auto', '4K', '1080p', '720p'] as const).map((q) => {
+                  const isActive = preferredQuality === q;
+                  const isFocused = focusedControl === `qual_${q}`;
+                  return (
+                    <Pressable
+                      key={q}
+                      focusable={true}
+                      onFocus={() => setFocusedControl(`qual_${q}`)}
+                      onBlur={() => setFocusedControl(null)}
+                      onPress={() => setPreferredQuality(q)}
                       style={[
                         styles.segmentBtn,
                         isActive && styles.segmentBtnActive,
@@ -174,7 +265,7 @@ export default function SettingsScreen() {
                           styles.segmentText,
                           (isActive || isFocused) && styles.segmentTextActive,
                         ]}>
-                        {item.label}
+                        {q}
                       </Text>
                     </Pressable>
                   );
@@ -196,9 +287,9 @@ export default function SettingsScreen() {
                   <Ionicons name="play-forward" size={18} color="#e50914" />
                 </View>
                 <View style={styles.settingTextWrap}>
-                  <Text style={styles.settingTitle}>Double-Tap Skip Duration</Text>
+                  <Text style={styles.settingTitle}>Skip & Seek Interval</Text>
                   <Text style={styles.settingSubtitle}>
-                    Double-tap left half to rewind, right half to jump
+                    Double-tap left/right, transport buttons & PiP skip step
                   </Text>
                 </View>
               </View>
@@ -234,39 +325,61 @@ export default function SettingsScreen() {
 
             <View style={styles.divider} />
 
-            {/* Vertical Swipe Gestures Info */}
-            <View style={styles.settingRow}>
+            {/* Vertical Swipe Gestures Toggle */}
+            <Pressable
+              focusable={true}
+              onFocus={() => setFocusedControl('toggle_gestures')}
+              onBlur={() => setFocusedControl(null)}
+              onPress={() => setGesturesEnabled(!gesturesEnabled)}
+              style={[
+                styles.clickableRow,
+                focusedControl === 'toggle_gestures' && styles.clickableRowFocused,
+              ]}>
               <View style={[styles.iconBox, { backgroundColor: 'rgba(245, 158, 11, 0.12)' }]}>
                 <Ionicons name="hand-left-outline" size={18} color="#f59e0b" />
               </View>
               <View style={styles.settingTextWrap}>
-                <Text style={styles.settingTitle}>Vertical Cinema Swipes</Text>
+                <Text style={styles.settingTitle}>Touch Cinema Swipes</Text>
                 <Text style={styles.settingSubtitle}>
-                  Left half: Brightness • Right half: Volume
+                  Left half: Brightness • Right half: Volume • Double-tap & Pinch
                 </Text>
               </View>
-              <View style={styles.pillBadge}>
-                <Text style={styles.pillBadgeText}>ENABLED</Text>
-              </View>
-            </View>
+              <Switch
+                value={gesturesEnabled}
+                onValueChange={setGesturesEnabled}
+                trackColor={{ false: '#262638', true: '#e50914' }}
+                thumbColor="#ffffff"
+              />
+            </Pressable>
 
             <View style={styles.divider} />
 
-            {/* Auto-Failover */}
-            <View style={styles.settingRow}>
+            {/* Auto-Failover Toggle */}
+            <Pressable
+              focusable={true}
+              onFocus={() => setFocusedControl('toggle_failover')}
+              onBlur={() => setFocusedControl(null)}
+              onPress={() => setAutoFailoverEnabled(!autoFailoverEnabled)}
+              style={[
+                styles.clickableRow,
+                focusedControl === 'toggle_failover' && styles.clickableRowFocused,
+              ]}>
               <View style={[styles.iconBox, { backgroundColor: 'rgba(16, 185, 129, 0.12)' }]}>
                 <Ionicons name="refresh-circle-outline" size={18} color="#10b981" />
               </View>
               <View style={styles.settingTextWrap}>
                 <Text style={styles.settingTitle}>Silent Stream Auto-Failover</Text>
                 <Text style={styles.settingSubtitle}>
-                  Seamless background switch when a mirror stalls
+                  Automatically switch to the next mirror if a stream stalls or errors
                 </Text>
               </View>
-              <View style={[styles.pillBadge, { backgroundColor: 'rgba(16, 185, 129, 0.12)' }]}>
-                <Text style={[styles.pillBadgeText, { color: '#10b981' }]}>ACTIVE</Text>
-              </View>
-            </View>
+              <Switch
+                value={autoFailoverEnabled}
+                onValueChange={setAutoFailoverEnabled}
+                trackColor={{ false: '#262638', true: '#10b981' }}
+                thumbColor="#ffffff"
+              />
+            </Pressable>
           </View>
         </View>
 
@@ -428,7 +541,7 @@ export default function SettingsScreen() {
                 <Text style={styles.settingTitle}>Watch History</Text>
                 <Text style={styles.settingSubtitle}>Saved resume timestamps</Text>
               </View>
-              <Text style={styles.countBadge}>{watchHistory.length} items</Text>
+              <Text style={styles.countBadge}>{watchHistoryCount} items</Text>
             </View>
 
             <View style={styles.divider} />
@@ -441,7 +554,7 @@ export default function SettingsScreen() {
                 <Text style={styles.settingTitle}>Watchlist</Text>
                 <Text style={styles.settingSubtitle}>Saved movies and series</Text>
               </View>
-              <Text style={styles.countBadge}>{favorites.length} items</Text>
+              <Text style={styles.countBadge}>{favoritesCount} items</Text>
             </View>
 
             <View style={styles.divider} />
@@ -558,6 +671,24 @@ const styles = StyleSheet.create({
     padding: 3,
     borderWidth: 1,
     borderColor: '#1e1e2c',
+  },
+  wrapSegmentedControl: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    backgroundColor: '#0a0a0f',
+    borderRadius: 10,
+    padding: 6,
+    borderWidth: 1,
+    borderColor: '#1e1e2c',
+  },
+  wrapSegmentBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 8,
+    backgroundColor: '#14141e',
   },
   segmentBtn: {
     flex: 1,

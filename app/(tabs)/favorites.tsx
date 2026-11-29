@@ -5,29 +5,23 @@ import {
   FlatList,
   StyleSheet,
   Pressable,
-  Dimensions,
-  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppStore } from '@/store';
 import { MovieCard } from '@/components';
 import { CatalogItem } from '@/types';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const isTV = Platform.isTV || SCREEN_WIDTH > 800;
-const TV_SIDEBAR_WIDTH = isTV ? 76 : 0;
-const CONTENT_WIDTH = SCREEN_WIDTH - TV_SIDEBAR_WIDTH;
-const NUM_COLUMNS = isTV ? 5 : 3;
-const CARD_SPACING = isTV ? 14 : 8;
-const HORIZONTAL_PADDING = isTV ? 20 : 16;
-const CARD_WIDTH = Math.floor(
-  (CONTENT_WIDTH - (HORIZONTAL_PADDING * 2) - (CARD_SPACING * (NUM_COLUMNS - 1))) / NUM_COLUMNS
-);
-const CARD_HEIGHT = Math.round(CARD_WIDTH * 1.48);
+import { useResponsiveLayout } from '@/utils/responsive';
 
 export default function FavoritesScreen() {
   const insets = useSafeAreaInsets();
+  const {
+    numColumns,
+    cardSpacing,
+    horizontalPadding,
+    cardWidth,
+    cardHeight,
+  } = useResponsiveLayout(16);
   const favorites = useAppStore((s) => s.favorites);
   const [filter, setFilter] = useState<'all' | 'movie' | 'series'>('all');
   const [focusedTab, setFocusedTab] = useState<string | null>(null);
@@ -48,7 +42,7 @@ export default function FavoritesScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingHorizontal: horizontalPadding }]}>
         <View style={styles.titleRow}>
           <Text style={styles.title}>My Watchlist</Text>
           <View style={styles.countBadge}>
@@ -119,18 +113,18 @@ export default function FavoritesScreen() {
 
       {catalogItems.length > 0 ? (
         <FlatList
-          key={`watchlist-grid-${NUM_COLUMNS}`}
+          key={`watchlist-grid-${numColumns}`}
           data={catalogItems}
           keyExtractor={(item) => `${item.id.provider}_${item.id.value}`}
-          numColumns={NUM_COLUMNS}
-          columnWrapperStyle={styles.columnWrapper}
-          contentContainerStyle={styles.gridContent}
-          initialNumToRender={NUM_COLUMNS * 2}
-          maxToRenderPerBatch={NUM_COLUMNS * 2}
+          numColumns={numColumns}
+          columnWrapperStyle={[styles.columnWrapper, { gap: cardSpacing }]}
+          contentContainerStyle={[styles.gridContent, { paddingHorizontal: horizontalPadding }]}
+          initialNumToRender={numColumns * 2}
+          maxToRenderPerBatch={numColumns * 2}
           windowSize={5}
           removeClippedSubviews
           renderItem={({ item }) => (
-            <MovieCard item={item} width={CARD_WIDTH} height={CARD_HEIGHT} />
+            <MovieCard item={item} width={cardWidth} height={cardHeight} />
           )}
         />
       ) : (
@@ -152,7 +146,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#0a0a0f',
   },
   header: {
-    paddingHorizontal: HORIZONTAL_PADDING,
+    paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
     borderBottomColor: '#161622',
@@ -215,13 +209,13 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   gridContent: {
-    paddingHorizontal: HORIZONTAL_PADDING,
+    paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 40,
   },
   columnWrapper: {
     justifyContent: 'flex-start',
-    gap: CARD_SPACING,
+    gap: 8,
     marginBottom: 12,
   },
   centerContainer: {

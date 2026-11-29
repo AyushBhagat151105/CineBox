@@ -80,7 +80,7 @@ class PlayerLauncherModule(private val reactContext: ReactApplicationContext) :
         forceChooser: Boolean,
         promise: Promise
     ) {
-        playVideoWithTarget(url, title, subtitleUrl, headers, forceChooser, null, promise)
+        playVideoWithOptions(url, title, subtitleUrl, headers, forceChooser, null, 0.0, promise)
     }
 
     @ReactMethod
@@ -93,8 +93,23 @@ class PlayerLauncherModule(private val reactContext: ReactApplicationContext) :
         targetPlayer: String?,
         promise: Promise
     ) {
+        playVideoWithOptions(url, title, subtitleUrl, headers, forceChooser, targetPlayer, 0.0, promise)
+    }
+
+    @ReactMethod
+    fun playVideoWithOptions(
+        url: String,
+        title: String?,
+        subtitleUrl: String?,
+        headers: ReadableMap?,
+        forceChooser: Boolean,
+        targetPlayer: String?,
+        resumeSeconds: Double,
+        promise: Promise
+    ) {
         try {
             val uri = Uri.parse(url)
+            val resumeMs = (resumeSeconds * 1000.0).toLong().coerceAtLeast(0L)
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "video/*")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -102,6 +117,13 @@ class PlayerLauncherModule(private val reactContext: ReactApplicationContext) :
                 if (!title.isNullOrEmpty()) {
                     putExtra("title", title)
                     putExtra("android.intent.extra.TITLE", title)
+                }
+
+                if (resumeMs > 0L) {
+                    putExtra("position", resumeMs)
+                    putExtra("from_start", false)
+                } else {
+                    putExtra("from_start", true)
                 }
 
                 if (!subtitleUrl.isNullOrEmpty()) {

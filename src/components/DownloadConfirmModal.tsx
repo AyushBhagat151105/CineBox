@@ -5,14 +5,12 @@ import {
   Text,
   StyleSheet,
   Pressable,
-  Dimensions,
   Image,
   ActivityIndicator,
+  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { formatBytes } from '@/services/downloader';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export interface DownloadConfirmModalProps {
   visible: boolean;
@@ -45,6 +43,7 @@ export const DownloadConfirmModal: React.FC<DownloadConfirmModalProps> = ({
   freeSpaceBytes = 10 * 1024 * 1024 * 1024,
   isStarting = false,
 }) => {
+  const { width: screenWidth } = useWindowDimensions();
   const [focusedBtn, setFocusedBtn] = useState<'confirm' | 'cancel' | null>(null);
 
   if (!visible) return null;
@@ -65,7 +64,7 @@ export const DownloadConfirmModal: React.FC<DownloadConfirmModalProps> = ({
       animationType="fade"
       onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <View style={styles.card}>
+        <View style={[styles.card, { width: Math.min(screenWidth - 36, 440) }]}>
           {/* Header Bar */}
           <View style={styles.header}>
             <View style={styles.headerTitleRow}>
@@ -228,7 +227,8 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   card: {
-    width: Math.min(SCREEN_WIDTH - 36, 440),
+    width: '92%',
+    maxWidth: 440,
     backgroundColor: '#12121c',
     borderRadius: 20,
     borderWidth: 1,

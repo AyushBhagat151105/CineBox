@@ -13,7 +13,7 @@ import { CatalogItem } from '@/types';
 import { useAppStore } from '@/store';
 import { ProviderBadge } from './ProviderBadge';
 import { Ionicons } from '@expo/vector-icons';
-import { cleanMovieTitle, cleanDisplayTitle, normalizeShowTitle } from '@/utils';
+import { cleanDisplayTitle, findMatchingOfflineDownload } from '@/utils';
 
 interface MovieCardProps {
   item: CatalogItem;
@@ -25,7 +25,6 @@ interface MovieCardProps {
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const isTV = Platform.isTV || SCREEN_WIDTH > 800;
 const DEFAULT_WIDTH = isTV ? 150 : Math.floor((SCREEN_WIDTH - 48) / 3);
-const DEFAULT_HEIGHT = Math.round(DEFAULT_WIDTH * 1.5);
 
 export const MovieCard: React.FC<MovieCardProps> = React.memo(({
   item,
@@ -39,14 +38,12 @@ export const MovieCard: React.FC<MovieCardProps> = React.memo(({
 
   // Check if content is downloaded and available offline
   const isOffline = useMemo(() => {
-    return downloads.some((d) => {
-      if (d.status !== 'completed' || !d.fileUri) return false;
-      return (
-        d.mediaId === item.id.value ||
-        normalizeShowTitle(d.title) === normalizeShowTitle(item.title)
-      );
+    return !!findMatchingOfflineDownload(downloads, {
+      mediaId: item.id.value,
+      title: item.title,
+      mediaType: item.mediaType,
     });
-  }, [downloads, item.id.value, item.title]);
+  }, [downloads, item.id.value, item.title, item.mediaType]);
 
   const cardHeight = height || Math.round(width * 1.48);
   const cleanedTitle = cleanDisplayTitle(item.title);

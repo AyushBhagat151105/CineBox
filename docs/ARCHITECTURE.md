@@ -1,6 +1,6 @@
 # 🏗️ CineBox System Architecture
 
-CineBox is an open-source, high-performance mobile cinema and streaming client engineered with **Expo SDK 58**, **React Native 0.88**, **Zustand**, and **VLC for Android**.
+CineBox is an open-source, high-performance mobile & Android TV cinema client engineered with **Expo SDK 58**, **React Native 0.88**, **Zustand**, **Jetpack Media3 + Jellyfin FFmpeg**, and an **External Player Intent Bridge**.
 
 ---
 
@@ -12,11 +12,12 @@ graph TD
         Home["Home Tab"]
         Search["Search & Filters"]
         Details["Media Details & Dubs"]
-        Settings["Settings & Diagnostics"]
+        PlayerUI["60fps Player Screen<br/>(RNGH v3 + Reanimated v4)"]
+        Settings["Settings & Downloads"]
     end
 
     subgraph State ["🧠 Unidirectional State Management"]
-        Store["Zustand App Store<br/>(Watch History • Watchlist • Player Engine • Skip Offset)"]
+        Store["Zustand App Store<br/>(History • Favorites • Downloads • Player Prefs)"]
         Storage[("@react-native-async-storage<br/>Local Persistent Cache")]
     end
 
@@ -24,13 +25,12 @@ graph TD
         Aggregator["Parallel Aggregator & Deduplicator"]
         HDHub["HDHub4u Anti-DMCA Prober"]
         K4Hub["4KHDHub 2160p Scraper"]
-        MBox["MovieBox HMAC-MD5 Client"]
     end
 
-    subgraph Playback ["🎬 Playback & Intermission"]
+    subgraph Playback ["🎬 Hybrid Playback & Intermission"]
         Ads["Monetag Sponsor Bridge<br/>(Chrome Custom Tabs)"]
-        VLC["VLC for Android Intent Bridge<br/>(org.videolan.vlc)"]
-        Sidecar["AppState Lifecycle Sync"]
+        Media3["Built-in Media3 ExpoView<br/>(SurfaceView + Jellyfin FFmpeg + PiP)"]
+        ExtBridge["External Player Intent Bridge<br/>(VLC / MX / Just / mpv + Sidecar)"]
     end
 
     subgraph Maintenance ["🚀 CI/CD & Distribution"]
@@ -42,11 +42,11 @@ graph TD
     UI --> Aggregator
     Aggregator --> HDHub
     Aggregator --> K4Hub
-    Aggregator --> MBox
     UI --> Ads
-    Ads --> VLC
-    VLC -. "Lifecycle Return" .-> Sidecar
-    Sidecar --> Store
+    Ads --> PlayerUI
+    PlayerUI --> Media3
+    Ads --> ExtBridge
+    ExtBridge -. "AppState Return" .-> Store
     Settings --> Updater
 ```
 
@@ -56,14 +56,15 @@ graph TD
 
 ### 1. Federated Provider Aggregation Layer (`src/providers/`)
 The media engine decouples catalog indexing from direct video streaming:
-- **Asynchronous Parallel Search**: Every query is broadcast concurrently across all federated sources (`HDHub4u`, `4KHDHub`, `MovieBox`).
+- **Asynchronous Parallel Search**: Queries broadcast concurrently across active sources (`HDHub4u`, `4KHDHub`).
 - **Deduplication Engine**: Media records with identical canonical titles and release years are unified into a single rich presentation model.
-- **Probe & Failover**: When resolving media streams, CineBox conducts preflight HTTP HEAD/range requests (`bytes=0-0`) to discard broken mirrors before handoff.
+- **Probe & Failover**: Before playback, CineBox conducts preflight range requests (`Range: bytes=0-10`) to detect HTTP 206 seekable mirrors and reject unreachable or landing-page URLs.
 
-### 2. External Hardware Player Bridge (`src/services/vlc.ts`)
-Instead of embedding heavy C++ LibVLC libraries inside the React Native bundle, CineBox integrates with **VLC for Android** via native Android Intent (`android.intent.action.VIEW` targeting `org.videolan.vlc`):
-- **Zero Audio Drops**: Direct hardware acceleration for DTS-HD Master Audio, Dolby TrueHD, AC3, EAC3, and 10-bit HEVC.
-- **Lifecycle Sidecar Tracking**: Automatically detects when playback terminates and users return to CineBox (`AppState: background -> active`), calculating elapsed playtime and syncing resume marks to local storage.
+### 2. Hybrid 60fps Media3 Player & External Bridge (`modules/cinebox-player/`, `app/player.tsx`, `src/services/vlc.ts`)
+CineBox defaults to an in-process custom Jetpack Media3 `ExpoView` backed by `SurfaceView` and the Jellyfin FFmpeg extension (`org.jellyfin.media3:media3-ffmpeg-decoder`), with external player fallback:
+- **Wide Audio & HDR Support**: Hardware video decode via `SurfaceView` paired with software FFmpeg audio decoding for AC3, EAC3, DTS, TrueHD, and dual-audio tracks (`preferredLanguage` auto-matching).
+- **60fps Gesture & HUD Layer**: `react-native-gesture-handler` v3 worklets + `react-native-reanimated` v4 drive smooth scrub bars, brightness/volume swipes, double-tap seek, pinch zoom, PiP, and Android TV D-Pad controls without JS-thread stalls.
+- **External Player Intent Bridge**: Supports one-tap handoff to VLC, MX Player, Just Player, mpv, or System Chooser (`PlayerLauncherModule.kt`), reconciling elapsed watch time via `AppState` sidecar when returning to CineBox.
 
 ### 3. Monetization & Ad Network (`src/services/ads.ts`)
 - **Direct Chrome Custom Tab Routing**: Eliminates black screens and Android intent redirection bugs (`intent://`) caused by mobile ad scripts by launching offers via `expo-web-browser`.
@@ -81,7 +82,15 @@ All persistent data is stored offline on the user's device using `@react-native-
 
 | Key | Purpose | Format |
 | :--- | :--- | :--- |
-| `@cinebox_watch_history` | Playback timestamps, total duration, completion percentage | JSON Array of `WatchProgress` |
-| `@cinebox_favorites` | Bookmarked movies and television series | JSON Array of `MediaItem` |
-| `@cinebox_preferred_player`| Player preference (`vlc` vs `chooser`) | String (`'vlc'` \| `'chooser'`) |
-| `@cinebox_skip_seconds` | Double-tap skip duration (5s, 10s, 15s, 30s) | Number |
+| `@cinebox_history` | Playback timestamps, duration, episode & completion flags | JSON Array of `WatchHistoryItem` |
+| `@cinebox_favorites` | Bookmarked movies and television series | JSON Array of `FavoriteItem` |
+| `@cinebox_downloads` | Active, queued, paused, and completed offline downloads | JSON Array of `DownloadItem` |
+| `@cinebox_search_history` | Recent search queries | JSON Array of `SearchHistoryItem` |
+| `@cinebox_preferred_player` | Active playback engine preference | `'builtin' \| 'vlc' \| 'mx' \| 'just' \| 'mpv' \| 'ask'` |
+| `@cinebox_preferred_quality` | Preferred quality sorting | `'auto' \| '4k' \| '1080p' \| '720p'` |
+| `@cinebox_preferred_language` | Preferred default audio track matching | `'hindi' \| 'english' \| 'original'` |
+| `@cinebox_skip_seconds` | Double-tap / D-Pad seek step (5s, 10s, 15s, 30s) | Number string |
+| `@cinebox_gestures_enabled` | Enable swipe brightness/volume & tap gestures | `'true' \| 'false'` |
+| `@cinebox_auto_failover` | Automatic mirror switching on stream failure | `'true' \| 'false'` |
+| `@cinebox_ad_unlocked_until` | Sponsor reward session cooldown timestamp | Numeric ms string |
+| `@cinebox_trailers` | Cached trailer YouTube metadata | JSON Object |

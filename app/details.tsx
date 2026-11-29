@@ -1,18 +1,18 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import {
-  View,
-  Text,
-  ScrollView,
+  ActivityIndicator,
+  Alert,
   FlatList,
   Image,
-  StyleSheet,
-  TouchableOpacity,
   Pressable,
-  ActivityIndicator,
-  Dimensions,
-  Alert,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  useWindowDimensions,
 } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, useIsFocused } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { aggregator } from '@/providers';
@@ -23,14 +23,14 @@ import {
 } from '@/types';
 import { ProviderBadge, QualityBadge, ReleaseBadgeRow, TrailerPlayer, TrailerPlayerRef, DownloadConfirmModal, SeasonDownloadModal } from '@/components';
 import { useAppStore } from '@/store';
-import { cleanDisplayTitle, normalizeShowTitle } from '@/utils';
+import { cleanDisplayTitle, findMatchingOfflineDownload, parseDurationSeconds } from '@/utils';
 import { vlcService, downloaderService } from '@/services';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export default function DetailsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const isFocused = useIsFocused();
+  const { width: screenWidth } = useWindowDimensions();
 
   // Extract primitive route params
   const {
@@ -219,7 +219,10 @@ export default function DetailsScreen() {
   const currentActiveProgress = useMemo(() => {
     const s = typeof selectedSeason === 'number' ? selectedSeason : undefined;
     const ep = typeof selectedEpisode === 'number' ? selectedEpisode : undefined;
-    return getProgress(mediaId, s, ep) || getProgress(mediaId);
+    if (s !== undefined && ep !== undefined) {
+      return getProgress(mediaId, s, ep);
+    }
+    return getProgress(mediaId);
   }, [getProgress, mediaId, selectedSeason, selectedEpisode]);
 
   const hasWatchProgress =
@@ -230,18 +233,16 @@ export default function DetailsScreen() {
 
   // Check if current media (or selected season/episode) is available offline
   const isContentOffline = useMemo(() => {
-    return downloads.some((d) => {
-      if (d.status !== 'completed' || !d.fileUri) return false;
-      const isSeriesItem = selectedSeason !== undefined && selectedEpisode !== undefined;
-      if (isSeriesItem) {
-        if (d.season !== selectedSeason || d.episode !== selectedEpisode) return false;
-      }
-      return (
-        d.mediaId === mediaId ||
-        normalizeShowTitle(d.title) === normalizeShowTitle(paramTitle || details?.title || '')
-      );
+    const seasonFilter = typeof selectedSeason === 'number' ? selectedSeason : undefined;
+    const episodeFilter = typeof selectedEpisode === 'number' ? selectedEpisode : undefined;
+    return !!findMatchingOfflineDownload(downloads, {
+      mediaId,
+      title: paramTitle || details?.title,
+      mediaType: isSeries ? 'series' : 'movie',
+      season: seasonFilter,
+      episode: episodeFilter,
     });
-  }, [downloads, mediaId, selectedSeason, selectedEpisode, paramTitle, details?.title]);
+  }, [downloads, mediaId, selectedSeason, selectedEpisode, paramTitle, details?.title, isSeries]);
 
   // Format seconds to "1h 45m" or "14m"
   const formatProgressTime = (sec: number) => {
@@ -321,22 +322,24 @@ export default function DetailsScreen() {
     console.log(`[Details] ▶️ User clicked Play for release: "${release.filename}"`);
     setResolvingRelease(release.filename);
     try {
+      const epProgress =
+        release.season !== undefined && release.episode !== undefined
+          ? getProgress(mediaId, release.season, release.episode)
+          : currentActiveProgress;
       const resumeSec = paramResumeSeconds
         ? parseInt(paramResumeSeconds, 10)
-        : currentActiveProgress?.positionSeconds || 0;
+        : epProgress?.positionSeconds || 0;
+      const durationSec = parseDurationSeconds(details?.duration) || epProgress?.durationSeconds || 0;
 
-      // 0. Priority: If this release is already downloaded offline, play it directly!
-      const matchingDownload = downloads.find((d) => {
-        if (d.status !== 'completed' || !d.fileUri) return false;
-        if (release.season !== undefined && release.episode !== undefined) {
-          if (d.season !== release.season || d.episode !== release.episode) return false;
-        }
-        return (
-          d.releaseName === release.releaseName ||
-          d.releaseName === release.filename ||
-          (d.mediaId === mediaId && d.season === release.season && d.episode === release.episode) ||
-          normalizeShowTitle(d.title) === normalizeShowTitle(paramTitle || details?.title || '')
-        );
+      // 0. Priority: If this exact release/episode is already downloaded offline, play it directly!
+      const matchingDownload = findMatchingOfflineDownload(downloads, {
+        mediaId,
+        title: paramTitle || details?.title,
+        mediaType: isSeries ? 'series' : 'movie',
+        season: release.season,
+        episode: release.episode,
+        releaseName: release.releaseName || release.filename,
+        strictRelease: release.season === undefined && release.episode === undefined,
       });
 
       if (matchingDownload) {
@@ -361,22 +364,27 @@ export default function DetailsScreen() {
       console.log(`[Details] 📋 Prepared ${candidates.length} candidate(s) for playback failover`);
 
       const source = await aggregator.resolveWithFallback(candidates);
+      const chosenRelease = candidates.find((r) => r.filename === source.title) || release;
 
       console.log(`[Details] 🎯 Stream resolved successfully: ${source.url.slice(0, 80)}... (resume: ${resumeSec}s)`);
 
       const preferredPlayer = useAppStore.getState().preferredPlayer;
-      console.log(`[Details] 🚀 Handing off to VLC Service (preferredPlayer: ${preferredPlayer})`);
+      console.log(`[Details] 🚀 Handing off to player service (preferredPlayer: ${preferredPlayer})`);
       await vlcService.launch({
         streamUrl: source.url,
-        title: cleanDisplayTitle(paramTitle || details?.title || release.filename),
+        title: cleanDisplayTitle(paramTitle || details?.title || chosenRelease.filename),
         mediaId,
         provider,
         posterUrl: paramPosterUrl || details?.posterUrl || '',
         backdropUrl: details?.backdropUrl || paramPosterUrl || details?.posterUrl || '',
-        releaseName: release.releaseName || release.filename,
-        season: release.season,
-        episode: release.episode,
+        releaseName: chosenRelease.releaseName || chosenRelease.filename,
+        season: chosenRelease.season,
+        episode: chosenRelease.episode,
         resumeSeconds: resumeSec,
+        durationSeconds: durationSec,
+        isSeekable: source.isSeekable,
+        candidates,
+        allReleases: releases,
         headers: source.headers,
         forceChooser: preferredPlayer === 'chooser',
       });
@@ -390,25 +398,25 @@ export default function DetailsScreen() {
 
   const handleQuickPlay = async () => {
     const pool = filteredReleases.length > 0 ? filteredReleases : releases;
-    if (pool.length === 0) return;
+    if (pool.length === 0 && !isContentOffline) return;
     console.log(`[Details] ⚡ Quick Play initiated across pool of ${pool.length} release(s)`);
     setResolvingRelease('quick_play');
     try {
       const resumeSec = paramResumeSeconds
         ? parseInt(paramResumeSeconds, 10)
         : currentActiveProgress?.positionSeconds || 0;
+      const durationSec =
+        parseDurationSeconds(details?.duration) || currentActiveProgress?.durationSeconds || 0;
 
       // 0. Priority: Check if content is already downloaded and available offline
-      const offlineItem = downloads.find((d) => {
-        if (d.status !== 'completed' || !d.fileUri) return false;
-        const isSeries = selectedSeason !== undefined && selectedEpisode !== undefined;
-        if (isSeries) {
-          if (d.season !== selectedSeason || d.episode !== selectedEpisode) return false;
-        }
-        return (
-          d.mediaId === mediaId ||
-          normalizeShowTitle(d.title) === normalizeShowTitle(paramTitle || details?.title || '')
-        );
+      const seasonFilter = typeof selectedSeason === 'number' ? selectedSeason : undefined;
+      const episodeFilter = typeof selectedEpisode === 'number' ? selectedEpisode : undefined;
+      const offlineItem = findMatchingOfflineDownload(downloads, {
+        mediaId,
+        title: paramTitle || details?.title,
+        mediaType: isSeries ? 'series' : 'movie',
+        season: seasonFilter,
+        episode: episodeFilter,
       });
 
       if (offlineItem) {
@@ -421,12 +429,12 @@ export default function DetailsScreen() {
       }
 
       const source = await aggregator.resolveWithFallback(pool);
-      const chosenRelease = pool[0];
+      const chosenRelease = pool.find((r) => r.filename === source.title) || pool[0];
 
       console.log(`[Details] 🎯 Quick Play stream resolved: ${source.url.slice(0, 80)}... (resume: ${resumeSec}s)`);
 
       const preferredPlayer = useAppStore.getState().preferredPlayer;
-      console.log(`[Details] 🚀 Quick Play handing off to VLC Service (preferredPlayer: ${preferredPlayer})`);
+      console.log(`[Details] 🚀 Quick Play handing off to player service (preferredPlayer: ${preferredPlayer})`);
       await vlcService.launch({
         streamUrl: source.url,
         title: cleanDisplayTitle(paramTitle || details?.title || 'Video Player'),
@@ -438,6 +446,10 @@ export default function DetailsScreen() {
         season: chosenRelease.season,
         episode: chosenRelease.episode,
         resumeSeconds: resumeSec,
+        durationSeconds: durationSec,
+        isSeekable: source.isSeekable,
+        candidates: pool,
+        allReleases: releases,
         headers: source.headers,
         forceChooser: preferredPlayer === 'chooser',
       });
@@ -572,10 +584,10 @@ export default function DetailsScreen() {
           year={paramYear || details?.year}
           posterUrl={poster}
           backdropUrl={backdrop}
-          height={Math.round(SCREEN_WIDTH * 0.5625)}
-          width={SCREEN_WIDTH}
+          height={Math.round(screenWidth * 0.5625)}
+          width={screenWidth}
           borderRadius={0}
-          isActive={true}
+          isActive={isFocused}
           autoPlayDelay={400}
           showSoundToggle={true}
         />
@@ -924,7 +936,11 @@ export default function DetailsScreen() {
                               style={styles.offlineReadyChip}
                               onPress={(e) => {
                                 e.stopPropagation();
-                                downloaderService.playOffline(existingDownload);
+                                const epProg =
+                                  rel.season !== undefined && rel.episode !== undefined
+                                    ? getProgress(mediaId, rel.season, rel.episode)
+                                    : currentActiveProgress;
+                                downloaderService.playOffline(existingDownload, epProg?.positionSeconds || 0);
                               }}>
                               <Ionicons name="checkmark-circle" size={13} color="#10b981" />
                               <Text style={styles.offlineReadyText}>OFFLINE</Text>
@@ -1086,7 +1102,7 @@ const styles = StyleSheet.create({
     paddingBottom: 60,
   },
   backdropContainer: {
-    width: SCREEN_WIDTH,
+    width: '100%',
     height: 250,
     position: 'relative',
     backgroundColor: '#101018',

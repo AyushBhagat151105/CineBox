@@ -2,36 +2,21 @@ import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import {
   View,
   Text,
-  ScrollView,
   FlatList,
   StyleSheet,
-  TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
-  Image,
-  Dimensions,
-  Platform,
   Pressable,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useIsFocused } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { aggregator } from '@/providers';
 import { CatalogItem, WatchHistoryItem } from '@/types';
 import { MovieCard, ContinueWatchingCard, ProviderBadge, TrailerPlayer } from '@/components';
 import { useAppStore } from '@/store';
-import { cleanMovieTitle, cleanDisplayTitle, normalizeShowTitle } from '@/utils';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const isTV = Platform.isTV || SCREEN_WIDTH > 800;
-const TV_SIDEBAR_WIDTH = isTV ? 76 : 0;
-const CONTENT_WIDTH = SCREEN_WIDTH - TV_SIDEBAR_WIDTH;
-const NUM_COLUMNS = isTV ? 5 : 3;
-const CARD_SPACING = isTV ? 14 : 8;
-const HORIZONTAL_PADDING = isTV ? 20 : 12;
-const CARD_WIDTH = Math.floor(
-  (CONTENT_WIDTH - (HORIZONTAL_PADDING * 2) - (CARD_SPACING * (NUM_COLUMNS - 1))) / NUM_COLUMNS
-);
+import { cleanMovieTitle, normalizeShowTitle } from '@/utils';
+import { useResponsiveLayout } from '@/utils/responsive';
 
 export type HomeCategory =
   | 'all'
@@ -80,6 +65,16 @@ const GENRES: { id: GenreFilter; label: string }[] = [
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const isScreenFocused = useIsFocused();
+  const {
+    isWide,
+    contentWidth,
+    numColumns,
+    cardSpacing,
+    horizontalPadding,
+    cardWidth,
+    cardHeight,
+  } = useResponsiveLayout(12);
   const watchHistory = useAppStore((s) => s.watchHistory);
 
   // Deduplicate and filter Continue Watching items:
@@ -226,15 +221,15 @@ export default function HomeScreen() {
   // Render Movie Card in Grid
   const renderGridItem = useCallback(
     ({ item }: { item: CatalogItem }) => (
-      <View style={{ width: CARD_WIDTH }}>
+      <View style={{ width: cardWidth }}>
         <MovieCard
           item={item}
-          width={CARD_WIDTH}
-          height={Math.round(CARD_WIDTH * 1.48)}
+          width={cardWidth}
+          height={cardHeight}
         />
       </View>
     ),
-    []
+    [cardWidth, cardHeight]
   );
 
   // Header Sub-Component
@@ -341,16 +336,16 @@ export default function HomeScreen() {
 
             {/* 2. Hero Spotlight Banner with Autoplay Trailer */}
             {featuredItem && (
-              <View style={styles.heroBannerContainer}>
+              <View style={[styles.heroBannerContainer, { marginHorizontal: horizontalPadding }]}>
                 <TrailerPlayer
                   title={cleanMovieTitle(featuredItem.title)}
                   year={featuredItem.year}
                   posterUrl={featuredItem.posterUrl}
                   backdropUrl={featuredItem.backdropUrl || featuredItem.posterUrl}
-                  height={isTV ? 260 : 230}
-                  width={CONTENT_WIDTH - (HORIZONTAL_PADDING * 2)}
+                  height={isWide ? 260 : 230}
+                  width={contentWidth - (horizontalPadding * 2)}
                   borderRadius={12}
-                  isActive={true}
+                  isActive={isScreenFocused}
                   autoPlayDelay={1500}
                   showSoundToggle={true}>
                   <Pressable
@@ -418,8 +413,8 @@ export default function HomeScreen() {
                   renderItem={({ item }) => (
                     <MovieCard
                       item={item}
-                      width={isTV ? 150 : 115}
-                      height={isTV ? 222 : 170}
+                      width={isWide ? 150 : 115}
+                      height={isWide ? 222 : 170}
                     />
                   )}
                   keyExtractor={keyExtractor}
@@ -449,8 +444,8 @@ export default function HomeScreen() {
                   renderItem={({ item }) => (
                     <MovieCard
                       item={item}
-                      width={isTV ? 150 : 115}
-                      height={isTV ? 222 : 170}
+                      width={isWide ? 150 : 115}
+                      height={isWide ? 222 : 170}
                     />
                   )}
                   keyExtractor={keyExtractor}
@@ -502,6 +497,10 @@ export default function HomeScreen() {
     continueWatchingKeyExtractor,
     keyExtractor,
     router,
+    isScreenFocused,
+    isWide,
+    contentWidth,
+    horizontalPadding,
   ]);
 
   // Footer Component for Infinite Scroll Loading Spinner
@@ -556,12 +555,12 @@ export default function HomeScreen() {
       ) : (
         <FlatList
           ref={flatListRef}
-          key={`grid_${NUM_COLUMNS}`}
+          key={`grid_${numColumns}`}
           data={catalogItems}
           keyExtractor={keyExtractor}
           renderItem={renderGridItem}
-          numColumns={NUM_COLUMNS}
-          columnWrapperStyle={styles.columnWrapper}
+          numColumns={numColumns}
+          columnWrapperStyle={[styles.columnWrapper, { paddingHorizontal: horizontalPadding, gap: cardSpacing }]}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={renderHeader}
@@ -716,9 +715,9 @@ const styles = StyleSheet.create({
     paddingBottom: 60,
   },
   columnWrapper: {
-    paddingHorizontal: HORIZONTAL_PADDING,
+    paddingHorizontal: 12,
     justifyContent: 'flex-start',
-    gap: CARD_SPACING,
+    gap: 8,
     marginBottom: 12,
   },
   section: {
@@ -747,7 +746,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   heroBannerContainer: {
-    marginHorizontal: HORIZONTAL_PADDING,
+    marginHorizontal: 12,
     marginTop: 6,
     marginBottom: 18,
     borderRadius: 12,

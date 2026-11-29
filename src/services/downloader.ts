@@ -3,7 +3,11 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { useAppStore } from '@/store';
 import { vlcService } from './vlc';
 import { DownloadItem, DownloadStatus, ProviderId, Release } from '@/types';
-import { cleanDisplayTitle } from '@/utils';
+import {
+  cleanDisplayTitle,
+  inferVideoExtension,
+  sanitizeDownloadFilenameStem,
+} from '@/utils';
 import { aggregator } from '@/providers/aggregator';
 
 const { NativePlayerLauncher } = NativeModules;
@@ -90,28 +94,42 @@ export const ANDROID_PUBLIC_DOWNLOADS_DIR = 'file:///storage/emulated/0/Download
 
 class DownloaderService {
   private activeDownloads: Map<string, FileSystem.DownloadResumable> = new Map();
+  private resolvingIds: Set<string> = new Set();
   private progressThrottles: Map<string, { lastTime: number; lastBytes: number; lastNotifTime?: number }> = new Map();
   private maxConcurrent: number = 1;
   private isProcessingQueue: boolean = false;
+  private initialized: boolean = false;
   private baseDir: string = Platform.OS === 'android'
     ? ANDROID_PUBLIC_DOWNLOADS_DIR
     : `${FileSystem.documentDirectory}downloads/`;
   private postersDir: string = `${FileSystem.documentDirectory}downloads/posters/`;
 
   constructor() {
-    this.ensureDirectories().then(() => {
-      this.migrateLegacyDownloads().catch(() => {});
-      this.recoverPendingDownloads().catch(() => {});
-    });
+    this.ensureDirectories().catch(() => {});
   }
 
   /**
-   * Ensure directory structure exists
+   * Called explicitly after Zustand storage hydration completes.
+   */
+  async initialize(): Promise<void> {
+    if (this.initialized) return;
+    this.initialized = true;
+    await this.ensureDirectories();
+    await this.migrateLegacyDownloads().catch(() => {});
+    await this.recoverPendingDownloads().catch(() => {});
+  }
+
+  /**
+   * Ensure directory structure exists; fall back to app sandbox if public storage is blocked.
    */
   async ensureDirectories() {
     try {
       if (Platform.OS === 'android' && NativePlayerLauncher?.ensureDirectory) {
-        await NativePlayerLauncher.ensureDirectory(this.baseDir);
+        const ok = await NativePlayerLauncher.ensureDirectory(this.baseDir);
+        if (!ok) {
+          this.baseDir = `${FileSystem.documentDirectory}downloads/`;
+          await FileSystem.makeDirectoryAsync(this.baseDir, { intermediates: true });
+        }
       } else {
         const baseInfo = await FileSystem.getInfoAsync(this.baseDir);
         if (!baseInfo.exists) {
@@ -124,6 +142,8 @@ class DownloaderService {
       }
     } catch (err: any) {
       console.warn('[Downloader] ⚠️ Failed ensuring download dirs:', err?.message);
+      this.baseDir = `${FileSystem.documentDirectory}downloads/`;
+      await FileSystem.makeDirectoryAsync(this.baseDir, { intermediates: true }).catch(() => {});
     }
   }
 
@@ -256,14 +276,15 @@ class DownloaderService {
     } = params;
 
     const id = `${provider}_${mediaId}_${season ?? 0}_${episode ?? 0}_${Date.now()}`;
-    const cleanName = title.replace(/[^a-zA-Z0-9_\-\s]/g, '').trim().replace(/\s+/g, '_');
+    const cleanName = sanitizeDownloadFilenameStem(title);
     const epSuffix = season !== undefined && episode !== undefined ? `_S${season}E${episode}` : '';
-    const filename = `${cleanName}${epSuffix}_${quality}_${Date.now()}.mp4`;
+    const ext = inferVideoExtension(downloadUrl);
+    const filename = `${cleanName}${epSuffix}_${quality}_${Date.now()}${ext}`;
     const destinationUri = `${this.baseDir}${filename}`;
 
     const localPoster = await this.cachePosterLocally(mediaId, posterUrl);
 
-    const shouldQueue = this.activeDownloads.size >= this.maxConcurrent;
+    const shouldQueue = this.activeDownloads.size + this.resolvingIds.size >= this.maxConcurrent;
 
     const initialItem: DownloadItem = {
       id,
@@ -320,7 +341,7 @@ class DownloaderService {
     console.log(`[Downloader] 📦 Enqueuing Season ${seasonNumber} for "${title}" (${episodes.length} episodes)`);
 
     const localPoster = await this.cachePosterLocally(mediaId, posterUrl);
-    const cleanName = title.replace(/[^a-zA-Z0-9_\-\s]/g, '').trim().replace(/\s+/g, '_');
+    const cleanName = sanitizeDownloadFilenameStem(title);
     const existingDownloads = useAppStore.getState().downloads;
 
     let queuedCount = 0;
@@ -402,7 +423,7 @@ class DownloaderService {
     this.isProcessingQueue = true;
 
     try {
-      if (this.activeDownloads.size >= this.maxConcurrent) {
+      if (this.activeDownloads.size + this.resolvingIds.size >= this.maxConcurrent) {
         return;
       }
 
@@ -413,7 +434,7 @@ class DownloaderService {
 
       if (queuedItems.length === 0) {
         // Queue is empty and nothing is downloading -> release CPU wake lock
-        if (this.activeDownloads.size === 0) {
+        if (this.activeDownloads.size === 0 && this.resolvingIds.size === 0) {
           NativePlayerLauncher?.releaseWakeLock?.();
           NativePlayerLauncher?.cancelNotification?.(1001);
         }
@@ -436,160 +457,179 @@ class DownloaderService {
     const item = useAppStore.getState().downloads.find((d) => d.id === id);
     if (!item) return;
 
-    await requestStoragePermission();
-    await this.ensureDirectories();
+    if (this.activeDownloads.has(id) || this.resolvingIds.has(id)) return;
+    this.resolvingIds.add(id);
 
-    // Acquire CPU WakeLock so Android does not sleep the download in background
-    NativePlayerLauncher?.acquireWakeLock?.();
+    try {
+      await requestStoragePermission();
+      await this.ensureDirectories();
 
-    let downloadUrl = item.downloadUrl;
-    let headers = item.headers || {};
+      // Acquire CPU WakeLock so Android does not sleep the download in background
+      NativePlayerLauncher?.acquireWakeLock?.();
 
-    // Just-In-Time Link Resolution right when transitioning to downloading
-    if (!downloadUrl && item.release) {
-      try {
-        console.log(`[Downloader] 🔍 JIT resolving stream link for "${item.title}" S${item.season}E${item.episode}`);
-        useAppStore.getState().updateDownload(id, {
-          status: 'downloading',
-          error: undefined,
-        });
+      let downloadUrl = item.downloadUrl;
+      let headers = item.headers || {};
+      let destinationUri = item.fileUri;
 
-        // Show live preparation notification
-        const epLabel = item.season !== undefined && item.episode !== undefined
-          ? ` S${item.season < 10 ? '0' : ''}${item.season}E${item.episode < 10 ? '0' : ''}${item.episode}`
-          : '';
-        NativePlayerLauncher?.updateDownloadNotification?.(
-          1001,
-          `Preparing ${cleanDisplayTitle(item.title)}${epLabel}`,
-          'Resolving mirror...',
-          0,
-          100,
-          true
-        );
-
-        const source = await aggregator.resolveWithFallback([item.release]);
-        downloadUrl = source.url;
-        headers = source.headers || {};
-
-        useAppStore.getState().updateDownload(id, {
-          downloadUrl,
-          headers,
-        });
-      } catch (err: any) {
-        console.error(`[Downloader] ❌ Failed resolving mirror for queued item:`, err?.message);
-        useAppStore.getState().updateDownload(id, {
-          status: 'failed',
-          error: err?.message || 'Failed resolving mirror',
-        });
-        await useAppStore.getState().persistDownloads();
-        // Continue to next queued item so one dead link does not block the entire season
-        this.processQueue();
-        return;
-      }
-    }
-
-    if (!downloadUrl) {
-      useAppStore.getState().updateDownload(id, {
-        status: 'failed',
-        error: 'No download URL available',
-      });
-      await useAppStore.getState().persistDownloads();
-      this.processQueue();
-      return;
-    }
-
-    useAppStore.getState().updateDownload(id, {
-      status: 'downloading',
-      error: undefined,
-    });
-
-    console.log(`[Downloader] 🚀 Active download starting for: "${item.title}" -> ${downloadUrl.slice(0, 80)}...`);
-
-    const downloadResumable = FileSystem.createDownloadResumable(
-      downloadUrl,
-      item.fileUri,
-      { headers },
-      (progressData) => {
-        this.handleProgress(id, progressData.totalBytesWritten, progressData.totalBytesExpectedToWrite);
-      },
-      item.resumeData
-    );
-
-    this.activeDownloads.set(id, downloadResumable);
-    this.progressThrottles.set(id, { lastTime: Date.now(), lastBytes: item.bytesWritten || 0, lastNotifTime: 0 });
-
-    downloadResumable
-      .downloadAsync()
-      .then(async (result) => {
-        this.activeDownloads.delete(id);
-        this.progressThrottles.delete(id);
-
-        if (result && result.uri) {
-          console.log(`[Downloader] ✅ Download completed successfully: ${result.uri}`);
-
-          // Register completed media file with Android MediaStore and File Manager
-          if (NativePlayerLauncher?.scanMediaFile) {
-            NativePlayerLauncher.scanMediaFile(result.uri, 'video/mp4').catch(() => {});
-          }
-
-          const fileInfo = await FileSystem.getInfoAsync(result.uri);
-          const finalSize = fileInfo.exists ? fileInfo.size : 0;
-
+      // Just-In-Time Link Resolution right when transitioning to downloading
+      if (!downloadUrl && item.release) {
+        try {
+          console.log(`[Downloader] 🔍 JIT resolving stream link for "${item.title}" S${item.season}E${item.episode}`);
           useAppStore.getState().updateDownload(id, {
-            status: 'completed',
-            progressPercent: 100,
-            bytesWritten: finalSize,
-            totalBytes: finalSize,
-            downloadSpeed: undefined,
-            estimatedTimeLeft: undefined,
-            completedAt: Date.now(),
-            resumeData: undefined,
+            status: 'downloading',
+            error: undefined,
           });
-          await useAppStore.getState().persistDownloads();
 
-          // Live Notification: Show completed notification
-          NativePlayerLauncher?.cancelNotification?.(1001);
+          // Show live preparation notification
           const epLabel = item.season !== undefined && item.episode !== undefined
             ? ` S${item.season < 10 ? '0' : ''}${item.season}E${item.episode < 10 ? '0' : ''}${item.episode}`
             : '';
-          const notifTitle = 'Download Complete';
-          const notifContent = `${cleanDisplayTitle(item.title)}${epLabel} is ready offline.`;
-          // Deterministic notification ID based on item ID hash to prevent episode notification collisions
-          let idHash = 0;
-          for (let i = 0; i < id.length; i++) {
-            idHash = ((idHash << 5) - idHash + id.charCodeAt(i)) | 0;
+          NativePlayerLauncher?.updateDownloadNotification?.(
+            1001,
+            `Preparing ${cleanDisplayTitle(item.title)}${epLabel}`,
+            'Resolving mirror...',
+            0,
+            100,
+            true
+          );
+
+          const source = await aggregator.resolveWithFallback([item.release]);
+          downloadUrl = source.url;
+          headers = source.headers || {};
+          const inferredExt = inferVideoExtension(downloadUrl);
+          if (destinationUri.endsWith('.mp4') && inferredExt !== '.mp4') {
+            destinationUri = destinationUri.replace(/\.mp4$/i, inferredExt);
           }
-          const completeNotifId = 2000 + (Math.abs(idHash) % 10000);
-          NativePlayerLauncher?.showDownloadCompleteNotification?.(completeNotifId, notifTitle, notifContent);
-        } else {
-          console.warn(`[Downloader] ⚠️ Download finished with empty result`);
+
+          useAppStore.getState().updateDownload(id, {
+            downloadUrl,
+            headers,
+            fileUri: destinationUri,
+          });
+        } catch (err: any) {
+          console.error(`[Downloader] ❌ Failed resolving mirror for queued item:`, err?.message);
           useAppStore.getState().updateDownload(id, {
             status: 'failed',
-            error: 'Empty download result',
+            error: err?.message || 'Failed resolving mirror',
           });
           await useAppStore.getState().persistDownloads();
+          this.resolvingIds.delete(id);
+          // Continue to next queued item so one dead link does not block the entire season
+          this.processQueue();
+          return;
         }
+      }
 
-        // Advance to next queued item!
-        this.processQueue();
-      })
-      .catch(async (err: any) => {
-        this.activeDownloads.delete(id);
-        this.progressThrottles.delete(id);
-        const errMsg = err?.message || 'Download interrupted';
-        console.error(`[Downloader] ❌ Download failed:`, errMsg);
-
+      if (!downloadUrl) {
         useAppStore.getState().updateDownload(id, {
           status: 'failed',
-          error: errMsg,
-          downloadSpeed: undefined,
-          estimatedTimeLeft: undefined,
+          error: 'No download URL available',
         });
         await useAppStore.getState().persistDownloads();
-
-        // Continue to next queued item
+        this.resolvingIds.delete(id);
         this.processQueue();
+        return;
+      }
+
+      useAppStore.getState().updateDownload(id, {
+        status: 'downloading',
+        error: undefined,
       });
+
+      console.log(`[Downloader] 🚀 Active download starting for: "${item.title}" -> ${downloadUrl.slice(0, 80)}...`);
+
+      const downloadResumable = FileSystem.createDownloadResumable(
+        downloadUrl,
+        destinationUri,
+        { headers },
+        (progressData) => {
+          this.handleProgress(id, progressData.totalBytesWritten, progressData.totalBytesExpectedToWrite);
+        },
+        item.resumeData
+      );
+
+      this.activeDownloads.set(id, downloadResumable);
+      this.resolvingIds.delete(id);
+      this.progressThrottles.set(id, { lastTime: Date.now(), lastBytes: item.bytesWritten || 0, lastNotifTime: 0 });
+
+      downloadResumable
+        .downloadAsync()
+        .then(async (result) => {
+          this.activeDownloads.delete(id);
+          this.progressThrottles.delete(id);
+
+          if (result && result.uri) {
+            console.log(`[Downloader] ✅ Download completed successfully: ${result.uri}`);
+
+            // Register completed media file with Android MediaStore and File Manager
+            const ext = inferVideoExtension(result.uri);
+            const mime = ext === '.mkv' ? 'video/x-matroska' : ext === '.webm' ? 'video/webm' : 'video/mp4';
+            if (NativePlayerLauncher?.scanMediaFile) {
+              NativePlayerLauncher.scanMediaFile(result.uri, mime).catch(() => {});
+            }
+
+            const fileInfo = await FileSystem.getInfoAsync(result.uri);
+            const finalSize = fileInfo.exists ? fileInfo.size : 0;
+
+            useAppStore.getState().updateDownload(id, {
+              status: 'completed',
+              progressPercent: 100,
+              bytesWritten: finalSize,
+              totalBytes: finalSize,
+              downloadSpeed: undefined,
+              estimatedTimeLeft: undefined,
+              completedAt: Date.now(),
+              resumeData: undefined,
+            });
+            await useAppStore.getState().persistDownloads();
+
+            // Live Notification: Show completed notification
+            NativePlayerLauncher?.cancelNotification?.(1001);
+            const epLabel = item.season !== undefined && item.episode !== undefined
+              ? ` S${item.season < 10 ? '0' : ''}${item.season}E${item.episode < 10 ? '0' : ''}${item.episode}`
+              : '';
+            const notifTitle = 'Download Complete';
+            const notifContent = `${cleanDisplayTitle(item.title)}${epLabel} is ready offline.`;
+            // Deterministic notification ID based on item ID hash to prevent episode notification collisions
+            let idHash = 0;
+            for (let i = 0; i < id.length; i++) {
+              idHash = ((idHash << 5) - idHash + id.charCodeAt(i)) | 0;
+            }
+            const completeNotifId = 2000 + (Math.abs(idHash) % 10000);
+            NativePlayerLauncher?.showDownloadCompleteNotification?.(completeNotifId, notifTitle, notifContent);
+          } else {
+            console.warn(`[Downloader] ⚠️ Download finished with empty result`);
+            useAppStore.getState().updateDownload(id, {
+              status: 'failed',
+              error: 'Empty download result',
+            });
+            await useAppStore.getState().persistDownloads();
+          }
+
+          // Advance to next queued item!
+          this.processQueue();
+        })
+        .catch(async (err: any) => {
+          this.activeDownloads.delete(id);
+          this.progressThrottles.delete(id);
+          const errMsg = err?.message || 'Download interrupted';
+          console.error(`[Downloader] ❌ Download failed:`, errMsg);
+
+          useAppStore.getState().updateDownload(id, {
+            status: 'failed',
+            error: errMsg,
+            downloadSpeed: undefined,
+            estimatedTimeLeft: undefined,
+          });
+          await useAppStore.getState().persistDownloads();
+
+          // Continue to next queued item
+          this.processQueue();
+        });
+    } catch (outerErr: any) {
+      this.resolvingIds.delete(id);
+      console.warn('[Downloader] executeDownload error:', outerErr?.message);
+    }
   }
 
   /**
@@ -687,7 +727,7 @@ class DownloaderService {
     console.log(`[Downloader] 🔄 Resuming download for "${item.title}"`);
 
     // If slots are full, place back into queue
-    if (this.activeDownloads.size >= this.maxConcurrent) {
+    if (this.activeDownloads.size + this.resolvingIds.size >= this.maxConcurrent) {
       useAppStore.getState().updateDownload(id, {
         status: 'queued',
         error: undefined,
@@ -767,15 +807,30 @@ class DownloaderService {
   }
 
   /**
-   * Launch offline media playback via native VLC
+   * Verifies an offline file exists on disk and resolves an Android content:// URI if needed.
+   */
+  async resolveOfflinePlayableUri(fileUri: string): Promise<string | null> {
+    const fileInfo = await FileSystem.getInfoAsync(fileUri);
+    if (!fileInfo.exists) return null;
+
+    if (Platform.OS === 'android') {
+      try {
+        const contentUri = await FileSystem.getContentUriAsync(fileUri);
+        if (contentUri) return contentUri;
+      } catch (contentErr: any) {
+        console.warn('[Downloader] ⚠️ Could not get Content URI, proceeding with URI:', contentErr?.message);
+      }
+    }
+    return fileUri;
+  }
+
+  /**
+   * Launch offline media playback via configured player (Built-In Media3 or External)
    */
   async playOffline(item: DownloadItem, resumeSeconds?: number): Promise<boolean> {
     try {
-      let playableUri = item.fileUri;
-
-      // Verify file exists on disk
-      const fileInfo = await FileSystem.getInfoAsync(playableUri);
-      if (!fileInfo.exists) {
+      const playableUri = await this.resolveOfflinePlayableUri(item.fileUri);
+      if (!playableUri) {
         Alert.alert(
           'File Not Found',
           'The downloaded video file is no longer on disk. It may have been moved or cleared.'
@@ -783,19 +838,6 @@ class DownloaderService {
         useAppStore.getState().updateDownload(item.id, { status: 'failed', error: 'File deleted on disk' });
         await useAppStore.getState().persistDownloads();
         return false;
-      }
-
-      // On Android, convert to content:// URI via FileProvider so Android never throws FileUriExposedException
-      if (Platform.OS === 'android') {
-        try {
-          const contentUri = await FileSystem.getContentUriAsync(playableUri);
-          if (contentUri) {
-            playableUri = contentUri;
-            console.log(`[Downloader] 📂 Resolved Android Content URI: ${playableUri}`);
-          }
-        } catch (contentErr: any) {
-          console.warn('[Downloader] ⚠️ Could not get Content URI, proceeding with URI:', contentErr?.message);
-        }
       }
 
       const savedProgress = useAppStore.getState().getProgress(item.mediaId, item.season, item.episode);
@@ -814,6 +856,9 @@ class DownloaderService {
         season: item.season,
         episode: item.episode,
         resumeSeconds: startPosition,
+        durationSeconds: savedProgress?.durationSeconds || 0,
+        isOffline: true,
+        isSeekable: true,
         headers: item.headers,
         forceChooser: preferredPlayer === 'chooser',
       });

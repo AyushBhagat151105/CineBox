@@ -9,3 +9,4 @@ export * from './UpdateModal';
 export * from './TVSidebar';
 export * from './DownloadConfirmModal';
 export * from './SeasonDownloadModal';
+export * from './player';
