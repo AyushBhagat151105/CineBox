@@ -101,6 +101,17 @@ export interface CineBoxPlayerViewProps extends ViewProps {
   onError?: (event: { nativeEvent: NativeErrorEvent }) => void;
 }
 
+export interface NativeProbeResult {
+  status: number;
+  finalUrl: string;
+  contentType: string;
+  contentRange: string;
+  acceptRanges: string;
+  htmlSnippet: string;
+  timedOut?: boolean;
+  error?: string;
+}
+
 interface CineBoxNativeModuleShape {
   setPlayerActiveForPip(
     active: boolean,
@@ -115,6 +126,17 @@ interface CineBoxNativeModuleShape {
   setWindowBrightness(brightness: number): Promise<boolean>;
   getStreamVolume(): Promise<number>;
   setStreamVolume(volume: number): Promise<boolean>;
+  probeStream?(
+    url: string,
+    headers?: Record<string, string> | null,
+    timeoutMs?: number
+  ): Promise<NativeProbeResult>;
+  fetchText?(
+    url: string,
+    headers?: Record<string, string> | null,
+    timeoutMs?: number,
+    maxBytes?: number
+  ): Promise<string>;
   addListener?(eventName: string, listener: (event: any) => void): EventSubscription;
 }
 
@@ -132,6 +154,10 @@ const NativeCineBoxPlayerView: React.ComponentType<
 
 export const CineBoxPlayerNative = NativeCineBoxPlayerModule;
 export const CineBoxPlayerSurface = NativeCineBoxPlayerView;
+
+if (NativeCineBoxPlayerModule) {
+  (globalThis as Record<string, unknown>).__cineBoxNativePlayer = NativeCineBoxPlayerModule;
+}
 
 export function isBuiltinPlayerAvailable(): boolean {
   return Platform.OS === 'android' && NativeCineBoxPlayerView != null && NativeCineBoxPlayerModule != null;

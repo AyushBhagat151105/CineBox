@@ -11,7 +11,13 @@ import {
   sortReleasesByPreference,
 } from '../src/utils';
 import { AggregatorService } from '../src/providers/aggregator';
-import { resolveShortenerUrl } from '../src/providers/hdhub4u/resolver';
+import {
+  preflightWithSeekable,
+  resolveMirrorsInParallel,
+  resolveShortenerUrl,
+  scoreMirrorCandidate,
+} from '../src/providers/hdhub4u/resolver';
+import { PageHtmlCache } from '../src/utils/pageCache';
 import { DownloadItem, Release } from '../src/types';
 
 function makeDownload(overrides: Partial<DownloadItem> = {}): DownloadItem {
@@ -510,5 +516,231 @@ describe('AggregatorService.browseCategory genre queries', () => {
     expect(hdhubCalls).toEqual(['Sci-Fi', 'Thriller']);
     expect(scifiItems[0].title).toContain('Sci-Fi');
     expect(thrillerItems[0].title).toContain('Thriller');
+  });
+});
+
+describe('MovieBox-Tui Parallel Mirror Engine & Cache', () => {
+  it('scores HubCloud/mirror candidates matching host priority tiers (0..4)', () => {
+    expect(scoreMirrorCandidate('https://bucket.r2.cloudflarestorage.com/file.mkv', 'Download')).toBe(0);
+    expect(scoreMirrorCandidate('https://pixel.hubcloud.foo/123', '10Gbps Server')).toBe(0);
+    expect(scoreMirrorCandidate('https://worker.workers.dev/video.mkv', 'Download File')).toBe(1);
+    expect(scoreMirrorCandidate('https://storage.googleapis.com/bucket/v.mkv', 'Mirror')).toBe(1);
+    expect(scoreMirrorCandidate('https://hubcloud.cx/re/abc', 'Mirror')).toBe(1);
+    expect(scoreMirrorCandidate('https://pixeldrain.dev/api/file/xyz?download', 'PixelDrain')).toBe(2);
+    expect(scoreMirrorCandidate('https://gpdl.hubcloud.foo/?id=123', 'Server')).toBe(3);
+    expect(scoreMirrorCandidate('https://other.example.com/stream', 'Other')).toBe(4);
+  });
+
+  it('preflightWithSeekable rejects expired HTML pages and unwraps ?link= wrappers', async () => {
+    const origFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = (async () =>
+        ({
+          status: 200,
+          url: 'https://cdn.example.com/dl',
+          headers: new Headers({ 'content-type': 'text/html' }),
+          text: async () => '<html><body>Token expired, generate link again</body></html>',
+          body: { cancel: async () => {} },
+        }) as unknown as Response) as unknown as typeof fetch;
+
+      const expired = await preflightWithSeekable('https://cdn.example.com/dl');
+      expect(expired.isHealthy).toBe(false);
+
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        const reqUrl = String(input);
+        if (reqUrl.includes('pixel.hubcloud')) {
+          return {
+            status: 200,
+            url: 'https://cryptonewz.online/dl.php?link=https%3A%2F%2Fpub-123.r2.dev%2Fmovie.mkv',
+            headers: new Headers({ 'content-type': 'text/html' }),
+            text: async () => '<html><body>Redirecting...</body></html>',
+            body: { cancel: async () => {} },
+          } as unknown as Response;
+        }
+        return new Response(new Uint8Array([0, 1]), {
+          status: 206,
+          headers: {
+            'content-type': 'video/x-matroska',
+            'content-range': 'bytes 0-8191/5000000',
+          },
+        });
+      }) as unknown as typeof fetch;
+
+      const unwrapped = await preflightWithSeekable('https://pixel.hubcloud.foo/abc');
+      expect(unwrapped.isHealthy).toBe(true);
+      expect(unwrapped.isSeekable).toBe(true);
+      expect(unwrapped.finalUrl).toBe('https://pub-123.r2.dev/movie.mkv');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('prefers seekable Mirror 2 (HTTP 206) over unseekable Mirror 1 (HTTP 200)', async () => {
+    const origFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        const reqUrl = String(input);
+        if (reqUrl.includes('googleusercontent.com')) {
+          return new Response(new Uint8Array([0, 1]), {
+            status: 200,
+            headers: { 'content-type': 'video/x-matroska' },
+          });
+        }
+        if (reqUrl.includes('/info')) {
+          return new Response(JSON.stringify({ success: true, size: 5_000_000 }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (reqUrl.includes('pixeldrain.')) {
+          return new Response(new Uint8Array([0, 1]), {
+            status: 206,
+            headers: {
+              'content-type': 'video/x-matroska',
+              'content-range': 'bytes 0-8191/5000000',
+            },
+          });
+        }
+        return new Response(null, { status: 404 });
+      }) as unknown as typeof fetch;
+
+      const selected = await resolveMirrorsInParallel([
+        { label: 'Google CDN', resolverUrl: 'https://video-downloads.googleusercontent.com/m1.mkv' },
+        { label: 'PixelDrain', resolverUrl: 'https://pixeldrain.com/u/PdSeek12' },
+      ]);
+      expect(selected.isSeekable).toBe(true);
+      expect(selected.url).toContain('pixeldrain.dev/api/file/PdSeek12');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('returns immediately on early score<=1 seekable mirror and aborts slower mirrors', async () => {
+    const origFetch = globalThis.fetch;
+    let slowAborted = false;
+    try {
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const reqUrl = String(input);
+        if (reqUrl.includes('r2.dev')) {
+          return new Response(new Uint8Array([0, 1]), {
+            status: 206,
+            headers: {
+              'content-type': 'video/x-matroska',
+              'content-range': 'bytes 0-8191/5000000',
+            },
+          });
+        }
+        return new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            slowAborted = true;
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+        });
+      }) as unknown as typeof fetch;
+
+      const t0 = Date.now();
+      const selected = await resolveMirrorsInParallel([
+        { label: 'Fast R2', resolverUrl: 'https://fast-cdn.r2.dev/movie.mkv' },
+        { label: 'Slow Mirror', resolverUrl: 'https://hblinks.lol/archives/99999' },
+      ]);
+      expect(Date.now() - t0).toBeLessThan(1000);
+      expect(selected.isSeekable).toBe(true);
+      expect(selected.url).toBe('https://fast-cdn.r2.dev/movie.mkv');
+      expect(slowAborted).toBe(true);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('PageHtmlCache coalesces concurrent and repeated fetches within 60s TTL', async () => {
+    const cache = new PageHtmlCache(60_000);
+    let fetchCount = 0;
+    const fetcher = async () => {
+      fetchCount++;
+      await new Promise((r) => setTimeout(r, 15));
+      return '<html>cached</html>';
+    };
+
+    const [a, b] = await Promise.all([
+      cache.getOrFetch('https://example.com/movie', fetcher),
+      cache.getOrFetch('https://example.com/movie', fetcher),
+    ]);
+    const c = await cache.getOrFetch('https://example.com/movie', fetcher);
+
+    expect(a).toBe('<html>cached</html>');
+    expect(b).toBe('<html>cached</html>');
+    expect(c).toBe('<html>cached</html>');
+    expect(fetchCount).toBe(1);
+  });
+
+  it('prefers direct R2 (score=0) over faster-responding workers.dev (score=1) when both are queued', async () => {
+    const origFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        const reqUrl = String(input);
+        if (reqUrl.includes('workers.dev')) {
+          return new Response(new Uint8Array([0, 1]), {
+            status: 206,
+            headers: {
+              'content-type': 'video/x-matroska',
+              'content-range': 'bytes 0-8191/5000000',
+            },
+          });
+        }
+        if (reqUrl.includes('r2.cloudflarestorage.com')) {
+          await new Promise((r) => setTimeout(r, 30));
+          return new Response(new Uint8Array([0, 1]), {
+            status: 206,
+            headers: {
+              'content-type': 'video/x-matroska',
+              'content-range': 'bytes 0-8191/5000000',
+            },
+          });
+        }
+        return new Response(null, { status: 404 });
+      }) as unknown as typeof fetch;
+
+      const selected = await resolveMirrorsInParallel([
+        { label: 'Worker', resolverUrl: 'https://fast.workers.dev/movie.mkv' },
+        { label: 'R2', resolverUrl: 'https://acct.r2.cloudflarestorage.com/movie.mkv' },
+      ]);
+      expect(selected.isSeekable).toBe(true);
+      expect(selected.url).toBe('https://acct.r2.cloudflarestorage.com/movie.mkv');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('uses native OkHttp bridge for stream probing when available without touching fetch()', async () => {
+    const g = globalThis as Record<string, unknown>;
+    const origNative = g.__cineBoxNativePlayer;
+    const origFetch = globalThis.fetch;
+    let fetchCalls = 0;
+
+    try {
+      globalThis.fetch = (async () => {
+        fetchCalls++;
+        return new Response(null, { status: 500 });
+      }) as unknown as typeof fetch;
+
+      g.__cineBoxNativePlayer = {
+        probeStream: async (url: string) => ({
+          status: 206,
+          finalUrl: url,
+          contentType: 'video/x-matroska',
+          contentRange: 'bytes 0-8191/1000000',
+          acceptRanges: 'bytes',
+          htmlSnippet: '',
+        }),
+      };
+
+      const pre = await preflightWithSeekable('https://cdn.example.com/native-stream.mkv');
+      expect(pre.isHealthy).toBe(true);
+      expect(pre.isSeekable).toBe(true);
+      expect(fetchCalls).toBe(0);
+    } finally {
+      g.__cineBoxNativePlayer = origNative;
+      globalThis.fetch = origFetch;
+    }
   });
 });

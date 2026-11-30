@@ -7,7 +7,8 @@ import {
   PlaybackSource,
   Release,
 } from '@/types';
-import { resolveShortenerUrl } from '../hdhub4u/resolver';
+import { resolveMirrorsInParallel } from '../hdhub4u/resolver';
+import { PageHtmlCache } from '../../utils/pageCache';
 import { parseSeasonEpisode } from '@/utils';
 
 const DEFAULT_BASE_URL = 'https://4khdhub.one';
@@ -21,10 +22,18 @@ export class FourKHdHubProvider implements MediaProvider {
   supportsBollywood = false;
 
   private baseUrl = DEFAULT_BASE_URL;
+  private pageCache = new PageHtmlCache(60_000);
   private client = axios.create({
     headers: { 'User-Agent': BROWSER_UA },
     timeout: 10000,
   });
+
+  private fetchPostHtml(postUrl: string): Promise<string> {
+    return this.pageCache.getOrFetch(postUrl, async () => {
+      const res = await this.client.get(postUrl);
+      return res.data;
+    });
+  }
 
   private parseMovieCards(root: any): CatalogItem[] {
     const items: CatalogItem[] = [];
@@ -88,8 +97,8 @@ export class FourKHdHubProvider implements MediaProvider {
   }
 
   async details(postUrl: string): Promise<MediaDetails> {
-    const res = await this.client.get(postUrl);
-    const root = parse(res.data);
+    const html = await this.fetchPostHtml(postUrl);
+    const root = parse(html);
 
     const title =
       root.querySelector('h1')?.text?.trim() ||
@@ -126,8 +135,8 @@ export class FourKHdHubProvider implements MediaProvider {
   }
 
   async releases(postUrl: string, season = 0, episode = 0): Promise<Release[]> {
-    const res = await this.client.get(postUrl);
-    const root = parse(res.data);
+    const html = await this.fetchPostHtml(postUrl);
+    const root = parse(html);
     const releases: Release[] = [];
 
     const isSeriesPost =
@@ -240,38 +249,24 @@ export class FourKHdHubProvider implements MediaProvider {
       throw new Error('No mirror available on release');
     }
 
-    console.log(`[4KHDHub] 🔍 Resolving stream for "${release.filename}" across ${release.mirrors.length} mirror(s)...`);
+    console.log(
+      `[4KHDHub] 🚀 Resolving "${release.filename}" across ${release.mirrors.length} mirror(s) in parallel...`
+    );
 
-    let lastError: any = null;
-    for (let i = 0; i < release.mirrors.length; i++) {
-      const mirror = release.mirrors[i];
-      console.log(`[4KHDHub] 🔄 Mirror [${i + 1}/${release.mirrors.length}]: Resolving ${mirror.resolverUrl}`);
-      try {
-        const { url, label, headers } = await resolveShortenerUrl(mirror.resolverUrl);
-        if (url) {
-          if (/\.(?:zip|rar|7z|tar)(?:\?|$)/i.test(url)) {
-            console.warn(`[4KHDHub] ⚠️ Mirror resolved to a zip/rar file: ${url}, rejecting...`);
-            continue;
-          }
-
-          console.log(`[4KHDHub] ✅ Mirror [${i + 1}/${release.mirrors.length}] resolved successfully: ${url} (${label})`);
-          return {
-            provider: 'fourkhdhub',
-            url,
-            sourceLabel: `4KHDHub · ${label}`,
-            title: release.filename,
-            headers: headers || {
-              'User-Agent': BROWSER_UA,
-            },
-          };
-        }
-      } catch (err: any) {
-        console.warn(`[4KHDHub] ⚠️ Mirror [${i + 1}/${release.mirrors.length}] failed:`, err?.message);
-        lastError = err;
-      }
+    const { url, label, headers, isSeekable } = await resolveMirrorsInParallel(release.mirrors);
+    if (/\.(?:zip|rar|7z|tar)(?:\?|$)/i.test(url)) {
+      throw new Error('Resolved mirror pointed to an archive file');
     }
 
-    console.error(`[4KHDHub] ❌ All ${release.mirrors.length} mirror(s) failed for "${release.filename}"`);
-    throw lastError || new Error('Failed resolving 4KHDHub mirrors');
+    return {
+      provider: 'fourkhdhub',
+      url,
+      sourceLabel: `4KHDHub · ${label}`,
+      title: release.filename,
+      headers: headers || {
+        'User-Agent': BROWSER_UA,
+      },
+      isSeekable,
+    };
   }
 }

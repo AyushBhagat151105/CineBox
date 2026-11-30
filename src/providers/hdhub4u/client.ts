@@ -9,7 +9,8 @@ import {
 import { cleanDisplayTitle, cleanMovieTitle } from '@/utils';
 import { MediaProvider } from '../base';
 import { getActiveHDHub4uDomain } from './domain';
-import { resolveShortenerUrl } from './resolver';
+import { resolveMirrorsInParallel } from './resolver';
+import { PageHtmlCache } from '../../utils/pageCache';
 
 const BROWSER_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
@@ -20,10 +21,18 @@ export class HDHub4uProvider implements MediaProvider {
   supportsSearch = true;
   supportsBollywood = true;
 
+  private pageCache = new PageHtmlCache(60_000);
   private client = axios.create({
     headers: { 'User-Agent': BROWSER_UA },
     timeout: 10000,
   });
+
+  private fetchPostHtml(targetUrl: string): Promise<string> {
+    return this.pageCache.getOrFetch(targetUrl, async () => {
+      const res = await this.client.get(targetUrl);
+      return res.data;
+    });
+  }
 
   async search(query: string, page = 1): Promise<CatalogItem[]> {
     const domain = await getActiveHDHub4uDomain();
@@ -161,8 +170,8 @@ export class HDHub4uProvider implements MediaProvider {
 
   async details(postUrl: string): Promise<MediaDetails> {
     const targetUrl = await this.normalizePostUrl(postUrl);
-    const res = await this.client.get(targetUrl);
-    const root = parse(res.data);
+    const html = await this.fetchPostHtml(targetUrl);
+    const root = parse(html);
 
     const rawTitle =
       root.querySelector('h1.page-title')?.text?.trim() ||
@@ -210,8 +219,8 @@ export class HDHub4uProvider implements MediaProvider {
 
   async releases(postUrl: string, season = 0, episode = 0): Promise<Release[]> {
     const targetUrl = await this.normalizePostUrl(postUrl);
-    const res = await this.client.get(targetUrl);
-    const root = parse(res.data);
+    const html = await this.fetchPostHtml(targetUrl);
+    const root = parse(html);
     const releases: Release[] = [];
 
     const rawTitle =
@@ -406,33 +415,24 @@ export class HDHub4uProvider implements MediaProvider {
       throw new Error('No mirror available on release');
     }
 
-    console.log(`[HDHub4u] 🔍 Resolving stream for "${release.filename}" across ${release.mirrors.length} mirror(s)...`);
+    console.log(
+      `[HDHub4u] 🚀 Resolving "${release.filename}" across ${release.mirrors.length} mirror(s) in parallel...`
+    );
 
-    let lastError: any = null;
-    for (let i = 0; i < release.mirrors.length; i++) {
-      const mirror = release.mirrors[i];
-      console.log(`[HDHub4u] 🔄 Mirror [${i + 1}/${release.mirrors.length}]: Resolving ${mirror.resolverUrl}`);
-      try {
-        const { url, label, headers } = await resolveShortenerUrl(mirror.resolverUrl);
-        if (url) {
-          console.log(`[HDHub4u] ✅ Mirror [${i + 1}/${release.mirrors.length}] resolved successfully: ${url} (${label})`);
-          return {
-            provider: 'hdhub4u',
-            url,
-            sourceLabel: `HDHub4u · ${label}`,
-            title: release.filename,
-            headers: headers || {
-              'User-Agent': BROWSER_UA,
-            },
-          };
-        }
-      } catch (err: any) {
-        console.warn(`[HDHub4u] ⚠️ Mirror [${i + 1}/${release.mirrors.length}] failed:`, err?.message);
-        lastError = err;
-      }
+    const { url, label, headers, isSeekable } = await resolveMirrorsInParallel(release.mirrors);
+    if (/\.(?:zip|rar|7z|tar)(?:\?|$)/i.test(url)) {
+      throw new Error('Resolved mirror pointed to an archive file');
     }
 
-    console.error(`[HDHub4u] ❌ All ${release.mirrors.length} mirror(s) failed for "${release.filename}"`);
-    throw lastError || new Error('Could not resolve any mirror for release');
+    return {
+      provider: 'hdhub4u',
+      url,
+      sourceLabel: `HDHub4u · ${label}`,
+      title: release.filename,
+      headers: headers || {
+        'User-Agent': BROWSER_UA,
+      },
+      isSeekable,
+    };
   }
 }

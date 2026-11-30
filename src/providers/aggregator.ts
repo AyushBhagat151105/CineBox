@@ -1,6 +1,7 @@
 import { MediaProvider } from './base';
 import { HDHub4uProvider } from './hdhub4u/client';
 import { FourKHdHubProvider } from './fourkhdhub/client';
+import { probeRangeTransport } from './hdhub4u/resolver';
 import {
   CatalogItem,
   MediaDetails,
@@ -124,48 +125,15 @@ export class AggregatorService {
       return { isHealthy: false, isSeekable: false, status: 0 };
     }
 
-    // Send a lightweight Range probe (bytes=0-10) with 2.2s timeout.
-    // Abort controller ensures we never buffer multi-gigabyte video into memory.
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2200);
+    // Send a lightweight Range probe (bytes=0-8191) with 2.2s timeout via native OkHttp on Android
+    // (or bounded fetch fallback) so multi-gigabyte streams are never buffered into Java/JS memory.
+    const probe = await probeRangeTransport(url, headers, 2200);
 
-    try {
-      const probeRes = await fetch(url, {
-        method: 'GET',
-        headers: {
-          'User-Agent':
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-          Range: 'bytes=0-10',
-          ...(headers || {}),
-        },
-        signal: controller.signal,
-      });
-
-      clearTimeout(timer);
-      const status = probeRes.status;
-      const contentType = probeRes.headers.get('content-type')?.toLowerCase() || '';
-      const contentRange = probeRes.headers.get('content-range');
-      const acceptRanges = probeRes.headers.get('accept-ranges')?.toLowerCase();
-      const isSeekable = status === 206 || !!contentRange || acceptRanges === 'bytes';
-      const isHealthy = status >= 200 && status < 400 && !contentType.includes('text/html');
-
-      // Cancel stream body before aborting signal to prevent downloading video bytes cleanly
-      await probeRes.body?.cancel().catch(() => {});
-      controller.abort();
-
-      if (isHealthy) {
-        console.log(
-          `[Aggregator] ✅ Preflight probe confirmed stream active (HTTP ${status}, seekable: ${isSeekable}): ${url.slice(0, 70)}...`
-        );
-      } else {
-        console.warn(`[Aggregator] ❌ Preflight probe rejected stream (HTTP ${status}): ${url.slice(0, 70)}...`);
-      }
-
-      return { isHealthy, isSeekable, status };
-    } catch (err: any) {
-      clearTimeout(timer);
-      const isTimeout = err?.name === 'AbortError';
-      console.warn(`[Aggregator] ⚠️ Preflight probe ${isTimeout ? 'timeout' : 'network error'} (${err?.message}): ${url.slice(0, 70)}...`);
+    if (probe.status === 0) {
+      const isTimeout = Boolean(probe.timedOut);
+      console.warn(
+        `[Aggregator] ⚠️ Preflight probe ${isTimeout ? 'timeout' : 'network error'} (${probe.error || 'unknown'}): ${url.slice(0, 70)}...`
+      );
       const isKnownMedia =
         lower.includes('.mkv') ||
         lower.includes('.mp4') ||
@@ -173,6 +141,23 @@ export class AggregatorService {
         lower.includes('pixeldrain.');
       return { isHealthy: isTimeout && isKnownMedia, isSeekable: false, status: 0 };
     }
+
+    const status = probe.status;
+    const contentType = probe.contentType.toLowerCase();
+    const contentRange = probe.contentRange;
+    const acceptRanges = probe.acceptRanges.toLowerCase();
+    const isSeekable = status === 206 || !!contentRange || acceptRanges === 'bytes';
+    const isHealthy = status >= 200 && status < 400 && !contentType.includes('text/html');
+
+    if (isHealthy) {
+      console.log(
+        `[Aggregator] ✅ Preflight probe confirmed stream active (HTTP ${status}, seekable: ${isSeekable}): ${url.slice(0, 70)}...`
+      );
+    } else {
+      console.warn(`[Aggregator] ❌ Preflight probe rejected stream (HTTP ${status}): ${url.slice(0, 70)}...`);
+    }
+
+    return { isHealthy, isSeekable, status };
   }
 
   // 4. Resolve Stream with Seamless Auto-Fallback across candidate releases
@@ -199,7 +184,10 @@ export class AggregatorService {
         if (source && source.url) {
           source.url = sanitizeStreamUrl(source.url);
           console.log(`[Aggregator] 🔍 [${i + 1}/${releases.length}] Obtained resolved source: ${source.url.slice(0, 80)}...`);
-          const probe = await this.probeStream(source.url, source.headers);
+          const preverified = typeof source.isSeekable === 'boolean';
+          const probe = preverified
+            ? { isHealthy: true, isSeekable: Boolean(source.isSeekable), status: source.isSeekable ? 206 : 200 }
+            : await this.probeStream(source.url, source.headers);
           if (probe.isHealthy) {
             source.isSeekable = probe.isSeekable;
 

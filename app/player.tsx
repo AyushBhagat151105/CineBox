@@ -679,11 +679,11 @@ export default function PlayerScreen() {
             ? [...remainingRaw].sort((a, b) => (a.resolution === 1080 ? -1 : b.resolution === 1080 ? 1 : 0))
             : remainingRaw;
 
-        failedCandidateIndexRef.current = startIdx + Math.min(2, remainingRaw.length);
+        failedCandidateIndexRef.current = startIdx + Math.min(4, remainingRaw.length);
         failoverAttemptsRef.current += 1;
         setIsBuffering(true);
         try {
-          const fallbackSource = await aggregator.resolveWithFallback(remaining.slice(0, 3));
+          const fallbackSource = await aggregator.resolveWithFallback(remaining.slice(0, 5));
           if (fallbackSource?.url && !triedUrlsRef.current.has(fallbackSource.url)) {
             triedUrlsRef.current.add(fallbackSource.url);
             const resumeSec = Math.floor(latestPosMsRef.current / 1000);

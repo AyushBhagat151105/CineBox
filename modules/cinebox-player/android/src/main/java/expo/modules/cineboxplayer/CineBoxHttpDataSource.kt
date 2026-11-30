@@ -19,6 +19,7 @@ import java.io.InputStream
 import java.util.concurrent.TimeUnit
 
 private const val MAX_BLIND_SKIP_BYTES = 262_144L
+private const val MAX_TRANSIENT_HTTP_RETRIES = 2
 
 /**
  * Shared OkHttp-backed DataSource for Media3 with HTTP/2 multiplexing, connection pooling,
@@ -41,7 +42,7 @@ class CineBoxHttpDataSource(
     }
 
     companion object {
-      private val sharedClient: OkHttpClient by lazy {
+      internal val sharedClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
           .connectionPool(ConnectionPool(6, 5, TimeUnit.MINUTES))
           .connectTimeout(15, TimeUnit.SECONDS)
@@ -70,50 +71,76 @@ class CineBoxHttpDataSource(
     this.bytesToSkip = 0L
     transferInitializing(dataSpec)
 
-    val requestBuilder = Request.Builder().url(dataSpec.uri.toString())
-    requestBuilder.header("User-Agent", userAgent)
-    for ((k, v) in defaultHeaders) {
-      if (!k.equals("User-Agent", ignoreCase = true) && !k.equals("Range", ignoreCase = true)) {
-        requestBuilder.header(k, v)
+    val host = dataSpec.uri.host?.lowercase().orEmpty()
+    val isWorkersHost = host.contains("workers.dev")
+    val hasReferer =
+      defaultHeaders.keys.any { it.equals("Referer", ignoreCase = true) } ||
+        dataSpec.httpRequestHeaders.keys.any { it.equals("Referer", ignoreCase = true) }
+
+    var forceZeroToEndRange =
+      isWorkersHost && dataSpec.position == 0L && dataSpec.length == C.LENGTH_UNSET.toLong()
+    var stripReferer = false
+    var executed: Response? = null
+    var lastCode = 0
+
+    for (attempt in 0..MAX_TRANSIENT_HTTP_RETRIES) {
+      val request = buildRequest(dataSpec, forceZeroToEndRange, stripReferer)
+      val attemptResponse = try {
+        client.newCall(request).execute()
+      } catch (e: IOException) {
+        throw DataSourceException(e, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)
+      }
+
+      lastCode = attemptResponse.code
+      if (attemptResponse.isSuccessful && attemptResponse.body != null) {
+        executed = attemptResponse
+        break
+      }
+
+      attemptResponse.close()
+
+      val isTransient =
+        lastCode == 403 || lastCode == 502 || lastCode == 503 || lastCode == 504 ||
+          (lastCode == 416 && forceZeroToEndRange)
+      if (!isTransient || attempt >= MAX_TRANSIENT_HTTP_RETRIES) {
+        val errorCode = if (lastCode == 416) {
+          PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE
+        } else if (lastCode == 404 || lastCode == 410) {
+          PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND
+        } else {
+          PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
+        }
+        throw DataSourceException(IOException("HTTP status $lastCode"), errorCode)
+      }
+
+      if (lastCode == 416 && forceZeroToEndRange) {
+        forceZeroToEndRange = false
+      } else if (lastCode == 403 && dataSpec.position == 0L && dataSpec.length == C.LENGTH_UNSET.toLong()) {
+        // Cloudflare Google Drive workers often succeed with Range: bytes=0- when plain GET hits a throttled node.
+        forceZeroToEndRange = true
+        if (!isWorkersHost && hasReferer) {
+          stripReferer = true
+        }
+      }
+
+      try {
+        Thread.sleep(150L * (attempt + 1))
+      } catch (ie: InterruptedException) {
+        Thread.currentThread().interrupt()
+        throw DataSourceException(ie, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)
       }
     }
-    for ((k, v) in dataSpec.httpRequestHeaders) {
-      if (!k.equals("Range", ignoreCase = true)) {
-        requestBuilder.header(k, v)
-      }
-    }
 
-    if (dataSpec.position > 0L || dataSpec.length != C.LENGTH_UNSET.toLong()) {
-      val rangeHeader = buildRangeHeader(dataSpec.position, dataSpec.length)
-      if (rangeHeader != null) {
-        requestBuilder.header("Range", rangeHeader)
-      }
-    }
+    val validResponse = executed
+      ?: throw DataSourceException(IOException("HTTP status $lastCode"), PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)
 
-    val executed = try {
-      client.newCall(requestBuilder.build()).execute()
-    } catch (e: IOException) {
-      throw DataSourceException(e, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)
-    }
+    response = validResponse
+    responseHeadersMap = validResponse.headers.toMultimap()
+    val code = validResponse.code
+    val body = validResponse.body
+      ?: throw DataSourceException(IOException("Empty response body"), PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)
 
-    response = executed
-    responseHeadersMap = executed.headers.toMultimap()
-    val code = executed.code
-    val body = executed.body
-
-    if (!executed.isSuccessful || body == null) {
-      val errorCode = if (code == 416) {
-        PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE
-      } else if (code == 404 || code == 410) {
-        PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND
-      } else {
-        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
-      }
-      closeConnectionQuietly()
-      throw DataSourceException(IOException("HTTP status $code"), errorCode)
-    }
-
-    val contentRangeHeader = executed.header("Content-Range")
+    val contentRangeHeader = validResponse.header("Content-Range")
     val hasPartialContent = code == 206 && !contentRangeHeader.isNullOrBlank()
 
     // Guard against unseekable HTTP 200 servers (e.g. video-downloads.googleusercontent.com) ignoring
@@ -219,8 +246,39 @@ class CineBoxHttpDataSource(
     response = null
   }
 
-  private fun buildRangeHeader(position: Long, length: Long): String? {
-    if (position == 0L && length == C.LENGTH_UNSET.toLong()) return null
+  private fun buildRequest(
+    dataSpec: DataSpec,
+    forceZeroToEndRange: Boolean,
+    stripReferer: Boolean
+  ): Request {
+    val requestBuilder = Request.Builder().url(dataSpec.uri.toString())
+    requestBuilder.header("User-Agent", userAgent)
+    for ((k, v) in defaultHeaders) {
+      if (stripReferer && k.equals("Referer", ignoreCase = true)) continue
+      if (!k.equals("User-Agent", ignoreCase = true) && !k.equals("Range", ignoreCase = true)) {
+        requestBuilder.header(k, v)
+      }
+    }
+    for ((k, v) in dataSpec.httpRequestHeaders) {
+      if (stripReferer && k.equals("Referer", ignoreCase = true)) continue
+      if (!k.equals("Range", ignoreCase = true)) {
+        requestBuilder.header(k, v)
+      }
+    }
+
+    val rangeHeader = buildRangeHeader(dataSpec.position, dataSpec.length, forceZeroToEndRange)
+    if (rangeHeader != null) {
+      requestBuilder.header("Range", rangeHeader)
+    }
+    return requestBuilder.build()
+  }
+
+  private fun buildRangeHeader(
+    position: Long,
+    length: Long,
+    forceZeroToEndRange: Boolean = false
+  ): String? {
+    if (position == 0L && length == C.LENGTH_UNSET.toLong() && !forceZeroToEndRange) return null
     val sb = StringBuilder("bytes=").append(position).append("-")
     if (length != C.LENGTH_UNSET.toLong()) {
       sb.append(position + length - 1)

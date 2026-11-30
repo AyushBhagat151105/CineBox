@@ -7,10 +7,43 @@ import android.media.AudioManager
 import android.os.Build
 import android.util.Rational
 import android.view.WindowManager
+import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+private const val DEFAULT_NET_USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+private const val MAX_HTML_SNIPPET_BYTES = 32_768L
 
 class CineBoxPlayerModule : Module() {
+  private fun buildNetworkRequest(
+    url: String,
+    headers: Map<String, String>?,
+    rangeHeader: String? = null
+  ): Request {
+    val builder = Request.Builder().url(url)
+    var hasUserAgent = false
+    headers?.forEach { (k, v) ->
+      if (k.equals("Range", ignoreCase = true) && rangeHeader != null) return@forEach
+      if (k.equals("User-Agent", ignoreCase = true)) hasUserAgent = true
+      builder.header(k, v)
+    }
+    if (!hasUserAgent) {
+      builder.header("User-Agent", DEFAULT_NET_USER_AGENT)
+    }
+    if (rangeHeader != null) {
+      builder.header("Range", rangeHeader)
+    }
+    return builder.build()
+  }
+
   override fun definition() = ModuleDefinition {
     Name("CineBoxPlayer")
 
@@ -126,6 +159,103 @@ class CineBoxPlayerModule : Module() {
       val target = (volume.coerceIn(0.0, 1.0) * max).toInt()
       audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
       true
+    }
+
+    AsyncFunction("probeStream") Coroutine { url: String, headers: Map<String, String>?, timeoutMs: Int? ->
+      withContext(Dispatchers.IO) {
+        val timeout = (timeoutMs ?: 3500).coerceIn(500, 30_000).toLong()
+        val client = CineBoxHttpDataSource.Factory.sharedClient.newBuilder()
+          .callTimeout(timeout, TimeUnit.MILLISECONDS)
+          .readTimeout(timeout, TimeUnit.MILLISECONDS)
+          .build()
+        val call = client.newCall(buildNetworkRequest(url, headers, "bytes=0-8191"))
+        try {
+          call.execute().use { res ->
+            val status = res.code
+            val finalUrl = res.request.url.toString()
+            val contentType = res.header("Content-Type") ?: ""
+            val contentRange = res.header("Content-Range") ?: ""
+            val acceptRanges = res.header("Accept-Ranges") ?: ""
+            var htmlSnippet = ""
+            if (status in 200..399 && contentType.contains("text/html", ignoreCase = true)) {
+              val body = res.body
+              if (body != null) {
+                val source = body.source()
+                source.request(MAX_HTML_SNIPPET_BYTES)
+                val peekBytes = minOf(source.buffer.size, MAX_HTML_SNIPPET_BYTES)
+                htmlSnippet = source.buffer.clone().readByteString(peekBytes).utf8()
+              }
+            }
+            call.cancel()
+            mapOf(
+              "status" to status,
+              "finalUrl" to finalUrl,
+              "contentType" to contentType,
+              "contentRange" to contentRange,
+              "acceptRanges" to acceptRanges,
+              "htmlSnippet" to htmlSnippet
+            )
+          }
+        } catch (e: IOException) {
+          val timedOut =
+            e is java.net.SocketTimeoutException || e is java.io.InterruptedIOException
+          mapOf(
+            "status" to 0,
+            "finalUrl" to url,
+            "contentType" to "",
+            "contentRange" to "",
+            "acceptRanges" to "",
+            "htmlSnippet" to "",
+            "timedOut" to timedOut,
+            "error" to (e.message ?: "Network error")
+          )
+        }
+      }
+    }
+
+    AsyncFunction("fetchText") Coroutine { url: String, headers: Map<String, String>?, timeoutMs: Int?, maxBytes: Int? ->
+      withContext(Dispatchers.IO) {
+        val timeout = (timeoutMs ?: 15_000).coerceIn(1000, 30_000).toLong()
+        val cap = (maxBytes ?: 1_572_864).coerceIn(1024, 4_194_304)
+        val client = CineBoxHttpDataSource.Factory.sharedClient.newBuilder()
+          .callTimeout(timeout, TimeUnit.MILLISECONDS)
+          .readTimeout(timeout, TimeUnit.MILLISECONDS)
+          .build()
+        val call = client.newCall(buildNetworkRequest(url, headers))
+        call.execute().use { res ->
+          val code = res.code
+          if (!res.isSuccessful) {
+            call.cancel()
+            throw IOException("HTTP $code on $url")
+          }
+          val contentType = (res.header("Content-Type") ?: "").lowercase(Locale.ROOT)
+          if (
+            contentType.startsWith("video/") ||
+              contentType.startsWith("audio/") ||
+              contentType.startsWith("image/") ||
+              contentType.contains("application/octet-stream") ||
+              contentType.contains("matroska")
+          ) {
+            call.cancel()
+            throw IOException("Refused binary response ($contentType) on $url")
+          }
+          val stream = res.body?.byteStream() ?: run {
+            call.cancel()
+            return@use ""
+          }
+          val out = ByteArrayOutputStream()
+          val buf = ByteArray(8192)
+          var total = 0
+          while (total < cap) {
+            val read = stream.read(buf, 0, minOf(buf.size, cap - total))
+            if (read == -1) break
+            out.write(buf, 0, read)
+            total += read
+          }
+          call.cancel()
+          out.toString(Charsets.UTF_8.name())
+        }
+      }
     }
 
     View(CineBoxPlayerView::class) {
