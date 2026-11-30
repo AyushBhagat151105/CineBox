@@ -14,6 +14,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v2.1.0] - 2026-11-30
+
+### 🚀 Highlights
+- **60fps Native Media3 + Jellyfin FFmpeg Player**:
+  - Added embedded Android `CineBoxPlayer` (`modules/cinebox-player`) powered by Media3 ExoPlayer `1.9.0` and `media3-ffmpeg-decoder` for DTS, DTS-HD, TrueHD, AC-3, E-AC-3, FLAC, and Opus playback.
+  - Added `CineBoxHttpDataSource` backed by a shared OkHttp HTTP/2 connection pool with fast fail on non-seekable byte offsets, `TextureView` surface resizing, `DefaultLoadControl` memory caps, MKV Cues seek auto-recovery, and transient `403` / `5xx` retries for Cloudflare Google Drive workers.
+- **Parallel Multi-Mirror Stream Resolver & OOM Crash Fix**:
+  - Replaced sequential mirror resolution with concurrent multi-mirror unpacking (`resolveMirrorsInParallel`), priority scoring prioritizing direct Cloudflare R2 (`score=0`) ahead of Workers (`score=1`) and PixelDrain (`score=2`), HTML error detection, `?link=` unwrapping, and 60s request-coalescing `PageHtmlCache`.
+  - Moved Android stream Range probing and bounded text fetches onto a native OkHttp coroutine bridge (`probeStream` / `fetchText` in `CineBoxPlayerModule`), eliminating Expo Fetch `OutOfMemoryError` crashes on multi-gigabyte `HTTP 200` streams.
+- **Luminous Circuit UI & Assets Revamp**:
+  - Updated Home (`HeroSpotlightCarousel`, genre/category filtering), Details, Search, Favorites, Downloads, Settings, Privacy, Modals, TV Sidebar, animated splash overlay, launcher icons, and `README.md` banner.
+- **Test Coverage**:
+  - Expanded `bun test` suite to 40 passing tests covering mirror scoring, `?link=` unwrapping, seekability-first failover, caching, and native bridge delegation.
+
+---
+
 ## [v2.0.6] - 2026-11-11
 
 ### 🚀 Highlights
