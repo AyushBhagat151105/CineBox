@@ -26,7 +26,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ updateInfo, visible, o
     if (!updateInfo || !visible) return;
     let isMounted = true;
     updaterService
-      .isApkAlreadyDownloaded(updateInfo.version, updateInfo.apkSizeBytes)
+      .isApkAlreadyDownloaded(updateInfo)
       .then((downloaded) => {
         if (!isMounted) return;
         setStatus(downloaded ? 'ready' : 'idle');
@@ -50,7 +50,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ updateInfo, visible, o
       setStatus('ready');
       setProgress(1);
       try {
-        await updaterService.launchInstaller(updateInfo.version);
+        await updaterService.launchInstaller(updateInfo);
       } catch {
         // User can tap Install Now manually if prompt blocked
       }
@@ -63,7 +63,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ updateInfo, visible, o
   const handleLaunchInstaller = async () => {
     setIsLaunching(true);
     try {
-      await updaterService.launchInstaller(updateInfo.version);
+      await updaterService.launchInstaller(updateInfo);
     } catch {
       Alert.alert(
         'Installer Permission Required',

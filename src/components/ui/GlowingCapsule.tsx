@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View, ViewStyle, TextStyle, StyleProp } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, ViewStyle, TextStyle, StyleProp } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '@/constants/theme';
@@ -84,14 +84,14 @@ export function GlowingCapsule({
       ? THEME.colors.headingLight
       : THEME.colors.actionInk;
 
-  const height = size === 'sm' ? 30 : size === 'lg' ? 42 : 36;
+  const height = (size === 'sm' ? 30 : size === 'lg' ? 42 : 36) + (Platform.isTV ? 8 : 0);
   const paddingHorizontal = label ? (size === 'sm' ? 12 : size === 'lg' ? 18 : 16) : 0;
   const minWidth = label ? undefined : height;
   const iconSize = size === 'sm' ? 13 : size === 'lg' ? 16 : 14;
 
   return (
     <AnimatedPressable
-      focusable={focusable}
+      focusable={focusable && !disabled}
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel || label}
@@ -114,6 +114,7 @@ export function GlowingCapsule({
           borderColor,
           opacity: disabled ? 0.45 : 1,
         },
+        Platform.isTV && focused && { borderWidth: 2, borderColor: THEME.colors.headingLight },
         animatedStyle,
         style,
       ]}>
@@ -139,6 +140,7 @@ export function GlowingCapsule({
             size === 'sm' && styles.labelSm,
             size === 'lg' && styles.labelLg,
             { color: inkColor },
+            Platform.isTV && { fontSize: 16 },
             textStyle,
           ]}>
           {label}

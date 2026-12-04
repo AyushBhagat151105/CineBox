@@ -92,6 +92,8 @@ export function SheetModalShell({
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={[styles.overlay, centered ? styles.overlayCenter : styles.overlayBottom]}>
           <Pressable
+            focusable={false}
+            accessible={false}
             style={StyleSheet.absoluteFill}
             onPress={() => {
               if (dismissible && onClose) handleClose();

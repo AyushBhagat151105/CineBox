@@ -1,6 +1,6 @@
 {
   "name": "cinebox",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
@@ -51,9 +51,9 @@
     "bump:patch": "node scripts/bump.js patch",
     "bump:minor": "node scripts/bump.js minor",
     "bump:major": "node scripts/bump.js major",
-    "build:apk": "cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --max-workers=2 && cd .. && cp android/app/build/outputs/apk/release/app-release.apk ./CineBox-release.apk",
-    "build:apk:all": "cd android && ./gradlew assembleRelease --max-workers=2 && cd .. && cp android/app/build/outputs/apk/release/app-release.apk ./CineBox-all-arch.apk",
-    "build:apk:debug": "cd android && ./gradlew assembleDebug -PreactNativeArchitectures=arm64-v8a --max-workers=2 && cd .. && cp android/app/build/outputs/apk/debug/app-debug.apk ./CineBox-debug.apk",
+    "build:apk": "cd android && ./gradlew assembleRelease -PcineboxLegacySigner=true -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --max-workers=2 && cd .. && cp android/app/build/outputs/apk/release/app-release.apk ./CineBox-release.apk",
+    "build:apk:all": "cd android && ./gradlew assembleRelease -PcineboxLegacySigner=true --max-workers=2 && cd .. && cp android/app/build/outputs/apk/release/app-release.apk ./CineBox-all-arch.apk",
+    "build:apk:debug": "cd android && ./gradlew assembleDebug -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --max-workers=2 && cd .. && cp android/app/build/outputs/apk/debug/app-debug.apk ./CineBox-debug.apk",
     "install:apk": "adb install -r ./CineBox-release.apk"
   },
   "private": true

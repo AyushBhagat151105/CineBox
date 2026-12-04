@@ -30,7 +30,7 @@ import { useResponsiveLayout } from '@/utils/responsive';
 export default function SettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { isWide, horizontalPadding } = useResponsiveLayout(16);
+  const { isWide, isTV, horizontalPadding } = useResponsiveLayout(16);
 
   const clearHistory = useAppStore((s) => s.clearHistory);
   const watchHistoryCount = useAppStore((s) => s.watchHistory.length);
@@ -49,6 +49,7 @@ export default function SettingsScreen() {
   const setAutoFailoverEnabled = useAppStore((s) => s.setAutoFailoverEnabled);
 
   const [hdhubDomain, setHdhubDomain] = useState<string>('Probing...');
+  const [focusedRow, setFocusedRow] = useState<string | null>(null);
   const [probing, setProbing] = useState<boolean>(true);
   const [checkingUpdate, setCheckingUpdate] = useState<boolean>(false);
   const [manualUpdateInfo, setManualUpdateInfo] = useState<UpdateInfo | null>(null);
@@ -222,28 +223,33 @@ export default function SettingsScreen() {
 
         <View style={styles.divider} />
 
-        <Pressable
-          onPress={() => setGesturesEnabled(!gesturesEnabled)}
-          style={styles.toggleRow}>
-          <View style={styles.settingTextWrap}>
-            <Text style={styles.settingTitle}>Touch cinema swipes</Text>
-            <Text style={styles.settingSubtitle}>
-              Left edge brightness · right edge volume · pinch fill
-            </Text>
-          </View>
-          <Switch
-            value={gesturesEnabled}
-            onValueChange={setGesturesEnabled}
-            trackColor={{ false: '#1b1e2a', true: THEME.colors.demoPurple }}
-            thumbColor={THEME.colors.headingLight}
-          />
-        </Pressable>
+        {!isTV && (
+          <>
+            <Pressable
+              onPress={() => setGesturesEnabled(!gesturesEnabled)}
+              style={styles.toggleRow}>
+              <View style={styles.settingTextWrap}>
+                <Text style={styles.settingTitle}>Touch cinema swipes</Text>
+                <Text style={styles.settingSubtitle}>
+                  Left edge brightness · right edge volume · pinch fill
+                </Text>
+              </View>
+              <Switch
+                value={gesturesEnabled}
+                onValueChange={setGesturesEnabled}
+                trackColor={{ false: '#1b1e2a', true: THEME.colors.demoPurple }}
+                thumbColor={THEME.colors.headingLight}
+              />
+            </Pressable>
 
-        <View style={styles.divider} />
-
+            <View style={styles.divider} />
+          </>
+        )}
         <Pressable
+          onFocus={() => setFocusedRow('failover')}
+          onBlur={() => setFocusedRow(null)}
           onPress={() => setAutoFailoverEnabled(!autoFailoverEnabled)}
-          style={styles.toggleRow}>
+          style={[styles.toggleRow, isTV && focusedRow === 'failover' && styles.focusedRow]}>
           <View style={styles.settingTextWrap}>
             <Text style={styles.settingTitle}>Silent mirror auto-failover</Text>
             <Text style={styles.settingSubtitle}>
@@ -251,6 +257,7 @@ export default function SettingsScreen() {
             </Text>
           </View>
           <Switch
+            focusable={!isTV}
             value={autoFailoverEnabled}
             onValueChange={setAutoFailoverEnabled}
             trackColor={{ false: '#1b1e2a', true: THEME.colors.success }}
@@ -295,8 +302,10 @@ export default function SettingsScreen() {
 
         <Pressable
           disabled={checkingUpdate}
+          onFocus={() => setFocusedRow('update')}
+          onBlur={() => setFocusedRow(null)}
           onPress={handleCheckUpdateManual}
-          style={styles.toggleRow}>
+          style={[styles.toggleRow, isTV && focusedRow === 'update' && styles.focusedRow]}>
           <View style={styles.settingTextWrap}>
             <Text style={styles.settingTitle}>Check OTA updates</Text>
             <Text style={styles.settingSubtitle}>
@@ -312,7 +321,9 @@ export default function SettingsScreen() {
 
         <View style={styles.divider} />
 
-        <Pressable onPress={() => router.push('/privacy')} style={styles.toggleRow}>
+        <Pressable onFocus={() => setFocusedRow('privacy')}
+          onBlur={() => setFocusedRow(null)}
+          onPress={() => router.push('/privacy')} style={[styles.toggleRow, isTV && focusedRow === 'privacy' && styles.focusedRow]}>
           <View style={styles.settingTextWrap}>
             <Text style={styles.settingTitle}>Privacy & legal disclaimer</Text>
             <Text style={styles.settingSubtitle}>Zero telemetry · client-side indexer only</Text>
@@ -454,6 +465,7 @@ const styles = StyleSheet.create({
     padding: 15,
     gap: 6,
   },
+  focusedRow: { backgroundColor: THEME.colors.surfaceElevated, outlineColor: THEME.colors.buttonGlow, outlineWidth: 2, outlineOffset: -2 },
   toggleRow: {
     flexDirection: 'row',
     alignItems: 'center',

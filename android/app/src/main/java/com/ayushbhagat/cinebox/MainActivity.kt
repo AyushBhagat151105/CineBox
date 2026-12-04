@@ -180,6 +180,14 @@ class MainActivity : ReactActivity() {
   }
 
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    if (CineBoxPipBridge.isPlayerActive && currentFocus?.tag == "cinebox-player-timeline" &&
+      (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+      if (event.action == KeyEvent.ACTION_DOWN) {
+        val action = if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) "timeline_left" else "timeline_right"
+        CineBoxPipBridge.notifyMediaKey(action, event.repeatCount)
+      }
+      return true
+    }
     if (CineBoxPipBridge.isPlayerActive && event.action == KeyEvent.ACTION_DOWN) {
       val mapped = when (event.keyCode) {
         KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> "play_pause"

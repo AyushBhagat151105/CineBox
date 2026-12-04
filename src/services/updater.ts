@@ -1,4 +1,5 @@
 import { Alert, Platform } from 'react-native';
+import { File } from 'expo-file-system';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as IntentLauncher from 'expo-intent-launcher';
 import Constants from 'expo-constants';
@@ -13,12 +14,14 @@ export interface UpdateInfo {
   releaseNotes: string;
   downloadUrl: string;
   apkSizeMb?: number;
-  apkSizeBytes?: number;
+  apkSizeBytes: number;
+  digest: string;
 }
 
 export type UpdateProgressListener = (progress: number) => void;
 
 class UpdaterService {
+  private downloads = new Map<string, Promise<string>>();
   private currentVersion: string = Constants.expoConfig?.version || '1.0.0';
 
   /**
@@ -71,10 +74,10 @@ class UpdaterService {
 
       // Find APK asset
       const apkAsset = release.assets?.find(
-        (a: any) => a.name?.endsWith('.apk') && !a.name?.toLowerCase().includes('debug')
+        (a: any) => a.name === `CineBox-${tagName}.apk`
       );
 
-      if (!apkAsset) {
+      if (!apkAsset || !/^sha256:[a-f0-9]{64}$/.test(apkAsset.digest) || !(apkAsset.size > 0)) {
         console.warn(`[Updater] ⚠️ Release ${tagName} found but no APK asset attached`);
         return null;
       }
@@ -86,6 +89,7 @@ class UpdaterService {
         downloadUrl: apkAsset.browser_download_url,
         apkSizeMb: apkAsset.size ? Math.round((apkAsset.size / (1024 * 1024)) * 10) / 10 : undefined,
         apkSizeBytes: apkAsset.size,
+        digest: apkAsset.digest,
       };
 
       console.log(`[Updater] 🚀 New update found: v${updateInfo.version} (${updateInfo.apkSizeMb || '?'} MB)`);
@@ -106,20 +110,11 @@ class UpdaterService {
   /**
    * Checks if an APK for the specified version has already been fully downloaded
    */
-  async isApkAlreadyDownloaded(version: string, expectedSizeBytes?: number): Promise<boolean> {
+  async isApkAlreadyDownloaded(update: UpdateInfo, uri = this.getApkPath(update.version)): Promise<boolean> {
     if (Platform.OS !== 'android') return false;
-    try {
-      const destinationUri = this.getApkPath(version);
-      const info = await FileSystem.getInfoAsync(destinationUri);
-      if (!info.exists || info.isDirectory) return false;
-
-      if (expectedSizeBytes && expectedSizeBytes > 0) {
-        return info.size === expectedSizeBytes || Math.abs(info.size - expectedSizeBytes) < 2048;
-      }
-      return (info.size ?? 0) > 10 * 1024 * 1024; // > 10MB sanity check
-    } catch {
-      return false;
-    }
+    const file = new File(uri);
+    return file.exists && file.size === update.apkSizeBytes &&
+      `sha256:${await file.digest('SHA-256')}` === update.digest;
   }
 
   /**
@@ -148,15 +143,22 @@ class UpdaterService {
     updateInfo: UpdateInfo,
     onProgress?: UpdateProgressListener
   ): Promise<string> {
+    const existing = this.downloads.get(updateInfo.version);
+    if (existing) return existing;
+    const download = this.fetchApk(updateInfo, onProgress).finally(() => {
+      this.downloads.delete(updateInfo.version);
+    });
+    this.downloads.set(updateInfo.version, download);
+    return download;
+  }
+
+  private async fetchApk(updateInfo: UpdateInfo, onProgress?: UpdateProgressListener): Promise<string> {
     // Purge old APKs from previous updates
     await this.cleanOldApks(updateInfo.version);
 
     const destinationUri = this.getApkPath(updateInfo.version);
 
-    const alreadyDownloaded = await this.isApkAlreadyDownloaded(
-      updateInfo.version,
-      updateInfo.apkSizeBytes
-    );
+    const alreadyDownloaded = await this.isApkAlreadyDownloaded(updateInfo);
     if (alreadyDownloaded) {
       console.log(`[Updater] ⚡ Cached APK found at ${destinationUri}, skipping re-download!`);
       onProgress?.(1);
@@ -164,9 +166,10 @@ class UpdaterService {
     }
 
     console.log(`[Updater] 📥 Downloading APK from: ${updateInfo.downloadUrl}`);
+    const temporaryUri = destinationUri + '.part';
     const downloadResumable = FileSystem.createDownloadResumable(
       updateInfo.downloadUrl,
-      destinationUri,
+      temporaryUri,
       {},
       (downloadProgress) => {
         const total = downloadProgress.totalBytesExpectedToWrite;
@@ -177,25 +180,28 @@ class UpdaterService {
       }
     );
 
-    const downloadResult = await downloadResumable.downloadAsync();
-    if (!downloadResult || !downloadResult.uri) {
-      throw new Error('APK download incomplete');
+    try {
+      const result = await downloadResumable.downloadAsync();
+      if (result?.status !== 200 || !(await this.isApkAlreadyDownloaded(updateInfo, temporaryUri))) {
+        throw new Error('APK integrity check failed. Please retry the download.');
+      }
+      await FileSystem.deleteAsync(destinationUri, { idempotent: true });
+      await FileSystem.moveAsync({ from: temporaryUri, to: destinationUri });
+      return destinationUri;
+    } finally {
+      await FileSystem.deleteAsync(temporaryUri, { idempotent: true });
     }
-
-    console.log(`[Updater] 📦 Downloaded APK to: ${downloadResult.uri}`);
-    return downloadResult.uri;
   }
 
   /**
    * Dispatches Intent to open the Android Package Installer for the specified version
    */
-  async launchInstaller(version: string): Promise<boolean> {
+  async launchInstaller(update: UpdateInfo): Promise<boolean> {
     if (Platform.OS !== 'android') return false;
 
-    const fileUri = this.getApkPath(version);
-    const info = await FileSystem.getInfoAsync(fileUri);
-    if (!info.exists) {
-      throw new Error('APK file not found on device');
+    const fileUri = this.getApkPath(update.version);
+    if (!(await this.isApkAlreadyDownloaded(update))) {
+      throw new Error('APK integrity check failed. Download the update again.');
     }
 
     // Convert file URI to Android content URI using FileProvider
@@ -261,7 +267,7 @@ class UpdaterService {
 
     try {
       await this.downloadApk(updateInfo, onProgress);
-      return await this.launchInstaller(updateInfo.version);
+      return await this.launchInstaller(updateInfo);
     } catch (err: any) {
       console.error('[Updater] Download & install error:', err);
       Alert.alert(

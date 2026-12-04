@@ -636,7 +636,7 @@ async function syncLatestRelease() {
     if (!res.ok) return;
     const data = await res.json();
     const tag = data.tag_name || 'v2.0.0';
-    const apkAsset = data.assets?.find((a: any) => a.name?.endsWith('.apk'));
+    const apkAsset = data.assets?.find((a: any) => a.name === `CineBox-${tag}.apk`);
     const apkUrl = apkAsset?.browser_download_url || `https://github.com/AyushBhagat151105/CineBox/releases/download/${tag}/CineBox-${tag}.apk`;
     const apkName = apkAsset?.name || `CineBox-${tag}.apk`;
     const releaseUrl = data.html_url || `https://github.com/AyushBhagat151105/CineBox/releases/tag/${tag}`;

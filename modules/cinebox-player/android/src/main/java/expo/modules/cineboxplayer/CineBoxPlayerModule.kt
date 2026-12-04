@@ -56,8 +56,8 @@ class CineBoxPlayerModule : Module() {
       CineBoxPipBridge.onPipAction = { action ->
         sendEvent("onPipAction", mapOf("action" to action))
       }
-      CineBoxPipBridge.onMediaKey = { action ->
-        sendEvent("onMediaKey", mapOf("action" to action))
+      CineBoxPipBridge.onMediaKey = { action, repeatCount ->
+        sendEvent("onMediaKey", mapOf("action" to action, "repeatCount" to repeatCount))
       }
     }
 

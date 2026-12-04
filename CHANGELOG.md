@@ -14,6 +14,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v2.2.0] - 2026-12-04
+
+### Added
+- Android TV and Fire TV now play without sponsor prompts. Public phone builds retain their existing sponsor flow.
+- The built-in player now has a remote-controlled timeline. Focus the timeline, hold Left or Right to preview a timestamp, then press Select to jump or Back to cancel.
+
+### Fixed
+- The player can seek within finite, unindexed movies on the same stream, including when a server ignores HTTP range requests. Distant jumps on sequential streams may take longer.
+- TV playback controls hide during playback and can be reopened with Select. Home carousel items stay in place during remote navigation, and returning from Details restores poster focus.
+- Search discards stale responses and cancels the queued search when a query is submitted from the keyboard.
+- The updater selects the versioned release APK and verifies its exact size and SHA-256 before installation. Release CI verifies the APK signer and publishes a checksum.
+
+---
+
 ## [v2.1.0] - 2026-11-30
 
 ### 🚀 Highlights

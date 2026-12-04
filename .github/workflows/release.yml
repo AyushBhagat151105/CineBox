@@ -55,7 +55,7 @@ jobs:
             INSTALLED_NDK=$(ls -1 "$ANDROID_HOME/ndk" | grep "^27\." | head -n 1 || ls -1 "$ANDROID_HOME/ndk" | head -n 1)
           fi
           echo "Selected NDK version: ${INSTALLED_NDK:-auto}"
-          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a ${INSTALLED_NDK:+-PndkVersion=$INSTALLED_NDK}
+          ./gradlew assembleRelease -PcineboxLegacySigner=true -PreactNativeArchitectures=arm64-v8a,armeabi-v7a ${INSTALLED_NDK:+-PndkVersion=$INSTALLED_NDK}
 
       - name: Prepare Release Asset & Notes
         run: |
@@ -68,6 +68,11 @@ jobs:
           echo "TAG_NAME=$TAG_NAME" >> $GITHUB_ENV
           mkdir -p output
           cp android/app/build/outputs/apk/release/app-release.apk output/CineBox-${TAG_NAME}.apk
+          APK="output/CineBox-${TAG_NAME}.apk"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --verbose --print-certs "$APK" > signer.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c' signer.txt || grep -Fx 'V2 Signer: certificate SHA-256 digest: fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c' signer.txt
+          (cd output && sha256sum "CineBox-${TAG_NAME}.apk" > "CineBox-${TAG_NAME}.apk.sha256")
           echo "Built APK: output/CineBox-${TAG_NAME}.apk"
 
           # Extract curated release notes from CHANGELOG.md if present
@@ -79,7 +84,9 @@ jobs:
           tag_name: ${{ env.TAG_NAME }}
           name: CineBox ${{ env.TAG_NAME }}
           body_path: ${{ hashFiles('RELEASE_NOTES.md') != '' && 'RELEASE_NOTES.md' || '' }}
-          files: output/CineBox-*.apk
+          files: |
+            output/CineBox-${{ env.TAG_NAME }}.apk
+            output/CineBox-${{ env.TAG_NAME }}.apk.sha256
           generate_release_notes: true
           draft: false
           prerelease: false

@@ -78,7 +78,6 @@ class CineBoxPlayerView(
   private var currentHeaders: Map<String, String> = emptyMap()
   private var currentSubtitles: MutableList<ExternalSubtitleSpec> = mutableListOf()
   private var preferredLanguage: String? = null
-  private var currentIsSeekable: Boolean = true
   private var didRetryWithoutCues: Boolean = false
   private var hasAppliedPreferredAudio: Boolean = false
   private var pendingSelectLastExternalSub: Boolean = false
@@ -198,12 +197,13 @@ class CineBoxPlayerView(
       if (canRetryWithoutCues && activeUrl != null && player != null) {
         Log.w(TAG, "Retrying stream without MKV Cues seek: ${activeUrl.take(80)}")
         didRetryWithoutCues = true
-        currentIsSeekable = false
         val retryFactory = buildMediaSourceFactory(currentHeaders, disableCueSeek = true)
         val retryItem = buildMediaItem(activeUrl, currentSubtitles)
-        player.setMediaSource(retryFactory.createMediaSource(retryItem))
+        val positionMs = player.currentPosition.coerceAtLeast(0L)
+        val playWhenReady = player.playWhenReady
+        player.setMediaSource(retryFactory.createMediaSource(retryItem), positionMs)
         player.prepare()
-        player.playWhenReady = true
+        player.playWhenReady = playWhenReady
         return
       }
 
@@ -327,7 +327,7 @@ class CineBoxPlayerView(
       )
       .setTargetBufferBytes(if (lowMem) 20 * 1024 * 1024 else 40 * 1024 * 1024)
       .setPrioritizeTimeOverSizeThresholds(false)
-      .setBackBuffer(5_000, false)
+      .setBackBuffer(12_000, true)
       .build()
 
     val audioAttributes = AudioAttributes.Builder()
@@ -570,7 +570,7 @@ class CineBoxPlayerView(
       }
     }
 
-    val httpFactory = CineBoxHttpDataSource.Factory(userAgent, extraHeaders)
+    val httpFactory = CineBoxHttpDataSource.Factory(userAgent, extraHeaders, allowLinearSkip = disableCueSeek)
     val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
     val extractorsFactory = DefaultExtractorsFactory()
       .setTextTrackTranscodingEnabled(true)
@@ -580,7 +580,7 @@ class CineBoxPlayerView(
       extractorsFactory.setConstantBitrateSeekingEnabled(true)
     }
 
-    return DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
+    return DefaultMediaSourceFactory(dataSourceFactory, SameStreamExtractors(extractorsFactory))
   }
 
   private fun buildMediaItem(url: String, subtitles: List<ExternalSubtitleSpec>): MediaItem {
@@ -614,7 +614,6 @@ class CineBoxPlayerView(
     currentUrl = url
     currentHeaders = headers ?: emptyMap()
     preferredLanguage = preferredLang
-    currentIsSeekable = isSeekable
     didRetryWithoutCues = false
     hasAppliedPreferredAudio = false
     lastTracksSignature = ""
@@ -637,13 +636,13 @@ class CineBoxPlayerView(
       )
     }.toMutableList()
 
-    val mediaSourceFactory = buildMediaSourceFactory(currentHeaders, disableCueSeek = !isSeekable)
+    val mediaSourceFactory = buildMediaSourceFactory(currentHeaders, disableCueSeek = false)
     val mediaItem = buildMediaItem(url, currentSubtitles)
     val mediaSource = mediaSourceFactory.createMediaSource(mediaItem)
 
     val startMs = resumeMs.toLong().coerceAtLeast(0L)
     Log.d(TAG, "loadSource url=${url.take(90)} seekable=$isSeekable startMs=$startMs")
-    if (startMs > 0L && isSeekable) {
+    if (startMs > 0L) {
       player.setMediaSource(mediaSource, startMs)
     } else {
       player.setMediaSource(mediaSource)
@@ -739,11 +738,11 @@ class CineBoxPlayerView(
     )
     pendingSelectLastExternalSub = true
 
-    val mediaSourceFactory = buildMediaSourceFactory(currentHeaders, disableCueSeek = !currentIsSeekable)
+    val mediaSourceFactory = buildMediaSourceFactory(currentHeaders, disableCueSeek = didRetryWithoutCues)
     val mediaItem = buildMediaItem(activeUrl, currentSubtitles)
     val mediaSource = mediaSourceFactory.createMediaSource(mediaItem)
 
-    if (currentIsSeekable && currentPos > 0L) {
+    if (player.isCurrentMediaItemSeekable && currentPos > 0L) {
       player.setMediaSource(mediaSource, currentPos)
     } else {
       player.setMediaSource(mediaSource)

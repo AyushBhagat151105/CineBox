@@ -40,6 +40,7 @@ import {
   type GestureFeedbackState,
   type TrackDrawerTab,
 } from '@/components/player';
+import { timelineTargetMs } from '@/utils/timeline';
 import { aggregator } from '@/providers';
 import { downloaderService, vlcService } from '@/services';
 import { useAppStore } from '@/store';
@@ -270,10 +271,9 @@ export default function PlayerScreen() {
     triedUrlsRef.current.add(session.streamUrl);
 
     const resumeMs = Math.max(0, (session.resumeSeconds || 0) * 1000);
-    const effectiveResumeMs = session.isSeekable !== false ? resumeMs : 0;
-    latestPosMsRef.current = effectiveResumeMs;
+    latestPosMsRef.current = resumeMs;
     latestDurMsRef.current = Math.max(0, (session.durationSeconds || 0) * 1000);
-    positionMsSV.value = effectiveResumeMs;
+    positionMsSV.value = resumeMs;
     durationMsSV.value = latestDurMsRef.current;
 
     let cancelled = false;
@@ -299,13 +299,13 @@ export default function PlayerScreen() {
       }
 
       console.log(
-        `[CineBoxPlayer] ▶ Loading source (seekable=${session.isSeekable !== false}, resume=${Math.round(effectiveResumeMs / 1000)}s): ${session.streamUrl.slice(0, 80)}...`
+        `[CineBoxPlayer] ▶ Loading source (seekable=${session.isSeekable !== false}, resume=${Math.round(resumeMs / 1000)}s): ${session.streamUrl.slice(0, 80)}...`
       );
       view
         .loadSource(
           session.streamUrl,
           session.headers || null,
-          effectiveResumeMs,
+          resumeMs,
           session.subtitles || null,
           preferredLanguage,
           session.isSeekable !== false
@@ -330,6 +330,18 @@ export default function PlayerScreen() {
     };
   }, [session?.streamUrl]);
 
+  const timelinePreview = useRef<number | null>(null);
+  const [previewMs, setPreviewMs] = useState<number | null>(null);
+  const cancelPreview = useCallback(() => {
+    if (timelinePreview.current === null) return;
+    timelinePreview.current = null;
+    setPreviewMs(null);
+    isScrubbingSV.set(false);
+    positionMsSV.set(latestPosMsRef.current);
+  }, [isScrubbingSV, positionMsSV]);
+
+  useEffect(() => cancelPreview(), [session?.streamUrl, cancelPreview]);
+
   // HUD Auto-Hide timer
   const resetHudTimer = useCallback(
     (forceShow = false) => {
@@ -338,14 +350,15 @@ export default function PlayerScreen() {
         setHudVisible(true);
         hudOpacitySV.value = withTiming(1, { duration: 180 });
       }
-      if (isPlaying && !drawerVisible && !isTV) {
+      if (isPlaying && !drawerVisible) {
         hudTimerRef.current = setTimeout(() => {
+          if (timelinePreview.current !== null) return;
           setHudVisible(false);
           hudOpacitySV.value = withTiming(0, { duration: 220 });
         }, 4000);
       }
     },
-    [isPlaying, drawerVisible, isTV, hudOpacitySV]
+    [isPlaying, drawerVisible, hudOpacitySV]
   );
 
   useEffect(() => {
@@ -378,6 +391,7 @@ export default function PlayerScreen() {
     (targetMs: number) => {
       const dur = latestDurMsRef.current;
       const clamped = dur > 0 ? Math.max(0, Math.min(dur, targetMs)) : Math.max(0, targetMs);
+      if (!isSeekableRef.current) return;
       latestPosMsRef.current = clamped;
       positionMsSV.value = clamped;
       setDisplayPositionSec(Math.floor(clamped / 1000));
@@ -389,7 +403,6 @@ export default function PlayerScreen() {
 
   const handleSeekRelative = useCallback(
     (deltaSec: number) => {
-      if (!isSeekable) return;
       const targetMs = latestPosMsRef.current + deltaSec * 1000;
       handleSeekCommit(targetMs);
       showFeedback({
@@ -397,7 +410,7 @@ export default function PlayerScreen() {
         label: deltaSec < 0 ? `-${Math.abs(deltaSec)}s` : `+${deltaSec}s`,
       });
     },
-    [isSeekable, handleSeekCommit, showFeedback]
+    [handleSeekCommit, showFeedback]
   );
 
   const handleTogglePlayRef = useRef(handleTogglePlay);
@@ -435,6 +448,17 @@ export default function PlayerScreen() {
 
     const mediaKeySub = CineBoxPlayerNative.addListener('onMediaKey', (e) => {
       const action = e?.action;
+      if (action === 'timeline_left' || action === 'timeline_right') {
+        if (!isSeekableRef.current || latestDurMsRef.current <= 0) return;
+        const target = timelineTargetMs(timelinePreview.current ?? latestPosMsRef.current,
+          latestDurMsRef.current, action === 'timeline_left' ? -1 : 1, e.repeatCount);
+        timelinePreview.current = target;
+        scrubMsSV.value = target;
+        isScrubbingSV.value = true;
+        setPreviewMs(target);
+        resetHudTimerRef.current(true);
+        return;
+      }
       if (action === 'play_pause') handleTogglePlayRef.current();
       else if (action === 'play') playerRef.current?.play();
       else if (action === 'pause') playerRef.current?.pause();
@@ -458,13 +482,18 @@ export default function PlayerScreen() {
       mediaKeySub.remove();
       appSub.remove();
     };
-  }, [skipSeconds, hudOpacitySV]);
+  }, [skipSeconds, hudOpacitySV, isScrubbingSV, scrubMsSV]);
 
   // Android Hardware Back handler
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (drawerVisible) {
         setDrawerVisible(false);
+        return true;
+      }
+      if (timelinePreview.current !== null) {
+        cancelPreview();
+        resetHudTimerRef.current(true);
         return true;
       }
       if (isTV && hudVisible) {
@@ -476,7 +505,7 @@ export default function PlayerScreen() {
       return false;
     });
     return () => sub.remove();
-  }, [drawerVisible, isTV, hudVisible, flushWatchProgress, hudOpacitySV]);
+  }, [drawerVisible, isTV, hudVisible, flushWatchProgress, hudOpacitySV, cancelPreview]);
 
   // Next Episode playback
   const handlePlayNextEpisode = useCallback(async () => {
@@ -694,7 +723,7 @@ export default function PlayerScreen() {
                     streamUrl: fallbackSource.url,
                     headers: fallbackSource.headers,
                     releaseName: fallbackSource.title || prev.releaseName,
-                    resumeSeconds: fallbackSource.isSeekable === false ? 0 : resumeSec,
+                    resumeSeconds: resumeSec,
                     isSeekable: fallbackSource.isSeekable ?? true,
                   }
                 : prev
@@ -734,7 +763,7 @@ export default function PlayerScreen() {
           streamUrl: source.url,
           headers: source.headers,
           releaseName: rel.releaseName || rel.filename,
-          resumeSeconds: source.isSeekable === false ? 0 : resumeSec,
+          resumeSeconds: resumeSec,
           isOffline: false,
           isSeekable: source.isSeekable ?? true,
         });
@@ -901,7 +930,7 @@ export default function PlayerScreen() {
     setErrorState(null);
     setIsBuffering(true);
     const seekOk = s.isSeekable !== false;
-    const resumeMs = seekOk ? Math.max(0, latestPosMsRef.current) : 0;
+    const resumeMs = Math.max(0, latestPosMsRef.current);
     playerRef.current?.loadSource(
       s.streamUrl,
       s.headers || null,
@@ -956,7 +985,17 @@ export default function PlayerScreen() {
           upNextSecondsLeft={upNextSecondsLeft}
           errorState={errorState}
           gestureFeedback={gestureFeedback}
-          displayPositionSec={displayPositionSec}
+          displayPositionSec={previewMs === null ? displayPositionSec : Math.floor(previewMs / 1000)}
+          onTimelineBlur={() => {
+            cancelPreview();
+            resetHudTimer(false);
+          }}
+          onTimelineSelect={() => {
+            const target = timelinePreview.current;
+            cancelPreview();
+            if (target !== null) handleSeekCommit(target);
+            resetHudTimer(true);
+          }}
           displayDurationSec={displayDurationSec}
           hudOpacitySV={hudOpacitySV}
           positionMsSV={positionMsSV}

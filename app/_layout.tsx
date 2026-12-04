@@ -1,3 +1,4 @@
+import { SHOW_SPONSOR_OFFERS } from '@/services/ads';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -91,7 +92,7 @@ export default function RootLayout() {
           }}
         />
       </Stack>
-      <RewardedAdModal />
+      {SHOW_SPONSOR_OFFERS && <RewardedAdModal />}
       <UpdateModal
         updateInfo={updateInfo}
         visible={!!updateInfo}

@@ -4,6 +4,7 @@ import {
   Image,
   NativeScrollEvent,
   NativeSyntheticEvent,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -68,7 +69,7 @@ export const HeroSpotlightCarousel: React.FC<HeroSpotlightCarouselProps> = React
     }, [firstItemId, heroItems.length]);
 
     useEffect(() => {
-      if (!isScreenFocused || isDragging || heroItems.length <= 1) return;
+      if (Platform.isTV || !isScreenFocused || isDragging || heroItems.length <= 1) return;
 
       const timer = setInterval(() => {
         setActiveIndex((prev) => {

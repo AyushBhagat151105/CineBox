@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Dimensions,
   Image,
@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
-import { useRouter } from 'expo-router';
+import { useNavigation, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { CatalogItem } from '@/types';
 import { useAppStore } from '@/store';
@@ -31,6 +31,10 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 export const MovieCard: React.FC<MovieCardProps> = React.memo(
   ({ item, width = DEFAULT_WIDTH, height, showProviders = true }) => {
     const router = useRouter();
+    const navigation = useNavigation();
+    const returnListener = useRef<(() => void) | undefined>(undefined);
+    const [restoreFocus, setRestoreFocus] = useState(false);
+    useEffect(() => () => returnListener.current?.(), []);
     const [isFocused, setIsFocused] = useState(false);
     const scale = useSharedValue(1);
     const isOffline = useAppStore((s) =>
@@ -71,6 +75,14 @@ export const MovieCard: React.FC<MovieCardProps> = React.memo(
     }));
 
     const handlePress = () => {
+      if (Platform.isTV) {
+        returnListener.current?.();
+        returnListener.current = navigation.addListener('focus', () => {
+          returnListener.current?.();
+          returnListener.current = undefined;
+          setRestoreFocus(true);
+        });
+      }
       router.push({
         pathname: '/details',
         params: {
@@ -86,8 +98,10 @@ export const MovieCard: React.FC<MovieCardProps> = React.memo(
 
     return (
       <AnimatedPressable
-        focusable={true}
+        focusable
+        hasTVPreferredFocus={restoreFocus}
         onFocus={() => {
+          setRestoreFocus(false);
           setIsFocused(true);
           scale.value = withSpring(1.04, { damping: 16, stiffness: 260 });
         }}

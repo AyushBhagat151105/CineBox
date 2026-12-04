@@ -92,8 +92,8 @@ android {
         applicationId 'com.ayushbhagat.cinebox'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 12
-        versionName "2.1.0"
+        versionCode 13
+        versionName "2.2.0"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }
@@ -111,7 +111,8 @@ android {
                 storePassword System.getenv('CINEBOX_UPLOAD_STORE_PASSWORD') ?: findProperty('CINEBOX_UPLOAD_STORE_PASSWORD')
                 keyAlias System.getenv('CINEBOX_UPLOAD_KEY_ALIAS') ?: findProperty('CINEBOX_UPLOAD_KEY_ALIAS')
                 keyPassword System.getenv('CINEBOX_UPLOAD_KEY_PASSWORD') ?: findProperty('CINEBOX_UPLOAD_KEY_PASSWORD')
-            } else {
+            } else if (findProperty('cineboxLegacySigner') == 'true') {
+                // Preserve the published signer for in-place upgrades.
                 storeFile file('debug.keystore')
                 storePassword 'android'
                 keyAlias 'androiddebugkey'

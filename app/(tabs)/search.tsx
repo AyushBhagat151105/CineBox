@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -39,6 +39,12 @@ export default function SearchScreen() {
   const [selectedType, setSelectedType] = useState<'all' | MediaType>('all');
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const requestId = useRef(0);
+  useEffect(() => () => {
+    requestId.current++;
+    if (debounceTimer.current) clearTimeout(debounceTimer.current);
+  }, []);
+
   const searchHistory = useAppStore((s) => s.searchHistory);
   const addSearchQuery = useAppStore((s) => s.addSearchQuery);
   const removeSearchQuery = useAppStore((s) => s.removeSearchQuery);
@@ -46,6 +52,8 @@ export default function SearchScreen() {
 
   const performSearch = useCallback(
     async (searchQuery: string) => {
+      if (debounceTimer.current) clearTimeout(debounceTimer.current);
+      const id = ++requestId.current;
       const trimmed = searchQuery.trim();
       if (!trimmed) {
         setResults([]);
@@ -57,20 +65,26 @@ export default function SearchScreen() {
       setLoading(true);
       try {
         const data = await aggregator.searchAll(trimmed);
-        setResults(data);
+        if (id === requestId.current) setResults(data);
       } catch (err) {
         console.warn('Search failed:', err);
       } finally {
-        setLoading(false);
+        if (id === requestId.current) setLoading(false);
       }
     },
     [addSearchQuery]
   );
 
   const handleQueryChange = (text: string) => {
+    requestId.current++;
     setQuery(text);
     if (debounceTimer.current) {
       clearTimeout(debounceTimer.current);
+    }
+    if (!text.trim()) {
+      setResults([]);
+      setLoading(false);
+      return;
     }
     debounceTimer.current = setTimeout(() => {
       performSearch(text);

@@ -43,6 +43,7 @@ modules/*/android/build/
 modules/*/android/.gradle/
 modules/*/android/.cxx/
 # APK builds
+/output/
 *.apk
 *.aab
 
@@ -50,3 +51,7 @@ modules/*/android/.cxx/
 .taste-skill/
 .playwright-mcp/
 
+.projectmem/events.jsonl
+.projectmem/watch.pid
+.projectmem/watch.log
+.projectmem/structure.json

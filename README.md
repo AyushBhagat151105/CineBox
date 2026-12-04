@@ -172,8 +172,9 @@ Press `a` to run on a connected Android device or emulator.
 
 ### 4. Build Release APK Locally
 ```bash
-# Generates release APK for 64-bit ARM (Samsung, Pixel, OnePlus, etc.)
+# Includes 32-bit and 64-bit ARM support, including Fire TV devices
 bun run build:apk
+bun run install:apk
 ```
 The compiled APK will be output to `./CineBox-release.apk`.
 

@@ -30,7 +30,7 @@ object CineBoxPipBridge {
   var onPipAction: ((String) -> Unit)? = null
 
   @Volatile
-  var onMediaKey: ((String) -> Unit)? = null
+  var onMediaKey: ((String, Int) -> Unit)? = null
 
   @Volatile
   var onEnterPipRequested: (() -> Boolean)? = null
@@ -47,7 +47,7 @@ object CineBoxPipBridge {
     onPipAction?.invoke(action)
   }
 
-  fun notifyMediaKey(action: String) {
-    onMediaKey?.invoke(action)
+  fun notifyMediaKey(action: String, repeatCount: Int = 0) {
+    onMediaKey?.invoke(action, repeatCount)
   }
 }

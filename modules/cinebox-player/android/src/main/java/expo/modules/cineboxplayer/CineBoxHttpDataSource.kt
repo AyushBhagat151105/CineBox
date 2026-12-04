@@ -30,15 +30,17 @@ private const val MAX_TRANSIENT_HTTP_RETRIES = 2
 class CineBoxHttpDataSource(
   private val client: OkHttpClient,
   private val userAgent: String,
-  private val defaultHeaders: Map<String, String>
+  private val defaultHeaders: Map<String, String>,
+  private val allowLinearSkip: Boolean
 ) : BaseDataSource(/* isNetwork= */ true) {
 
   class Factory(
     private val userAgent: String,
-    private val defaultHeaders: Map<String, String> = emptyMap()
+    private val defaultHeaders: Map<String, String> = emptyMap(),
+    private val allowLinearSkip: Boolean = false
   ) : DataSource.Factory {
     override fun createDataSource(): DataSource {
-      return CineBoxHttpDataSource(sharedClient, userAgent, defaultHeaders)
+      return CineBoxHttpDataSource(sharedClient, userAgent, defaultHeaders, allowLinearSkip)
     }
 
     companion object {
@@ -145,7 +147,7 @@ class CineBoxHttpDataSource(
 
     // Guard against unseekable HTTP 200 servers (e.g. video-downloads.googleusercontent.com) ignoring
     // Range requests: abort immediately instead of downloading gigabytes just to seek to MKV Cues.
-    if (dataSpec.position > MAX_BLIND_SKIP_BYTES && !hasPartialContent) {
+    if (!allowLinearSkip && dataSpec.position > MAX_BLIND_SKIP_BYTES && !hasPartialContent) {
       closeConnectionQuietly()
       throw DataSourceException(
         IOException("Server ignored Range request (HTTP $code at offset ${dataSpec.position})"),

@@ -1,9 +1,11 @@
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const ADS_STORAGE_KEY = '@cinebox_ad_unlocked_until';
 
 // Compile-time VIP flag: If EXPO_PUBLIC_ENABLE_ADS is 'false', ads are completely disabled
 export const ADS_ENABLED = process.env.EXPO_PUBLIC_ENABLE_ADS !== 'false';
+export const SHOW_SPONSOR_OFFERS = ADS_ENABLED && !Platform.isTV;
 export const MONETAG_ZONE_ID = process.env.EXPO_PUBLIC_MONETAG_ZONE_ID || '12155691';
 export const MONETAG_DIRECT_URL =
   process.env.EXPO_PUBLIC_MONETAG_DIRECT_URL || 'https://uplcm.com/4/12155691';
@@ -25,8 +27,7 @@ class AdService {
    * For public ad-enabled builds, an ad is required every single time a video is played.
    */
   async isAdUnlocked(): Promise<boolean> {
-    if (!ADS_ENABLED) {
-      console.log('[Ads] 👑 VIP Build detected: All ads permanently bypassed');
+    if (!SHOW_SPONSOR_OFFERS) {
       return true;
     }
 
@@ -45,7 +46,7 @@ class AdService {
    * Legacy compatibility method
    */
   async getRemainingUnlockMinutes(): Promise<number> {
-    if (!ADS_ENABLED) return 999999;
+    if (!SHOW_SPONSOR_OFFERS) return 999999;
     return 0;
   }
 

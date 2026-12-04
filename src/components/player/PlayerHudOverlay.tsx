@@ -49,6 +49,8 @@ interface PlayerHudOverlayProps {
   scrubMsSV: SharedValue<number>;
   isScrubbingSV: SharedValue<boolean>;
   onInteraction: () => void;
+  onTimelineBlur: () => void;
+  onTimelineSelect: () => void;
   onBack: () => void;
   onTogglePlay: () => void;
   onSeekRelative: (deltaSec: number) => void;
@@ -93,6 +95,8 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
   scrubMsSV,
   isScrubbingSV,
   onInteraction,
+  onTimelineBlur,
+  onTimelineSelect,
   onBack,
   onTogglePlay,
   onSeekRelative,
@@ -188,7 +192,16 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
       )}
 
       {/* Locked State Pill */}
-      {isLocked ? (
+      {isTV && !hudVisible ? (
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          accessibilityLabel="Show playback controls"
+          accessibilityRole="button"
+          focusable
+          hasTVPreferredFocus
+          onPress={onInteraction}
+        />
+      ) : isLocked ? (
         <Animated.View
           style={[styles.lockContainer, hudStyle]}
           pointerEvents={hudVisible ? 'box-none' : 'none'}>
@@ -215,7 +228,7 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
             },
             hudStyle,
           ]}
-          pointerEvents={hudVisible || isTV ? 'box-none' : 'none'}>
+          pointerEvents={hudVisible ? 'box-none' : 'none'}>
           {/* Top Bar */}
           <View style={styles.topBar}>
             <View style={styles.topLeft}>
@@ -378,22 +391,41 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
           <View style={styles.bottomBar}>
             <View style={styles.timeRow}>
               <Text style={styles.timeText}>{formatClockTime(displayPositionSec)}</Text>
+              {isTV && isSeekable && (
+                <Text style={styles.timeText}>{focusedBtn === 'timeline'
+                  ? 'Hold Left or Right · Select to jump · Back to cancel'
+                  : 'Focus the timeline to jump'}</Text>
+              )}
               {!isSeekable && (
-                <Text style={styles.unseekableWarn}>HTTP 200 Stream · Seeking Unavailable</Text>
+                <Text style={styles.unseekableWarn}>Seek unavailable</Text>
               )}
               <Text style={styles.timeText}>{formatClockTime(displayDurationSec)}</Text>
             </View>
 
-            <PlayerSeekBar
-              positionMsSV={positionMsSV}
-              durationMsSV={durationMsSV}
-              bufferedMsSV={bufferedMsSV}
-              scrubMsSV={scrubMsSV}
-              isScrubbingSV={isScrubbingSV}
-              isSeekable={isSeekable}
-              onSeekCommit={onSeekCommit}
-              onInteraction={onInteraction}
-            />
+            <View>
+              <PlayerSeekBar
+                positionMsSV={positionMsSV}
+                durationMsSV={durationMsSV}
+                bufferedMsSV={bufferedMsSV}
+                scrubMsSV={scrubMsSV}
+                isScrubbingSV={isScrubbingSV}
+                isSeekable={isSeekable}
+                onSeekCommit={onSeekCommit}
+                onInteraction={onInteraction}
+              />
+              {isTV && isSeekable && displayDurationSec > 0 && (
+                <Pressable
+                  testID="cinebox-player-timeline"
+                  accessibilityRole="adjustable"
+                  accessibilityLabel="Movie timeline"
+                  focusable
+                  onFocus={() => { setFocusedBtn('timeline'); onInteraction(); }}
+                  onBlur={() => { setFocusedBtn(null); onTimelineBlur(); }}
+                  onPress={onTimelineSelect}
+                  style={[StyleSheet.absoluteFill, focusedBtn === 'timeline' && styles.focusedRing]}
+                />
+              )}
+            </View>
 
             <View style={styles.bottomActions}>
               <Pressable
