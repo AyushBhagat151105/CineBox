@@ -1,0 +1,313 @@
+import { aggregator } from '@/providers';
+import { getActiveHDHub4uDomain } from '@/providers/hdhub4u/domain';
+import { CatalogItem } from '@/types';
+import { cleanMovieTitle } from '@/utils';
+
+const CINEMETA_BASE = 'https://v3-cinemeta.strem.io';
+const PINGORA_SEARCH_URL = 'https://search.pingora.fyi/collections/post/documents/search';
+const CACHE_TTL_MS = 5 * 60_000;
+const REQUEST_TIMEOUT_MS = 6500;
+const SHELF_LIMIT = 18;
+
+export interface CinemetaMeta {
+  id: string;
+  imdb_id?: string;
+  type: 'movie' | 'series';
+  name: string;
+  poster?: string;
+  background?: string;
+  description?: string;
+  imdbRating?: string;
+  year?: string;
+  releaseInfo?: string;
+  genres?: string[];
+  genre?: string[];
+}
+
+export interface PingoraDoc {
+  imdb_id?: string;
+  post_title?: string;
+  permalink?: string;
+  post_thumbnail?: string;
+  imdb_rating?: string | number;
+  category?: string[];
+  sort_by_date?: number;
+}
+
+export interface HomeCuratedFeeds {
+  trendingMovies: CatalogItem[];
+  popularSeries: CatalogItem[];
+  latestReleases: CatalogItem[];
+  fourKUhd: CatalogItem[];
+  actionThrillers: CatalogItem[];
+  sciFiPicks: CatalogItem[];
+  bollywoodHindi: CatalogItem[];
+}
+
+let cachedFeeds: { timestamp: number; data: HomeCuratedFeeds } | null = null;
+
+function extractCleanYear(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  const match = raw.match(/\b(19\d\d|20\d\d)\b/);
+  return match ? match[1] : undefined;
+}
+
+function normalizeDedupKey(title: string, year?: string): string {
+  const base = cleanMovieTitle(title)
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+  return year ? `${base}_${year}` : base;
+}
+
+function upgradePosterUrl(url?: string): string | undefined {
+  if (!url) return undefined;
+  return url.replace('/poster/small/', '/poster/medium/');
+}
+
+function scorePingoraDoc(doc: PingoraDoc): number {
+  const title = (doc.post_title || '').toLowerCase();
+  let score = 0;
+  if (title.includes('imax') || title.includes('ds4k')) score += 4;
+  if (title.includes('web-dl') || title.includes('bluray') || title.includes('brrip')) score += 3;
+  if (title.includes('hindi') || title.includes('dual audio')) score += 2;
+  if (title.includes('all episodes') || title.includes('complete')) score += 2;
+  if (title.includes('predvd') || title.includes('hdcam') || title.includes('camrip')) score -= 6;
+  return score;
+}
+
+async function fetchJsonWithTimeout<T>(url: string, headers?: Record<string, string>): Promise<T | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Linux; Android 13) CineBox/2.2',
+        ...headers,
+      },
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchCinemetaCatalog(path: string): Promise<CinemetaMeta[]> {
+  const data = await fetchJsonWithTimeout<{ metas?: CinemetaMeta[] }>(`${CINEMETA_BASE}${path}`);
+  const metas = Array.isArray(data?.metas) ? data.metas : [];
+  return metas.slice(0, 50);
+}
+
+/**
+ * Batch-resolves IMDb IDs against HDHub4u's Typesense index so every Home card
+ * opens directly to a verified playable source.
+ */
+async function matchImdbIdsToPingora(
+  imdbIds: string[],
+  activeDomain: string
+): Promise<Map<string, PingoraDoc>> {
+  const uniqueIds = Array.from(new Set(imdbIds.filter((id) => /^tt\d+$/.test(id))));
+  const bestByImdb = new Map<string, PingoraDoc>();
+  if (uniqueIds.length === 0) return bestByImdb;
+
+  const chunks: string[][] = [];
+  for (let i = 0; i < uniqueIds.length; i += 40) {
+    chunks.push(uniqueIds.slice(i, i + 40));
+  }
+
+  const responses = await Promise.all(
+    chunks.map((chunk) => {
+      const filterExpr = encodeURIComponent(`imdb_id:[${chunk.join(',')}]`);
+      const url = `${PINGORA_SEARCH_URL}?q=*&query_by=post_title&filter_by=${filterExpr}&per_page=100&sort_by=sort_by_date:desc`;
+      return fetchJsonWithTimeout<{ hits?: { document?: PingoraDoc }[] }>(url, {
+        Referer: 'https://hdhub4u.fast/',
+      });
+    })
+  );
+
+  for (const res of responses) {
+    for (const hit of res?.hits || []) {
+      const doc = hit?.document;
+      const imdbId = doc?.imdb_id;
+      if (!doc || !imdbId || !doc.permalink) continue;
+
+      let resolvedPermalink = doc.permalink;
+      try {
+        const parsed = new URL(resolvedPermalink);
+        resolvedPermalink = `${activeDomain}${parsed.pathname}`;
+      } catch {
+        if (resolvedPermalink.startsWith('/')) {
+          resolvedPermalink = `${activeDomain}${resolvedPermalink}`;
+        }
+      }
+
+      const candidate: PingoraDoc = { ...doc, permalink: resolvedPermalink };
+      const existing = bestByImdb.get(imdbId);
+      if (!existing || scorePingoraDoc(candidate) > scorePingoraDoc(existing)) {
+        bestByImdb.set(imdbId, candidate);
+      }
+    }
+  }
+
+  return bestByImdb;
+}
+
+/**
+ * Converts Cinemeta recommendation items into playable CatalogItems matched in Pingora,
+ * keeping true 16:9 backdrop art, IMDb ratings, and synopses.
+ */
+export function mergeCinemetaWithPlayable(
+  metas: CinemetaMeta[],
+  playableMap: Map<string, PingoraDoc>
+): CatalogItem[] {
+  const results: CatalogItem[] = [];
+
+  for (const meta of metas) {
+    const imdbId = meta.imdb_id || meta.id;
+    const doc = playableMap.get(imdbId);
+    if (!doc?.permalink) continue;
+
+    const primaryPoster = doc.post_thumbnail || upgradePosterUrl(meta.poster);
+    const secondaryPoster =
+      doc.post_thumbnail && meta.poster ? upgradePosterUrl(meta.poster) : undefined;
+
+    results.push({
+      id: {
+        provider: 'hdhub4u',
+        value: doc.permalink,
+      },
+      title: cleanMovieTitle(meta.name || doc.post_title || ''),
+      mediaType: meta.type === 'series' ? 'series' : 'movie',
+      year: extractCleanYear(meta.year || meta.releaseInfo || doc.post_title),
+      posterUrl: primaryPoster,
+      fallbackPosterUrl: secondaryPoster !== primaryPoster ? secondaryPoster : undefined,
+      backdropUrl: meta.background,
+      rating: meta.imdbRating || (doc.imdb_rating ? String(doc.imdb_rating) : undefined),
+      description: meta.description,
+      availableProviders: ['hdhub4u'],
+    });
+  }
+
+  return results;
+}
+
+/**
+ * Filters a shelf against previously shown items across Home rows so cards never repeat.
+ */
+export function takeUniqueForShelf(
+  items: CatalogItem[],
+  seenKeys: Set<string>,
+  limit = SHELF_LIMIT
+): CatalogItem[] {
+  const picked: CatalogItem[] = [];
+
+  for (const item of items) {
+    const urlKey = `${item.id.provider}:${item.id.value}`;
+    const titleKey = normalizeDedupKey(item.title, item.year);
+    const titleOnlyKey = normalizeDedupKey(item.title);
+    if (seenKeys.has(urlKey) || seenKeys.has(titleKey) || seenKeys.has(titleOnlyKey)) {
+      continue;
+    }
+    seenKeys.add(urlKey);
+    seenKeys.add(titleKey);
+    seenKeys.add(titleOnlyKey);
+    picked.push(item);
+    if (picked.length >= limit) break;
+  }
+
+  return picked;
+}
+
+/**
+ * Fetches curated Cinemeta recommendations + provider feeds in parallel, matches playable
+ * releases via Pingora IMDb batch lookup, and deduplicates across every Home shelf.
+ */
+export async function fetchHomeCuratedFeeds(forceRefresh = false): Promise<HomeCuratedFeeds> {
+  if (!forceRefresh && cachedFeeds && Date.now() - cachedFeeds.timestamp < CACHE_TTL_MS) {
+    return cachedFeeds.data;
+  }
+
+  const [
+    movieTopRes,
+    seriesTopRes,
+    actionRes,
+    thrillerRes,
+    sciFiRes,
+    latestRes,
+    fourKRes,
+    bollywoodRes,
+    domainRes,
+  ] = await Promise.allSettled([
+    fetchCinemetaCatalog('/catalog/movie/top.json'),
+    fetchCinemetaCatalog('/catalog/series/top.json'),
+    fetchCinemetaCatalog('/catalog/movie/top/genre=Action.json'),
+    fetchCinemetaCatalog('/catalog/movie/top/genre=Thriller.json'),
+    fetchCinemetaCatalog('/catalog/movie/top/genre=Sci-Fi.json'),
+    aggregator.browseCategory('all', 1),
+    aggregator.browseCategory('4k', 1),
+    aggregator.browseCategory('bollywood', 1),
+    getActiveHDHub4uDomain(),
+  ]);
+
+  const movieTop = movieTopRes.status === 'fulfilled' ? movieTopRes.value : [];
+  const seriesTop = seriesTopRes.status === 'fulfilled' ? seriesTopRes.value : [];
+  const actionTop = actionRes.status === 'fulfilled' ? actionRes.value : [];
+  const thrillerTop = thrillerRes.status === 'fulfilled' ? thrillerRes.value : [];
+  const sciFiTop = sciFiRes.status === 'fulfilled' ? sciFiRes.value : [];
+  const latestRaw = latestRes.status === 'fulfilled' ? latestRes.value : [];
+  const fourKRaw = fourKRes.status === 'fulfilled' ? fourKRes.value : [];
+  const bollywoodRaw = bollywoodRes.status === 'fulfilled' ? bollywoodRes.value : [];
+  const activeDomain = domainRes.status === 'fulfilled' ? domainRes.value : 'https://hdhub4u.eco';
+
+  const allImdbIds = [...movieTop, ...seriesTop, ...actionTop, ...thrillerTop, ...sciFiTop]
+    .map((m) => m.imdb_id || m.id)
+    .filter(Boolean);
+
+  const playableMap = await matchImdbIdsToPingora(allImdbIds, activeDomain);
+
+  const seenKeys = new Set<string>();
+  const trendingMovies = takeUniqueForShelf(
+    mergeCinemetaWithPlayable(movieTop, playableMap),
+    seenKeys
+  );
+  let popularSeries = takeUniqueForShelf(
+    mergeCinemetaWithPlayable(seriesTop, playableMap),
+    seenKeys
+  );
+  const latestReleases = takeUniqueForShelf(latestRaw, seenKeys);
+  const fourKUhd = takeUniqueForShelf(fourKRaw, seenKeys);
+  const actionThrillers = takeUniqueForShelf(
+    mergeCinemetaWithPlayable([...actionTop, ...thrillerTop], playableMap),
+    seenKeys
+  );
+  const sciFiPicks = takeUniqueForShelf(
+    mergeCinemetaWithPlayable(sciFiTop, playableMap),
+    seenKeys
+  );
+  const bollywoodHindi = takeUniqueForShelf(bollywoodRaw, seenKeys);
+
+  if (popularSeries.length === 0) {
+    const seriesFallback = await aggregator.browseCategory('series', 1).catch(() => []);
+    popularSeries = takeUniqueForShelf(seriesFallback, seenKeys);
+  }
+
+  const data: HomeCuratedFeeds = {
+    trendingMovies,
+    popularSeries,
+    latestReleases,
+    fourKUhd,
+    actionThrillers,
+    sciFiPicks,
+    bollywoodHindi,
+  };
+
+  const hasContent = Object.values(data).some((shelf) => shelf.length > 0);
+  if (hasContent) {
+    cachedFeeds = { timestamp: Date.now(), data };
+  }
+
+  return data;
+}

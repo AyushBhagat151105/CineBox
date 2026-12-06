@@ -8,7 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.Gravity
-import android.view.TextureView
+import android.view.SurfaceView
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
@@ -29,6 +29,7 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.mkv.MatroskaExtractor
@@ -68,7 +69,7 @@ class CineBoxPlayerView(
 
   private val rootContainer = FrameLayout(context)
   private val aspectRatioFrameLayout = AspectRatioFrameLayout(context)
-  private val textureView = TextureView(context)
+  private val surfaceView = SurfaceView(context)
   private val subtitleView = SubtitleView(context)
 
   private val mainHandler = Handler(Looper.getMainLooper())
@@ -142,6 +143,7 @@ class CineBoxPlayerView(
         val ratio =
           (videoSize.width.toFloat() * videoSize.pixelWidthHeightRatio) / videoSize.height.toFloat()
         aspectRatioFrameLayout.setAspectRatio(ratio)
+        post { requestLayout() }
         CineBoxPipBridge.videoWidth = videoSize.width
         CineBoxPipBridge.videoHeight = videoSize.height
         onVideoSizeChanged(
@@ -249,7 +251,7 @@ class CineBoxPlayerView(
 
     aspectRatioFrameLayout.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
     aspectRatioFrameLayout.addView(
-      textureView,
+      surfaceView,
       FrameLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.MATCH_PARENT
@@ -321,14 +323,14 @@ class CineBoxPlayerView(
     val lowMem = isLowMemoryDevice()
     val loadControl = DefaultLoadControl.Builder()
       .setBufferDurationsMs(
-        if (lowMem) 15_000 else 20_000,
-        if (lowMem) 30_000 else 45_000,
-        3_000,
-        8_000
+        if (lowMem) 20_000 else 30_000,
+        if (lowMem) 45_000 else 60_000,
+        1_500,
+        2_500
       )
-      .setTargetBufferBytes(if (lowMem) 20 * 1024 * 1024 else 40 * 1024 * 1024)
+      .setTargetBufferBytes(if (lowMem) 48 * 1024 * 1024 else 96 * 1024 * 1024)
       .setPrioritizeTimeOverSizeThresholds(false)
-      .setBackBuffer(2_000, false)
+      .setBackBuffer(15_000, true)
       .build()
 
     val audioAttributes = AudioAttributes.Builder()
@@ -342,7 +344,8 @@ class CineBoxPlayerView(
       .setHandleAudioBecomingNoisy(true)
       .build()
 
-    player.setVideoTextureView(textureView)
+    player.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+    player.setVideoSurfaceView(surfaceView)
     player.addListener(playerListener)
     exoPlayer = player
   }
@@ -571,7 +574,12 @@ class CineBoxPlayerView(
       }
     }
 
-    val httpFactory = CineBoxHttpDataSource.Factory(userAgent, extraHeaders, allowLinearSkip = disableCueSeek)
+    val httpFactory = CineBoxHttpDataSource.Factory(
+      userAgent = userAgent,
+      defaultHeaders = extraHeaders,
+      allowLinearSkip = disableCueSeek,
+      lowMemory = isLowMemoryDevice()
+    )
     val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
     val extractorsFactory = DefaultExtractorsFactory()
       .setTextTrackTranscodingEnabled(true)
@@ -681,6 +689,7 @@ class CineBoxPlayerView(
       "stretch", "fill" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
       else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
     }
+    post { requestLayout() }
   }
 
   fun selectAudioTrack(groupIndex: Int, trackIndex: Int) = runOnMain {
@@ -757,7 +766,7 @@ class CineBoxPlayerView(
     CineBoxPipBridge.isPlaying = false
     exoPlayer?.let { player ->
       player.removeListener(playerListener)
-      player.clearVideoTextureView(textureView)
+      player.clearVideoSurfaceView(surfaceView)
       player.release()
     }
     exoPlayer = null

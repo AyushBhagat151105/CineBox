@@ -10,7 +10,6 @@ export interface ResponsiveLayout {
   isWide: boolean;
   isCompact: boolean;
   isLandscape: boolean;
-  sidebarWidth: number;
   contentWidth: number;
   numColumns: number;
   cardSpacing: number;
@@ -29,8 +28,7 @@ export function useResponsiveLayout(mobilePadding = 16): ResponsiveLayout {
   const breakpoint: LayoutBreakpoint =
     isTV || width >= 1025 ? 'expanded' : width >= 641 ? 'medium' : 'compact';
   const isWide = isTV || width >= 800;
-  const sidebarWidth = isWide ? 76 : 0;
-  const contentWidth = Math.max(240, width - sidebarWidth);
+  const contentWidth = Math.max(240, width);
   const numColumns = breakpoint === 'expanded' ? (width >= 1150 ? 6 : 5) : breakpoint === 'medium' ? 4 : 3;
   const cardSpacing = isWide ? 14 : 10;
   const horizontalPadding = isWide ? 24 : mobilePadding;
@@ -46,7 +44,6 @@ export function useResponsiveLayout(mobilePadding = 16): ResponsiveLayout {
     isWide,
     isCompact: breakpoint === 'compact',
     isLandscape: width > height,
-    sidebarWidth,
     contentWidth,
     numColumns,
     cardSpacing,

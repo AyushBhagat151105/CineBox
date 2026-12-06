@@ -17,6 +17,7 @@ export interface CatalogItem {
   mediaType: MediaType;
   year?: string;
   posterUrl?: string;
+  fallbackPosterUrl?: string;
   backdropUrl?: string;
   seasonCount?: number;
   rating?: string;

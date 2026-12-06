@@ -1,36 +1,31 @@
 export const THEME = {
   colors: {
-    // Luminous Circuit Theater — Canvas & Low-Alpha Glass Surfaces
-    background: '#05060f', // --color-canvas: midnight canvas
-    tile: '#070811', // --color-tile: ~1% blue-white lift
-    surface: '#090a14', // --color-glass: ~2% translucent panel
-    surfaceElevated: '#10121d', // --color-wash: ~6% raised blue wash
-    surfaceHover: '#161928',
-    border: '#1b1e2a', // --color-edge: subtle blue hairline
-    borderSubtle: 'rgba(186, 207, 247, 0.08)',
-    upperRim: 'rgba(216, 236, 248, 0.20)',
-    capsuleFill: 'rgba(186, 214, 247, 0.06)',
-    capsuleFillActive: 'rgba(186, 214, 247, 0.14)',
-    capsuleBorder: 'rgba(186, 215, 247, 0.14)',
-
-    // Brand Frost & Periwinkle Glint
-    headingLight: '#d8ecf8', // --color-heading-light
-    headingBlue: '#98c0ef', // --color-heading-blue
-    actionInk: '#d1e4fa', // --color-action-ink
-    buttonGlow: '#c2ccff', // --color-button-glow
-    focusOutline: 'rgba(194, 204, 255, 0.36)',
-
-    // Primary / Interactive Demo Accent (per design.md: instrument demos & active highlights)
-    primary: '#c2ccff',
-    demoPurple: '#663af3', // --color-demo-purple
-    primaryMuted: 'rgba(186, 214, 247, 0.08)',
-    primaryGlow: 'rgba(174, 207, 242, 0.24)',
-
-    // Typography Hierarchy
-    text: '#d8ecf8',
-    textQuote: '#c7d3ea', // --color-quote
-    textSecondary: '#9da7ba', // --color-body
-    textMuted: '#81899b', // --color-muted
+    background: '#171a20',
+    tile: '#1c2026',
+    surface: '#20242a',
+    surfaceElevated: '#292d34',
+    surfaceHover: '#333840',
+    border: '#45494f',
+    borderSubtle: '#34383e',
+    upperRim: 'transparent',
+    capsuleFill: '#22262d',
+    capsuleFillActive: '#383329',
+    capsuleBorder: '#525251',
+    headingLight: '#ede9df',
+    headingBlue: '#f6c752',
+    actionInk: '#ede9df',
+    buttonGlow: '#f6c752',
+    focusOutline: '#f6c752',
+    primary: '#f6c752',
+    demoPurple: '#675734',
+    primaryMuted: '#373329',
+    primaryGlow: 'transparent',
+    text: '#ede9df',
+    textQuote: '#dbd6cb',
+    textSecondary: '#c5c1b8',
+    textMuted: '#aba9a4',
+    scrim: 'rgba(12, 14, 18, 0.86)',
+    scrimSoft: 'rgba(23, 26, 32, 0.72)',
 
     // Semantic Status
     gold: '#eab308',

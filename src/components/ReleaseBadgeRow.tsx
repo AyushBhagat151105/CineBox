@@ -10,7 +10,7 @@ interface ReleaseBadgeRowProps {
 }
 
 export const ReleaseBadgeRow: React.FC<ReleaseBadgeRowProps> = React.memo(
-  ({ releaseName, maxTags = 3, excludeResolutions = false }) => {
+  function ReleaseBadgeRow({ releaseName, maxTags = 3, excludeResolutions = false }) {
     if (!releaseName) return null;
 
     const { tags } = parseReleaseTags(releaseName);
@@ -56,7 +56,7 @@ const styles = StyleSheet.create({
     borderColor: THEME.colors.border,
   },
   badgeHighlight: {
-    borderColor: 'rgba(194, 204, 255, 0.28)',
+    borderColor: THEME.colors.primary,
   },
   textBase: {
     color: THEME.colors.textSecondary,

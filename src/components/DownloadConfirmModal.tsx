@@ -59,7 +59,7 @@ export const DownloadConfirmModal: React.FC<DownloadConfirmModalProps> = ({
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <FrostHeading size={19} lineHeight={24}>
-            Save to Vault
+            Save to Library
           </FrostHeading>
           <Text style={styles.headerSub}>Offline print storage verification</Text>
         </View>
@@ -110,7 +110,7 @@ export const DownloadConfirmModal: React.FC<DownloadConfirmModalProps> = ({
 
       <LuminousGlassCard tone="tile" style={styles.storageBox}>
         <View style={styles.storageTop}>
-          <Text style={styles.storageLabel}>Phone storage</Text>
+          <Text style={styles.storageLabel}>Device storage</Text>
           <Text style={styles.storageFree}>{freeSpaceText} free</Text>
         </View>
         <ScaleProgressBar
@@ -139,6 +139,7 @@ export const DownloadConfirmModal: React.FC<DownloadConfirmModalProps> = ({
         <GlowingCapsule
           variant="primary"
           size="lg"
+          hasTVPreferredFocus
           icon={isStarting ? undefined : 'download-outline'}
           label={isStarting ? 'Preparing...' : 'Allow & Save'}
           disabled={!hasEnoughSpace || isStarting}

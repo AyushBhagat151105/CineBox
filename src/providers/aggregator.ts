@@ -39,19 +39,10 @@ export class AggregatorService {
 
   // 1. Federated Search across all providers concurrently
   async searchAll(query: string): Promise<CatalogItem[]> {
-    const searchPromises = Array.from(this.providers.values()).map(async (p) => {
-      try {
-        return await p.search(query);
-      } catch (err) {
-        console.warn(`[Aggregator] Provider ${p.name} search failed:`, err);
-        return [];
-      }
-    });
-
-    const results = await Promise.all(searchPromises);
-    const flat = results.flat();
-
-    return this.deduplicateCatalog(flat);
+    const results = await Promise.allSettled(Array.from(this.providers.values(), provider => provider.search(query)));
+    const available = results.filter(result => result.status === 'fulfilled');
+    if (!available.length) throw new Error('Search providers unavailable');
+    return this.deduplicateCatalog(available.flatMap(result => result.value));
   }
 
   // 2. Fetch all releases across providers for a given title
@@ -317,7 +308,9 @@ export class AggregatorService {
       }
       case 'series': {
         if (fourk) {
-          const req = hasGenre ? fourk.search(fourkQuery, page) : fourk.browse(page);
+          const req = hasGenre
+            ? fourk.search(`${fourkQuery} season`, page)
+            : fourk.search('season', page);
           promises.push(req.then((items) => items.filter((i) => i.mediaType === 'series')));
         }
         if (hdhub) {
@@ -331,7 +324,7 @@ export class AggregatorService {
       }
       case '4k': {
         if (fourk) {
-          promises.push(hasGenre ? fourk.search(fourkQuery, page) : fourk.browse(page));
+          promises.push(fourk.search(hasGenre ? `${fourkQuery} 4k` : '4k', page));
         }
         if (hdhub) {
           promises.push(hdhub.search(hasGenre ? `${hdhubQuery} 4k` : '4k', page));

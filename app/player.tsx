@@ -986,6 +986,7 @@ export default function PlayerScreen() {
           errorState={errorState}
           gestureFeedback={gestureFeedback}
           displayPositionSec={previewMs === null ? displayPositionSec : Math.floor(previewMs / 1000)}
+          previewMs={previewMs}
           onTimelineBlur={() => {
             cancelPreview();
             resetHudTimer(false);

@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
   ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 import Animated, { type SharedValue, useAnimatedStyle } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { THEME } from '@/constants/theme';
 import { formatClockTime } from '@/utils';
 import { PlayerSeekBar } from './PlayerSeekBar';
 import { TrackDrawerTab } from './TrackSelectorModal';
@@ -42,6 +43,7 @@ interface PlayerHudOverlayProps {
   gestureFeedback: GestureFeedbackState | null;
   displayPositionSec: number;
   displayDurationSec: number;
+  previewMs?: number | null;
   hudOpacitySV: SharedValue<number>;
   positionMsSV: SharedValue<number>;
   durationMsSV: SharedValue<number>;
@@ -88,6 +90,7 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
   gestureFeedback,
   displayPositionSec,
   displayDurationSec,
+  previewMs = null,
   hudOpacitySV,
   positionMsSV,
   durationMsSV,
@@ -117,11 +120,14 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
     opacity: hudOpacitySV.value,
   }));
 
+  const remainingSec = Math.max(0, displayDurationSec - displayPositionSec);
+  const remotePreviewSec = previewMs !== null ? Math.floor(previewMs / 1000) : null;
+
   if (errorState) {
     return (
       <View style={styles.errorBackdrop}>
         <View style={styles.errorCard}>
-          <Ionicons name="alert-circle" size={38} color="#f2637b" />
+          <Ionicons name="alert-circle" size={38} color={THEME.colors.error} />
           <Text style={styles.errorTitle}>
             {errorState.isCodecError ? 'Hardware Decoder Issue' : 'Stream Playback Error'}
           </Text>
@@ -133,9 +139,9 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
               onFocus={() => setFocusedBtn('err_ext')}
               onBlur={() => setFocusedBtn(null)}
               onPress={onOpenExternalPlayer}
-              style={[styles.errPrimaryBtn, focusedBtn === 'err_ext' && styles.focusedRing]}>
-              <Ionicons name="open-outline" size={15} color="#d8ecf8" />
-              <Text style={styles.errBtnText}>Open External</Text>
+              style={[styles.errPrimaryBtn, focusedBtn === 'err_ext' && styles.focusedPrimaryRing]}>
+              <Ionicons name="open-outline" size={16} color={THEME.colors.background} />
+              <Text style={styles.errPrimaryText}>Open External</Text>
             </Pressable>
             <Pressable
               focusable
@@ -143,7 +149,7 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
               onBlur={() => setFocusedBtn(null)}
               onPress={onRetryStream}
               style={[styles.errSecondaryBtn, focusedBtn === 'err_retry' && styles.focusedRing]}>
-              <Ionicons name="refresh" size={15} color="#d1e4fa" />
+              <Ionicons name="refresh" size={16} color={THEME.colors.text} />
               <Text style={styles.errBtnText}>Retry</Text>
             </Pressable>
             <Pressable
@@ -162,7 +168,6 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-      {/* Gesture Feedback Pill */}
       {gestureFeedback && (
         <View pointerEvents="none" style={styles.feedbackContainer}>
           <View style={styles.feedbackPill}>
@@ -171,28 +176,26 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
                 gestureFeedback.type === 'brightness'
                   ? 'sunny'
                   : gestureFeedback.type === 'volume'
-                  ? 'volume-high'
-                  : gestureFeedback.type === 'seek_back'
-                  ? 'play-back'
-                  : 'play-forward'
+                    ? 'volume-high'
+                    : gestureFeedback.type === 'seek_back'
+                      ? 'play-back'
+                      : 'play-forward'
               }
               size={20}
-              color="#ffffff"
+              color={THEME.colors.primary}
             />
             <Text style={styles.feedbackText}>{gestureFeedback.label}</Text>
           </View>
         </View>
       )}
 
-      {/* Center Buffering Indicator (visible even when HUD hidden) */}
       {isBuffering && (
         <View pointerEvents="none" style={styles.centerBuffering}>
-          <ActivityIndicator size="large" color="#98c0ef" />
+          <ActivityIndicator size="large" color={THEME.colors.primary} />
         </View>
       )}
 
-      {/* Locked State Pill */}
-      {isTV && !hudVisible ? (
+      {isTV && !hudVisible && upNextSecondsLeft === null ? (
         <Pressable
           style={StyleSheet.absoluteFill}
           accessibilityLabel="Show playback controls"
@@ -207,12 +210,14 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
           pointerEvents={hudVisible ? 'box-none' : 'none'}>
           <Pressable
             focusable
+            accessibilityRole="button"
+            accessibilityLabel="Unlock screen controls"
             onPress={() => {
               onToggleLock();
               onInteraction();
             }}
             style={styles.unlockPill}>
-            <Ionicons name="lock-closed" size={16} color="#ffffff" />
+            <Ionicons name="lock-closed" size={16} color={THEME.colors.primary} />
             <Text style={styles.unlockText}>Screen Locked · Tap to Unlock</Text>
           </Pressable>
         </Animated.View>
@@ -234,6 +239,8 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
             <View style={styles.topLeft}>
               <Pressable
                 focusable
+                accessibilityRole="button"
+                accessibilityLabel="Back"
                 onFocus={() => {
                   setFocusedBtn('back');
                   onInteraction();
@@ -241,7 +248,7 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
                 onBlur={() => setFocusedBtn(null)}
                 onPress={onBack}
                 style={[styles.iconCircle, focusedBtn === 'back' && styles.focusedRing]}>
-                <Ionicons name="arrow-back" size={20} color="#ffffff" />
+                <Ionicons name="arrow-back" size={20} color={THEME.colors.text} />
               </Pressable>
 
               <View style={styles.titleBlock}>
@@ -259,6 +266,8 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
             <View style={styles.topRight}>
               <Pressable
                 focusable
+                accessibilityRole="button"
+                accessibilityLabel="Cycle aspect ratio"
                 onFocus={() => {
                   setFocusedBtn('fit');
                   onInteraction();
@@ -269,7 +278,7 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
                   onInteraction();
                 }}
                 style={[styles.topPillBtn, focusedBtn === 'fit' && styles.focusedRing]}>
-                <Ionicons name="scan-outline" size={14} color="#ffffff" />
+                <Ionicons name="scan-outline" size={15} color={THEME.colors.text} />
                 <Text style={styles.topPillText}>
                   {resizeMode === 'cover' ? 'FILL' : resizeMode === 'stretch' ? 'STRETCH' : 'FIT'}
                 </Text>
@@ -278,6 +287,8 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
               {pipSupported && !isTV && (
                 <Pressable
                   focusable
+                  accessibilityRole="button"
+                  accessibilityLabel="Picture in Picture"
                   onFocus={() => {
                     setFocusedBtn('pip');
                     onInteraction();
@@ -285,12 +296,14 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
                   onBlur={() => setFocusedBtn(null)}
                   onPress={onEnterPip}
                   style={[styles.iconCircle, focusedBtn === 'pip' && styles.focusedRing]}>
-                  <Ionicons name="browsers-outline" size={18} color="#ffffff" />
+                  <Ionicons name="browsers-outline" size={18} color={THEME.colors.text} />
                 </Pressable>
               )}
 
               <Pressable
                 focusable
+                accessibilityRole="button"
+                accessibilityLabel="Open in external player"
                 onFocus={() => {
                   setFocusedBtn('ext');
                   onInteraction();
@@ -298,13 +311,15 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
                 onBlur={() => setFocusedBtn(null)}
                 onPress={onOpenExternalPlayer}
                 style={[styles.topPillBtn, focusedBtn === 'ext' && styles.focusedRing]}>
-                <Ionicons name="open-outline" size={14} color="#ffffff" />
+                <Ionicons name="open-outline" size={15} color={THEME.colors.text} />
                 <Text style={styles.topPillText}>VLC / EXT</Text>
               </Pressable>
 
               {!isTV && (
                 <Pressable
                   focusable
+                  accessibilityRole="button"
+                  accessibilityLabel="Lock controls"
                   onFocus={() => {
                     setFocusedBtn('lock');
                     onInteraction();
@@ -315,7 +330,7 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
                     onInteraction();
                   }}
                   style={[styles.iconCircle, focusedBtn === 'lock' && styles.focusedRing]}>
-                  <Ionicons name="lock-open-outline" size={18} color="#ffffff" />
+                  <Ionicons name="lock-open-outline" size={18} color={THEME.colors.text} />
                 </Pressable>
               )}
             </View>
@@ -326,6 +341,8 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
             <Pressable
               focusable
               disabled={!isSeekable}
+              accessibilityRole="button"
+              accessibilityLabel={`Rewind ${skipSeconds} seconds`}
               onFocus={() => {
                 setFocusedBtn('rew');
                 onInteraction();
@@ -340,13 +357,15 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
                 !isSeekable && styles.disabledControl,
                 focusedBtn === 'rew' && styles.focusedRing,
               ]}>
-              <Ionicons name="play-back" size={24} color="#ffffff" />
+              <Ionicons name="play-back" size={24} color={THEME.colors.text} />
               <Text style={styles.skipBadgeText}>{skipSeconds}s</Text>
             </Pressable>
 
             <Pressable
               focusable
               hasTVPreferredFocus={isTV}
+              accessibilityRole="button"
+              accessibilityLabel={isPlaying ? 'Pause' : 'Play'}
               onFocus={() => {
                 setFocusedBtn('play');
                 onInteraction();
@@ -360,7 +379,7 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
               <Ionicons
                 name={isPlaying ? 'pause' : 'play'}
                 size={32}
-                color="#ffffff"
+                color={THEME.colors.text}
                 style={!isPlaying ? { marginLeft: 3 } : undefined}
               />
             </Pressable>
@@ -368,6 +387,8 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
             <Pressable
               focusable
               disabled={!isSeekable}
+              accessibilityRole="button"
+              accessibilityLabel={`Forward ${skipSeconds} seconds`}
               onFocus={() => {
                 setFocusedBtn('fwd');
                 onInteraction();
@@ -382,24 +403,40 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
                 !isSeekable && styles.disabledControl,
                 focusedBtn === 'fwd' && styles.focusedRing,
               ]}>
-              <Ionicons name="play-forward" size={24} color="#ffffff" />
+              <Ionicons name="play-forward" size={24} color={THEME.colors.text} />
               <Text style={styles.skipBadgeText}>{skipSeconds}s</Text>
             </Pressable>
           </View>
 
-          {/* Bottom Scrubber & Track Drawers */}
+          {/* Bottom Scrubber & Grouped Controls */}
           <View style={styles.bottomBar}>
             <View style={styles.timeRow}>
-              <Text style={styles.timeText}>{formatClockTime(displayPositionSec)}</Text>
+              <View style={[styles.timeBadge, remotePreviewSec !== null && styles.timeBadgePreview]}>
+                <Text style={styles.timeText}>{formatClockTime(displayPositionSec)}</Text>
+              </View>
+
               {isTV && isSeekable && (
-                <Text style={styles.timeText}>{focusedBtn === 'timeline'
-                  ? 'Hold Left or Right · Select to jump · Back to cancel'
-                  : 'Focus the timeline to jump'}</Text>
+                <View style={styles.hintBadge}>
+                  <Text style={styles.hintText}>
+                    {focusedBtn === 'timeline'
+                      ? 'Hold Left or Right · Select to jump · Back to cancel'
+                      : 'Press Down to scrub timeline'}
+                  </Text>
+                </View>
               )}
               {!isSeekable && (
-                <Text style={styles.unseekableWarn}>Seek unavailable</Text>
+                <View style={styles.hintBadge}>
+                  <Text style={styles.unseekableWarn}>Seek unavailable</Text>
+                </View>
               )}
-              <Text style={styles.timeText}>{formatClockTime(displayDurationSec)}</Text>
+
+              <View style={styles.timeBadge}>
+                <Text style={styles.timeText}>
+                  {displayDurationSec > 0
+                    ? `-${formatClockTime(remainingSec)} · ${formatClockTime(displayDurationSec)}`
+                    : formatClockTime(displayDurationSec)}
+                </Text>
+              </View>
             </View>
 
             <View>
@@ -410,6 +447,7 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
                 scrubMsSV={scrubMsSV}
                 isScrubbingSV={isScrubbingSV}
                 isSeekable={isSeekable}
+                remotePreviewSec={remotePreviewSec}
                 onSeekCommit={onSeekCommit}
                 onInteraction={onInteraction}
               />
@@ -419,10 +457,16 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
                   accessibilityRole="adjustable"
                   accessibilityLabel="Movie timeline"
                   focusable
-                  onFocus={() => { setFocusedBtn('timeline'); onInteraction(); }}
-                  onBlur={() => { setFocusedBtn(null); onTimelineBlur(); }}
+                  onFocus={() => {
+                    setFocusedBtn('timeline');
+                    onInteraction();
+                  }}
+                  onBlur={() => {
+                    setFocusedBtn(null);
+                    onTimelineBlur();
+                  }}
                   onPress={onTimelineSelect}
-                  style={[StyleSheet.absoluteFill, focusedBtn === 'timeline' && styles.focusedRing]}
+                  style={[styles.timelineFocusBox, focusedBtn === 'timeline' && styles.focusedRing]}
                 />
               )}
             </View>
@@ -430,6 +474,8 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
             <View style={styles.bottomActions}>
               <Pressable
                 focusable
+                accessibilityRole="button"
+                accessibilityLabel={`Audio tracks (${audioCount})`}
                 onFocus={() => {
                   setFocusedBtn('audio');
                   onInteraction();
@@ -437,12 +483,14 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
                 onBlur={() => setFocusedBtn(null)}
                 onPress={() => onOpenDrawer('audio')}
                 style={[styles.drawerBtn, focusedBtn === 'audio' && styles.focusedRing]}>
-                <Ionicons name="volume-high-outline" size={16} color="#ffffff" />
+                <Ionicons name="volume-high-outline" size={16} color={THEME.colors.text} />
                 <Text style={styles.drawerBtnText}>Audio ({audioCount})</Text>
               </Pressable>
 
               <Pressable
                 focusable
+                accessibilityRole="button"
+                accessibilityLabel={`Subtitles (${subtitleCount})`}
                 onFocus={() => {
                   setFocusedBtn('subs');
                   onInteraction();
@@ -450,47 +498,40 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
                 onBlur={() => setFocusedBtn(null)}
                 onPress={() => onOpenDrawer('subtitles')}
                 style={[styles.drawerBtn, focusedBtn === 'subs' && styles.focusedRing]}>
-                <Ionicons name="chatbox-ellipses-outline" size={16} color="#ffffff" />
+                <Ionicons name="chatbox-ellipses-outline" size={16} color={THEME.colors.text} />
                 <Text style={styles.drawerBtnText}>Subtitles ({subtitleCount})</Text>
               </Pressable>
 
               <Pressable
                 focusable
+                accessibilityRole="button"
+                accessibilityLabel="Quality, mirrors and speed controls"
                 onFocus={() => {
-                  setFocusedBtn('streams');
+                  setFocusedBtn('controls');
                   onInteraction();
                 }}
                 onBlur={() => setFocusedBtn(null)}
                 onPress={() => onOpenDrawer('streams')}
-                style={[styles.drawerBtn, focusedBtn === 'streams' && styles.focusedRing]}>
-                <Ionicons name="layers-outline" size={16} color="#ffffff" />
-                <Text style={styles.drawerBtnText}>Quality & Mirrors</Text>
-              </Pressable>
-
-              <Pressable
-                focusable
-                onFocus={() => {
-                  setFocusedBtn('speed');
-                  onInteraction();
-                }}
-                onBlur={() => setFocusedBtn(null)}
-                onPress={() => onOpenDrawer('playback')}
-                style={[styles.drawerBtn, focusedBtn === 'speed' && styles.focusedRing]}>
-                <Ionicons name="speedometer-outline" size={16} color="#ffffff" />
-                <Text style={styles.drawerBtnText}>{playbackSpeed}x</Text>
+                style={[styles.drawerBtn, focusedBtn === 'controls' && styles.focusedRing]}>
+                <Ionicons name="options-outline" size={16} color={THEME.colors.text} />
+                <Text style={styles.drawerBtnText}>
+                  Quality & Controls{playbackSpeed !== 1 ? ` · ${playbackSpeed}x` : ''}
+                </Text>
               </Pressable>
 
               {hasNextEpisode && (
                 <Pressable
                   focusable
+                  accessibilityRole="button"
+                  accessibilityLabel="Next episode"
                   onFocus={() => {
                     setFocusedBtn('next');
                     onInteraction();
                   }}
                   onBlur={() => setFocusedBtn(null)}
                   onPress={onPlayNextEpisode}
-                  style={[styles.nextEpBtn, focusedBtn === 'next' && styles.focusedRing]}>
-                  <Ionicons name="play-skip-forward" size={14} color="#d8ecf8" />
+                  style={[styles.nextEpBtn, focusedBtn === 'next' && styles.focusedPrimaryRing]}>
+                  <Ionicons name="play-skip-forward" size={15} color={THEME.colors.background} />
                   <Text style={styles.nextEpBtnText}>Next Ep</Text>
                 </Pressable>
               )}
@@ -499,7 +540,6 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
         </Animated.View>
       )}
 
-      {/* Up Next Overlay Card */}
       {upNextSecondsLeft !== null && hasNextEpisode && (
         <View style={styles.upNextCard}>
           <Text style={styles.upNextLabel}>UP NEXT IN {upNextSecondsLeft}s</Text>
@@ -509,6 +549,8 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
           <View style={styles.upNextActions}>
             <Pressable
               focusable
+              accessibilityRole="button"
+              accessibilityLabel="Cancel up next"
               onFocus={() => setFocusedBtn('up_cancel')}
               onBlur={() => setFocusedBtn(null)}
               onPress={onCancelUpNext}
@@ -518,11 +560,13 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
             <Pressable
               focusable
               hasTVPreferredFocus={isTV}
+              accessibilityRole="button"
+              accessibilityLabel="Play next episode now"
               onFocus={() => setFocusedBtn('up_play')}
               onBlur={() => setFocusedBtn(null)}
               onPress={onPlayNextEpisode}
-              style={[styles.upNextPlayBtn, focusedBtn === 'up_play' && styles.focusedRing]}>
-              <Ionicons name="play" size={13} color="#d8ecf8" />
+              style={[styles.upNextPlayBtn, focusedBtn === 'up_play' && styles.focusedPrimaryRing]}>
+              <Ionicons name="play" size={14} color={THEME.colors.background} />
               <Text style={styles.upNextPlayText}>Play Now</Text>
             </Pressable>
           </View>
@@ -535,7 +579,7 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
 const styles = StyleSheet.create({
   hudContainer: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(5, 6, 15, 0.45)',
+    backgroundColor: 'rgba(12, 14, 18, 0.52)',
     justifyContent: 'space-between',
   },
   topBar: {
@@ -547,7 +591,7 @@ const styles = StyleSheet.create({
   topLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
     flex: 1,
   },
   topRight: {
@@ -556,42 +600,42 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   iconCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(16, 18, 29, 0.78)',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(23, 26, 32, 0.88)',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(186, 215, 247, 0.16)',
+    borderWidth: 2,
+    borderColor: THEME.colors.border,
   },
   topPillBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 12,
-    height: 36,
-    borderRadius: 9999,
-    backgroundColor: 'rgba(16, 18, 29, 0.78)',
-    borderWidth: 1,
-    borderColor: 'rgba(186, 215, 247, 0.16)',
+    gap: 6,
+    paddingHorizontal: 14,
+    height: 44,
+    borderRadius: 6,
+    backgroundColor: 'rgba(23, 26, 32, 0.88)',
+    borderWidth: 2,
+    borderColor: THEME.colors.border,
   },
   topPillText: {
-    color: '#d1e4fa',
-    fontSize: 11.5,
+    color: THEME.colors.text,
+    fontSize: 12.5,
     fontWeight: '600',
   },
   titleBlock: {
     flex: 1,
   },
   titleText: {
-    color: '#d8ecf8',
-    fontSize: 15,
+    color: THEME.colors.text,
+    fontSize: 16.5,
     fontWeight: '600',
   },
   subTitleText: {
-    color: '#9da7ba',
-    fontSize: 11.5,
+    color: THEME.colors.textSecondary,
+    fontSize: 12.5,
     fontWeight: '500',
   },
   centerRow: {
@@ -601,93 +645,122 @@ const styles = StyleSheet.create({
     gap: 44,
   },
   transportBtn: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: 'rgba(9, 10, 20, 0.78)',
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: 'rgba(23, 26, 32, 0.88)',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(186, 215, 247, 0.18)',
+    borderWidth: 2,
+    borderColor: THEME.colors.border,
   },
   skipBadgeText: {
-    color: '#d1e4fa',
-    fontSize: 10,
+    color: THEME.colors.text,
+    fontSize: 11,
     fontWeight: '700',
     marginTop: 1,
     fontVariant: ['tabular-nums'],
   },
   playPauseBtn: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    backgroundColor: 'rgba(16, 18, 29, 0.88)',
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: 'rgba(23, 26, 32, 0.92)',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: 'rgba(194, 204, 255, 0.38)',
+    borderWidth: 2,
+    borderColor: THEME.colors.border,
   },
   disabledControl: {
     opacity: 0.4,
   },
   bottomBar: {
-    gap: 6,
+    gap: 8,
   },
   timeRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
+  },
+  timeBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 4,
+    backgroundColor: 'rgba(23, 26, 32, 0.88)',
+    borderWidth: 1,
+    borderColor: THEME.colors.borderSubtle,
+  },
+  timeBadgePreview: {
+    borderColor: THEME.colors.primary,
   },
   timeText: {
-    color: '#d8ecf8',
-    fontSize: 12,
+    color: THEME.colors.text,
+    fontSize: 13.5,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
+  hintBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 4,
+    backgroundColor: 'rgba(23, 26, 32, 0.82)',
+  },
+  hintText: {
+    color: THEME.colors.textSecondary,
+    fontSize: 12.5,
+    fontWeight: '500',
+  },
   unseekableWarn: {
-    color: '#e5a93b',
-    fontSize: 11,
+    color: THEME.colors.warning,
+    fontSize: 12,
     fontWeight: '600',
+  },
+  timelineFocusBox: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: 'transparent',
   },
   bottomActions: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
     marginTop: 2,
   },
   drawerBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    height: 36,
-    borderRadius: 9999,
-    backgroundColor: 'rgba(16, 18, 29, 0.8)',
-    borderWidth: 1,
-    borderColor: 'rgba(186, 215, 247, 0.16)',
+    gap: 7,
+    paddingHorizontal: 14,
+    height: 46,
+    borderRadius: 6,
+    backgroundColor: 'rgba(23, 26, 32, 0.9)',
+    borderWidth: 2,
+    borderColor: THEME.colors.border,
   },
   drawerBtnText: {
-    color: '#d1e4fa',
-    fontSize: 12,
+    color: THEME.colors.text,
+    fontSize: 13.5,
     fontWeight: '600',
   },
   nextEpBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 14,
-    height: 36,
-    borderRadius: 9999,
-    backgroundColor: 'rgba(186, 214, 247, 0.14)',
+    gap: 6,
+    paddingHorizontal: 16,
+    height: 46,
+    borderRadius: 6,
+    backgroundColor: THEME.colors.primary,
     marginLeft: 'auto',
-    borderWidth: 1,
-    borderColor: 'rgba(194, 204, 255, 0.34)',
+    borderWidth: 2,
+    borderColor: 'transparent',
   },
   nextEpBtnText: {
-    color: '#d8ecf8',
-    fontSize: 12,
-    fontWeight: '600',
+    color: THEME.colors.background,
+    fontSize: 13.5,
+    fontWeight: '700',
   },
   centerBuffering: {
     ...StyleSheet.absoluteFill,
@@ -705,16 +778,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(9, 10, 20, 0.9)',
+    backgroundColor: 'rgba(23, 26, 32, 0.94)',
     paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: 9999,
+    paddingVertical: 10,
+    borderRadius: 6,
     borderWidth: 1,
-    borderColor: 'rgba(216, 236, 248, 0.2)',
+    borderColor: THEME.colors.border,
   },
   feedbackText: {
-    color: '#d8ecf8',
-    fontSize: 14,
+    color: THEME.colors.text,
+    fontSize: 15,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
@@ -729,39 +802,39 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 16,
-    height: 38,
-    borderRadius: 9999,
-    backgroundColor: 'rgba(9, 10, 20, 0.9)',
+    height: 44,
+    borderRadius: 6,
+    backgroundColor: 'rgba(23, 26, 32, 0.92)',
     borderWidth: 1,
-    borderColor: 'rgba(216, 236, 248, 0.2)',
+    borderColor: THEME.colors.border,
   },
   unlockText: {
-    color: '#d1e4fa',
-    fontSize: 12.5,
+    color: THEME.colors.text,
+    fontSize: 13,
     fontWeight: '600',
   },
   upNextCard: {
     position: 'absolute',
     right: 22,
-    bottom: 84,
-    width: 248,
-    padding: 15,
-    borderRadius: 20,
-    backgroundColor: 'rgba(9, 10, 20, 0.95)',
+    bottom: 92,
+    width: 268,
+    padding: 16,
+    borderRadius: 8,
+    backgroundColor: THEME.colors.surface,
     borderWidth: 1,
-    borderColor: 'rgba(216, 236, 248, 0.2)',
-    gap: 6,
+    borderColor: THEME.colors.border,
+    gap: 8,
   },
   upNextLabel: {
-    color: '#98c0ef',
-    fontSize: 10.5,
-    fontWeight: '600',
+    color: THEME.colors.primary,
+    fontSize: 11.5,
+    fontWeight: '700',
     letterSpacing: 0.4,
     fontVariant: ['tabular-nums'],
   },
   upNextTitle: {
-    color: '#d8ecf8',
-    fontSize: 13.5,
+    color: THEME.colors.text,
+    fontSize: 14.5,
     fontWeight: '600',
   },
   upNextActions: {
@@ -771,69 +844,69 @@ const styles = StyleSheet.create({
   },
   upNextCancelBtn: {
     flex: 1,
-    height: 34,
-    borderRadius: 9999,
-    backgroundColor: '#10121d',
+    height: 44,
+    borderRadius: 6,
+    backgroundColor: THEME.colors.tile,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#1b1e2a',
+    borderWidth: 2,
+    borderColor: THEME.colors.borderSubtle,
   },
   upNextCancelText: {
-    color: '#9da7ba',
-    fontSize: 12,
+    color: THEME.colors.textSecondary,
+    fontSize: 13,
     fontWeight: '600',
   },
   upNextPlayBtn: {
     flex: 1.2,
     flexDirection: 'row',
     gap: 5,
-    height: 34,
-    borderRadius: 9999,
-    backgroundColor: 'rgba(186, 214, 247, 0.14)',
+    height: 44,
+    borderRadius: 6,
+    backgroundColor: THEME.colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(194, 204, 255, 0.36)',
+    borderWidth: 2,
+    borderColor: 'transparent',
   },
   upNextPlayText: {
-    color: '#d8ecf8',
-    fontSize: 12,
-    fontWeight: '600',
+    color: THEME.colors.background,
+    fontSize: 13,
+    fontWeight: '700',
   },
   errorBackdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(5, 6, 15, 0.94)',
+    backgroundColor: THEME.colors.scrim,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
   },
   errorCard: {
     width: '90%',
-    maxWidth: 420,
-    backgroundColor: '#090a14',
-    borderRadius: 24,
+    maxWidth: 440,
+    backgroundColor: THEME.colors.surface,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#1b1e2a',
+    borderColor: THEME.colors.border,
     padding: 22,
     alignItems: 'center',
     gap: 10,
   },
   errorTitle: {
-    color: '#d8ecf8',
-    fontSize: 17,
+    color: THEME.colors.text,
+    fontSize: 18,
     fontWeight: '600',
   },
   errorMsg: {
-    color: '#9da7ba',
-    fontSize: 13,
+    color: THEME.colors.textSecondary,
+    fontSize: 13.5,
     textAlign: 'center',
   },
   errorActions: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
-    gap: 8,
+    gap: 10,
     marginTop: 8,
   },
   errPrimaryBtn: {
@@ -841,30 +914,39 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 16,
-    height: 38,
-    borderRadius: 9999,
-    backgroundColor: 'rgba(186, 214, 247, 0.14)',
-    borderWidth: 1,
-    borderColor: 'rgba(194, 204, 255, 0.36)',
+    height: 46,
+    borderRadius: 6,
+    backgroundColor: THEME.colors.primary,
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  errPrimaryText: {
+    color: THEME.colors.background,
+    fontSize: 14,
+    fontWeight: '700',
   },
   errSecondaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 14,
-    height: 38,
-    borderRadius: 9999,
-    backgroundColor: '#10121d',
-    borderWidth: 1,
-    borderColor: '#1b1e2a',
+    height: 46,
+    borderRadius: 6,
+    backgroundColor: THEME.colors.tile,
+    borderWidth: 2,
+    borderColor: THEME.colors.border,
   },
   errBtnText: {
-    color: '#d1e4fa',
-    fontSize: 13,
+    color: THEME.colors.text,
+    fontSize: 14,
     fontWeight: '600',
   },
   focusedRing: {
-    borderColor: '#c2ccff',
+    borderColor: THEME.colors.primary,
+    borderWidth: 2,
+  },
+  focusedPrimaryRing: {
+    borderColor: THEME.colors.text,
     borderWidth: 2,
   },
 });

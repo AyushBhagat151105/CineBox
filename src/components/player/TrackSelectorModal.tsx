@@ -1,15 +1,17 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   Modal,
-  View,
-  Text,
-  StyleSheet,
+  Platform,
   Pressable,
   ScrollView,
+  StyleSheet,
+  Text,
   TextInput,
-  ActivityIndicator,
+  View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { THEME } from '@/constants/theme';
 import { Release } from '@/types';
 import {
   type NativeAudioTrack,
@@ -96,7 +98,6 @@ export const TrackSelectorModal: React.FC<TrackSelectorModalProps> = ({
       <View style={styles.backdrop}>
         <Pressable style={styles.backdropDismiss} onPress={onClose} />
         <View style={styles.sheet}>
-          {/* Header */}
           <View style={styles.header}>
             <View style={styles.tabsRow}>
               {(
@@ -113,6 +114,9 @@ export const TrackSelectorModal: React.FC<TrackSelectorModalProps> = ({
                   <Pressable
                     key={tab.id}
                     focusable
+                    hasTVPreferredFocus={Platform.isTV && active}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: active }}
                     onFocus={() => setFocusedKey(`tab_${tab.id}`)}
                     onBlur={() => setFocusedKey(null)}
                     onPress={() => setActiveTab(tab.id)}
@@ -123,8 +127,8 @@ export const TrackSelectorModal: React.FC<TrackSelectorModalProps> = ({
                     ]}>
                     <Ionicons
                       name={tab.icon}
-                      size={14}
-                      color={active || focused ? '#d8ecf8' : '#81899b'}
+                      size={15}
+                      color={active ? THEME.colors.primary : focused ? THEME.colors.text : THEME.colors.textMuted}
                     />
                     <Text
                       style={[
@@ -140,15 +144,16 @@ export const TrackSelectorModal: React.FC<TrackSelectorModalProps> = ({
 
             <Pressable
               focusable
+              accessibilityRole="button"
+              accessibilityLabel="Close controls"
               onFocus={() => setFocusedKey('close')}
               onBlur={() => setFocusedKey(null)}
               onPress={onClose}
               style={[styles.closeBtn, focusedKey === 'close' && styles.focusedRing]}>
-              <Ionicons name="close" size={18} color="#d1e4fa" />
+              <Ionicons name="close" size={20} color={THEME.colors.text} />
             </Pressable>
           </View>
 
-          {/* Body */}
           <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
             {activeTab === 'audio' && (
               <View style={styles.listGap}>
@@ -163,10 +168,10 @@ export const TrackSelectorModal: React.FC<TrackSelectorModalProps> = ({
                       track.channels >= 8
                         ? '7.1'
                         : track.channels >= 6
-                        ? '5.1'
-                        : track.channels === 2
-                        ? 'Stereo'
-                        : `${track.channels}ch`;
+                          ? '5.1'
+                          : track.channels === 2
+                            ? 'Stereo'
+                            : `${track.channels}ch`;
                     return (
                       <Pressable
                         key={track.id}
@@ -201,7 +206,7 @@ export const TrackSelectorModal: React.FC<TrackSelectorModalProps> = ({
                           </View>
                         </View>
                         {track.isSelected && (
-                          <Ionicons name="checkmark-circle" size={20} color="#c2ccff" />
+                          <Ionicons name="checkmark-circle" size={20} color={THEME.colors.primary} />
                         )}
                       </Pressable>
                     );
@@ -227,7 +232,7 @@ export const TrackSelectorModal: React.FC<TrackSelectorModalProps> = ({
                   ]}>
                   <Text style={styles.optionTitle}>Off (Disable Subtitles)</Text>
                   {!anySubSelected && (
-                    <Ionicons name="checkmark-circle" size={20} color="#c2ccff" />
+                    <Ionicons name="checkmark-circle" size={20} color={THEME.colors.primary} />
                   )}
                 </Pressable>
 
@@ -236,10 +241,10 @@ export const TrackSelectorModal: React.FC<TrackSelectorModalProps> = ({
                   const fmt = sub.mimeType.includes('vtt')
                     ? 'VTT'
                     : sub.mimeType.includes('ssa') || sub.mimeType.includes('ass')
-                    ? 'ASS/SSA'
-                    : sub.mimeType.includes('pgs')
-                    ? 'PGS'
-                    : 'SRT';
+                      ? 'ASS/SSA'
+                      : sub.mimeType.includes('pgs')
+                        ? 'PGS'
+                        : 'SRT';
                   return (
                     <Pressable
                       key={sub.id}
@@ -264,7 +269,7 @@ export const TrackSelectorModal: React.FC<TrackSelectorModalProps> = ({
                         </View>
                       </View>
                       {sub.isSelected && (
-                        <Ionicons name="checkmark-circle" size={20} color="#c2ccff" />
+                        <Ionicons name="checkmark-circle" size={20} color={THEME.colors.primary} />
                       )}
                     </Pressable>
                   );
@@ -277,7 +282,7 @@ export const TrackSelectorModal: React.FC<TrackSelectorModalProps> = ({
                       value={subUrlInput}
                       onChangeText={setSubUrlInput}
                       placeholder="https://example.com/subtitles.srt"
-                      placeholderTextColor="#81899b"
+                      placeholderTextColor={THEME.colors.textMuted}
                       style={styles.sidecarInput}
                       autoCapitalize="none"
                       autoCorrect={false}
@@ -306,7 +311,7 @@ export const TrackSelectorModal: React.FC<TrackSelectorModalProps> = ({
                     onOpenExternalPlayer();
                   }}
                   style={[styles.externalBtn, focusedKey === 'ext_player' && styles.focusedRing]}>
-                  <Ionicons name="open-outline" size={18} color="#d1e4fa" />
+                  <Ionicons name="open-outline" size={18} color={THEME.colors.primary} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.externalBtnTitle}>Open in External Player (VLC / MX / Just)</Text>
                     <Text style={styles.externalBtnSub}>
@@ -351,9 +356,9 @@ export const TrackSelectorModal: React.FC<TrackSelectorModalProps> = ({
                         </View>
                       </View>
                       {isSwitching ? (
-                        <ActivityIndicator size="small" color="#c2ccff" />
+                        <ActivityIndicator size="small" color={THEME.colors.primary} />
                       ) : isActive ? (
-                        <Ionicons name="checkmark-circle" size={20} color="#c2ccff" />
+                        <Ionicons name="checkmark-circle" size={20} color={THEME.colors.primary} />
                       ) : null}
                     </Pressable>
                   );
@@ -408,7 +413,7 @@ export const TrackSelectorModal: React.FC<TrackSelectorModalProps> = ({
                         <Text style={styles.optionTitle}>{m.label}</Text>
                         <Text style={styles.optionSub}>{m.desc}</Text>
                       </View>
-                      {active && <Ionicons name="checkmark-circle" size={20} color="#c2ccff" />}
+                      {active && <Ionicons name="checkmark-circle" size={20} color={THEME.colors.primary} />}
                     </Pressable>
                   );
                 })}
@@ -424,7 +429,7 @@ export const TrackSelectorModal: React.FC<TrackSelectorModalProps> = ({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(5, 6, 15, 0.84)',
+    backgroundColor: THEME.colors.scrim,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
@@ -434,12 +439,12 @@ const styles = StyleSheet.create({
   },
   sheet: {
     width: '92%',
-    maxWidth: 680,
+    maxWidth: 720,
     maxHeight: '86%',
-    backgroundColor: '#090a14',
-    borderRadius: 24,
+    backgroundColor: THEME.colors.surface,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#1b1e2a',
+    borderColor: THEME.colors.border,
     overflow: 'hidden',
   },
   header: {
@@ -449,50 +454,50 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#1b1e2a',
+    borderBottomColor: THEME.colors.borderSubtle,
     gap: 8,
   },
   tabsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: 8,
     flex: 1,
   },
   tabBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 12,
-    height: 34,
-    borderRadius: 9999,
-    backgroundColor: '#070811',
-    borderWidth: 1,
-    borderColor: '#1b1e2a',
+    gap: 6,
+    paddingHorizontal: 14,
+    height: 46,
+    borderRadius: 6,
+    backgroundColor: THEME.colors.tile,
+    borderWidth: 2,
+    borderColor: THEME.colors.borderSubtle,
   },
   tabBtnActive: {
-    backgroundColor: 'rgba(186, 214, 247, 0.14)',
-    borderColor: 'rgba(194, 204, 255, 0.34)',
+    backgroundColor: THEME.colors.capsuleFillActive,
+    borderColor: THEME.colors.primary,
   },
   tabText: {
-    color: '#81899b',
-    fontSize: 12,
+    color: THEME.colors.textMuted,
+    fontSize: 13.5,
     fontWeight: '600',
   },
   tabTextActive: {
-    color: '#d8ecf8',
+    color: THEME.colors.text,
   },
   closeBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: '#10121d',
+    width: 46,
+    height: 46,
+    borderRadius: 6,
+    backgroundColor: THEME.colors.tile,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(186, 215, 247, 0.14)',
+    borderWidth: 2,
+    borderColor: THEME.colors.borderSubtle,
   },
   body: {
-    maxHeight: 360,
+    maxHeight: 380,
   },
   bodyContent: {
     padding: 14,
@@ -501,8 +506,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   emptyText: {
-    color: '#81899b',
-    fontSize: 13,
+    color: THEME.colors.textMuted,
+    fontSize: 13.5,
     textAlign: 'center',
     paddingVertical: 20,
   },
@@ -510,29 +515,30 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 12,
-    borderRadius: 14,
-    backgroundColor: '#070811',
-    borderWidth: 1,
-    borderColor: '#1b1e2a',
+    padding: 13,
+    minHeight: 54,
+    borderRadius: 6,
+    backgroundColor: THEME.colors.tile,
+    borderWidth: 2,
+    borderColor: THEME.colors.borderSubtle,
     gap: 12,
   },
   optionRowActive: {
-    borderColor: 'rgba(194, 204, 255, 0.38)',
-    backgroundColor: '#10121d',
+    borderColor: THEME.colors.primary,
+    backgroundColor: THEME.colors.surfaceElevated,
   },
   optionLeft: {
     flex: 1,
     gap: 4,
   },
   optionTitle: {
-    color: '#d8ecf8',
-    fontSize: 13.5,
+    color: THEME.colors.text,
+    fontSize: 14.5,
     fontWeight: '600',
   },
   optionSub: {
-    color: '#9da7ba',
-    fontSize: 11.5,
+    color: THEME.colors.textSecondary,
+    fontSize: 12,
   },
   badgesRow: {
     flexDirection: 'row',
@@ -540,38 +546,38 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   metaPill: {
-    backgroundColor: '#10121d',
+    backgroundColor: THEME.colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: '#1b1e2a',
+    borderColor: THEME.colors.border,
     paddingHorizontal: 7,
     paddingVertical: 2,
-    borderRadius: 9999,
+    borderRadius: 4,
   },
   metaPillText: {
-    color: '#d1e4fa',
-    fontSize: 10,
+    color: THEME.colors.textSecondary,
+    fontSize: 11,
     fontWeight: '600',
   },
   warnPill: {
-    backgroundColor: 'rgba(242, 99, 123, 0.14)',
+    backgroundColor: THEME.colors.errorMuted,
   },
   warnPillText: {
-    color: '#f2637b',
-    fontSize: 10,
+    color: THEME.colors.error,
+    fontSize: 11,
     fontWeight: '600',
   },
   sidecarBox: {
     marginTop: 8,
     padding: 12,
-    borderRadius: 14,
-    backgroundColor: '#070811',
+    borderRadius: 6,
+    backgroundColor: THEME.colors.tile,
     borderWidth: 1,
-    borderColor: '#1b1e2a',
+    borderColor: THEME.colors.borderSubtle,
     gap: 8,
   },
   sidecarLabel: {
-    color: '#c7d3ea',
-    fontSize: 12,
+    color: THEME.colors.textSecondary,
+    fontSize: 12.5,
     fontWeight: '600',
   },
   sidecarInputRow: {
@@ -580,54 +586,55 @@ const styles = StyleSheet.create({
   },
   sidecarInput: {
     flex: 1,
-    height: 36,
-    borderRadius: 9999,
-    backgroundColor: '#05060f',
+    height: 46,
+    borderRadius: 6,
+    backgroundColor: THEME.colors.background,
     borderWidth: 1,
-    borderColor: '#1b1e2a',
+    borderColor: THEME.colors.border,
     paddingHorizontal: 14,
-    color: '#d8ecf8',
-    fontSize: 12.5,
+    color: THEME.colors.text,
+    fontSize: 13.5,
   },
   sidecarBtn: {
-    height: 36,
-    paddingHorizontal: 16,
-    borderRadius: 9999,
-    backgroundColor: 'rgba(186, 214, 247, 0.14)',
+    height: 46,
+    paddingHorizontal: 18,
+    borderRadius: 6,
+    backgroundColor: THEME.colors.surfaceElevated,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(194, 204, 255, 0.34)',
+    borderWidth: 2,
+    borderColor: THEME.colors.border,
   },
   sidecarBtnText: {
-    color: '#d8ecf8',
-    fontSize: 12.5,
+    color: THEME.colors.text,
+    fontSize: 13.5,
     fontWeight: '600',
   },
   externalBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    padding: 12,
-    borderRadius: 14,
-    backgroundColor: '#10121d',
-    borderWidth: 1,
-    borderColor: 'rgba(194, 204, 255, 0.28)',
+    padding: 13,
+    minHeight: 54,
+    borderRadius: 6,
+    backgroundColor: THEME.colors.surfaceElevated,
+    borderWidth: 2,
+    borderColor: THEME.colors.border,
   },
   externalBtnTitle: {
-    color: '#d8ecf8',
-    fontSize: 13,
+    color: THEME.colors.text,
+    fontSize: 14,
     fontWeight: '600',
   },
   externalBtnSub: {
-    color: '#98c0ef',
-    fontSize: 11,
+    color: THEME.colors.textSecondary,
+    fontSize: 12,
     marginTop: 2,
   },
   sectionLabel: {
-    color: '#81899b',
-    fontSize: 11.5,
-    fontWeight: '500',
+    color: THEME.colors.textMuted,
+    fontSize: 12,
+    fontWeight: '600',
   },
   speedGrid: {
     flexDirection: 'row',
@@ -635,28 +642,28 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   speedChip: {
-    paddingHorizontal: 14,
-    height: 34,
+    paddingHorizontal: 16,
+    height: 46,
     justifyContent: 'center',
-    borderRadius: 9999,
-    backgroundColor: '#070811',
-    borderWidth: 1,
-    borderColor: '#1b1e2a',
+    borderRadius: 6,
+    backgroundColor: THEME.colors.tile,
+    borderWidth: 2,
+    borderColor: THEME.colors.borderSubtle,
   },
   speedChipActive: {
-    backgroundColor: 'rgba(186, 214, 247, 0.14)',
-    borderColor: 'rgba(194, 204, 255, 0.36)',
+    backgroundColor: THEME.colors.capsuleFillActive,
+    borderColor: THEME.colors.primary,
   },
   speedText: {
-    color: '#9da7ba',
-    fontSize: 12.5,
+    color: THEME.colors.textSecondary,
+    fontSize: 13.5,
     fontWeight: '600',
   },
   speedTextActive: {
-    color: '#d8ecf8',
+    color: THEME.colors.text,
   },
   focusedRing: {
-    borderColor: '#c2ccff',
+    borderColor: THEME.colors.primary,
     borderWidth: 2,
   },
 });

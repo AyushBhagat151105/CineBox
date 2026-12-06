@@ -29,7 +29,7 @@ export function ScaleProgressBar({
   sharedProgress,
   height = 3,
   fillColor = THEME.colors.buttonGlow,
-  trackColor = 'rgba(186, 207, 247, 0.14)',
+  trackColor = 'rgba(237, 233, 223, 0.14)',
   style,
   animated = true,
 }: ScaleProgressBarProps) {

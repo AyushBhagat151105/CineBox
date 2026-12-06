@@ -154,7 +154,7 @@ export class HDHub4uProvider implements MediaProvider {
       return items;
     } catch (err) {
       console.warn('HDHub4u search error:', err);
-      return [];
+      throw err;
     }
   }
 

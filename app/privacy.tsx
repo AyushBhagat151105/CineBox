@@ -57,6 +57,7 @@ export default function PrivacyScreen() {
       <View style={styles.topBar}>
         <GlowingCapsule
           icon="arrow-back"
+          hasTVPreferredFocus
           onPress={() => router.back()}
           accessibilityLabel="Go back"
         />
@@ -101,7 +102,7 @@ export default function PrivacyScreen() {
             },
             {
               title: '100% local storage',
-              desc: 'Watch history, bookmarks, and vault files remain strictly inside your device sandbox.',
+              desc: 'Watch history, bookmarks, and library files remain strictly inside your device sandbox.',
             },
           ].map((point) => (
             <View key={point.title} style={styles.featureItem}>
@@ -135,9 +136,9 @@ export default function PrivacyScreen() {
 
         <View style={styles.footerWrap}>
           <Text style={styles.footerVersion}>
-            CineBox v{Constants.expoConfig?.version || '2.0.6'}
+            CineBox v{Constants.expoConfig?.version || '2.2.1'}
           </Text>
-          <Text style={styles.footerTagline}>Luminous Circuit Theater · On-device playback</Text>
+          <Text style={styles.footerTagline}>Screening Room · On-device playback</Text>
         </View>
       </ScrollView>
     </View>

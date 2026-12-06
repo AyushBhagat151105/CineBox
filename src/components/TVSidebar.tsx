@@ -1,163 +1,103 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { THEME } from '@/constants/theme';
 
-interface NavItem {
-  id: string;
-  label: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  path: '/(tabs)' | '/(tabs)/search' | '/(tabs)/downloads' | '/(tabs)/settings';
-}
+const DISPLAY_FONT = Platform.OS === 'ios' ? 'Georgia' : 'serif';
 
-const TOP_NAV_ITEMS: NavItem[] = [
-  { id: 'home', label: 'Home', icon: 'film-outline', path: '/(tabs)' },
-  { id: 'search', label: 'Search', icon: 'search-outline', path: '/(tabs)/search' },
-];
-
-const BOTTOM_NAV_ITEMS: NavItem[] = [
-  { id: 'downloads', label: 'Vault', icon: 'download-outline', path: '/(tabs)/downloads' },
-  { id: 'settings', label: 'Settings', icon: 'settings-outline', path: '/(tabs)/settings' },
-];
+const destinations = [
+  ['Home', '/'],
+  ['Discover', '/discover'],
+  ['Search', '/search'],
+  ['Library', '/downloads'],
+  ['Settings', '/settings'],
+] as const;
 
 export function TVSidebar() {
   const router = useRouter();
   const pathname = usePathname();
-  const [focusedId, setFocusedId] = useState<string | null>(null);
-
-  const isCurrentActive = (item: NavItem) => {
-    if (item.id === 'home') {
-      return pathname === '/' || pathname === '/(tabs)' || pathname === '/(tabs)/index';
-    }
-    if (item.id === 'downloads' && pathname.includes('favorites')) {
-      return true;
-    }
-    return pathname.includes(item.id);
-  };
-
-  const renderNavButton = (item: NavItem) => {
-    const active = isCurrentActive(item);
-    const isFocused = focusedId === item.id;
-
-    return (
-      <Pressable
-        key={item.id}
-        focusable={true}
-        onFocus={() => setFocusedId(item.id)}
-        onBlur={() => setFocusedId((prev) => (prev === item.id ? null : prev))}
-        onPress={() => router.replace(item.path)}
-        style={[
-          styles.navButton,
-          active && styles.navButtonActive,
-          isFocused && styles.navButtonFocused,
-        ]}>
-        <Ionicons
-          name={item.icon}
-          size={20}
-          color={
-            isFocused
-              ? THEME.colors.headingLight
-              : active
-                ? THEME.colors.buttonGlow
-                : THEME.colors.textMuted
-          }
-        />
-        <Text
-          style={[
-            styles.navLabel,
-            active && styles.navLabelActive,
-            isFocused && styles.navLabelFocused,
-          ]}>
-          {item.label}
-        </Text>
-      </Pressable>
-    );
-  };
+  const insets = useSafeAreaInsets();
+  const [focus, setFocus] = useState('');
 
   return (
-    <View style={styles.sidebar}>
-      <View style={styles.brandBox}>
-        <View style={styles.brandBadge}>
-          <View style={styles.brandUpperRim} />
-          <Ionicons name="film" size={18} color={THEME.colors.headingLight} />
-        </View>
+    <View style={[styles.bar, { paddingTop: Math.max(insets.top, 8) }]}>
+      <Text style={styles.brand}>CineBox</Text>
+      <View style={styles.tabs}>
+        {destinations.map(([label, path]) => {
+          const active = pathname === path || (path === '/downloads' && pathname === '/favorites');
+          const focused = focus === path;
+          return (
+            <Pressable
+              key={path}
+              focusable
+              accessibilityRole="tab"
+              accessibilityLabel={label}
+              accessibilityState={{ selected: active }}
+              onFocus={() => setFocus(path)}
+              onBlur={() => setFocus((prev) => (prev === path ? '' : prev))}
+              onPress={() => {
+                if (!active) router.replace(path);
+              }}
+              style={[styles.tab, active && styles.active, focused && styles.focus]}>
+              <Text style={[styles.label, active && styles.selected, focused && styles.focusedLabel]}>
+                {label}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
-
-      <View style={styles.navGroup}>{TOP_NAV_ITEMS.map(renderNavButton)}</View>
-      <View style={styles.centerSpacer} />
-      <View style={styles.navGroup}>{BOTTOM_NAV_ITEMS.map(renderNavButton)}</View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  sidebar: {
-    width: 76,
-    backgroundColor: THEME.colors.tile,
-    borderRightWidth: 1,
-    borderRightColor: THEME.colors.border,
+  bar: {
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 18,
-    zIndex: 100,
+    paddingHorizontal: 28,
+    paddingBottom: 6,
+    gap: 16,
+    backgroundColor: THEME.colors.background,
+    borderBottomWidth: 1,
+    borderColor: THEME.colors.borderSubtle,
   },
-  brandBox: {
-    marginBottom: 22,
-    alignItems: 'center',
+  brand: {
+    color: THEME.colors.text,
+    fontSize: 24,
+    fontFamily: DISPLAY_FONT,
+    marginRight: 12,
   },
-  brandBadge: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
-    backgroundColor: THEME.colors.surfaceElevated,
+  tabs: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
+  },
+  tab: {
+    paddingHorizontal: 14,
+    minHeight: 48,
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: THEME.colors.capsuleBorder,
-    overflow: 'hidden',
-  },
-  brandUpperRim: {
-    position: 'absolute',
-    top: 0,
-    left: 8,
-    right: 8,
-    height: 1,
-    backgroundColor: THEME.colors.upperRim,
-  },
-  navGroup: {
-    gap: 14,
-    alignItems: 'center',
-  },
-  centerSpacer: {
-    flex: 1,
-  },
-  navButton: {
-    width: 60,
-    paddingVertical: 10,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    borderWidth: 1,
+    borderRadius: 6,
+    borderWidth: 2,
     borderColor: 'transparent',
   },
-  navButtonActive: {
+  active: {
+    borderBottomColor: THEME.colors.primary,
+  },
+  focus: {
+    borderColor: THEME.colors.primary,
     backgroundColor: THEME.colors.surfaceElevated,
-    borderColor: THEME.colors.capsuleBorder,
   },
-  navButtonFocused: {
-    borderColor: THEME.colors.buttonGlow,
-    backgroundColor: 'rgba(186, 214, 247, 0.14)',
-  },
-  navLabel: {
-    fontSize: 10.5,
-    fontWeight: '500',
+  label: {
     color: THEME.colors.textMuted,
+    fontSize: 16,
+    fontWeight: '500',
   },
-  navLabelActive: {
-    color: THEME.colors.actionInk,
+  selected: {
+    color: THEME.colors.text,
+    fontWeight: '600',
   },
-  navLabelFocused: {
-    color: THEME.colors.headingLight,
+  focusedLabel: {
+    color: THEME.colors.text,
   },
 });

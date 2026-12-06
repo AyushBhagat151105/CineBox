@@ -1,21 +1,30 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Image,
+  Platform,
   Pressable,
+  StyleProp,
   StyleSheet,
   Text,
   View,
+  ViewStyle,
 } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
-import { useRouter } from 'expo-router';
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
+import { useNavigation, useRouter } from 'expo-router';
+import { THEME } from '@/constants/theme';
 import { aggregator } from '@/providers';
 import { downloaderService, vlcService } from '@/services';
 import { useAppStore } from '@/store';
-import { WatchHistoryItem } from '@/types';
-import { THEME } from '@/constants/theme';
+import { DownloadItem, PreferredQuality, WatchHistoryItem } from '@/types';
 import {
   cleanDisplayTitle,
   findMatchingOfflineDownload,
@@ -23,341 +32,459 @@ import {
 } from '@/utils';
 import { ScaleProgressBar } from './ui/ScaleProgressBar';
 
-interface ContinueWatchingCardProps {
-  item: WatchHistoryItem;
-  onPress?: () => void;
+export interface ResumeHistoryOptions {
+  offlineDownload?: DownloadItem;
+  preferredQuality: PreferredQuality;
+  preferredLanguage: string;
+  onFallbackDetails: () => void;
 }
 
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+/**
+ * Formats remaining watch time cleanly for hero badges and continue-watching stills.
+ */
+export function formatRemainingLabel(item: WatchHistoryItem): string {
+  const duration = item.durationSeconds || 0;
+  const position = item.positionSeconds || 0;
+  if (duration <= 0) return 'Resume';
+  const remainingMins = Math.max(1, Math.round((duration - position) / 60));
+  if (remainingMins >= 60) {
+    const hrs = Math.floor(remainingMins / 60);
+    const mins = remainingMins % 60;
+    return mins > 0 ? `${hrs}h ${mins}m left` : `${hrs}h left`;
+  }
+  return `${remainingMins}m left`;
+}
 
-export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.memo(({ item }) => {
-  const router = useRouter();
-  const [isResuming, setIsResuming] = useState(false);
-  const [isCardFocused, setIsCardFocused] = useState(false);
-  const scale = useSharedValue(1);
+/**
+ * Shared resume helper for Continue Watching cards and Home hero CTAs.
+ * Plays matching offline files directly, else resolves preferred release and falls back to Details.
+ */
+export async function resumeHistoryItem(
+  item: WatchHistoryItem,
+  options: ResumeHistoryOptions
+): Promise<boolean> {
+  const { offlineDownload, preferredQuality, preferredLanguage, onFallbackDetails } = options;
 
-  const removeFromHistory = useAppStore((s) => s.removeFromHistory);
-  const preferredPlayer = useAppStore((s) => s.preferredPlayer);
-  const preferredQuality = useAppStore((s) => s.preferredQuality);
-  const preferredLanguage = useAppStore((s) => s.preferredLanguage);
-  const isSeriesItem = item.season !== undefined && item.episode !== undefined;
-  const offlineDownload = useAppStore((s) =>
-    findMatchingOfflineDownload(s.downloads, {
-      mediaId: item.mediaId,
-      title: item.title,
-      mediaType: isSeriesItem ? 'series' : 'movie',
-      season: item.season,
-      episode: item.episode,
-    })
-  );
-
-  const isOffline = !!offlineDownload;
-  const progressFraction =
-    item.durationSeconds > 0
-      ? Math.max(0.03, Math.min(1, item.positionSeconds / item.durationSeconds))
-      : 0;
-
-  const isSeries = item.season !== undefined && item.episode !== undefined;
-  const imageUri = item.backdropUrl || item.posterUrl;
-
-  const formatTimeLeft = (secs: number) => {
-    const mins = Math.max(1, Math.floor(secs / 60));
-    const hrs = Math.floor(mins / 60);
-    const remMins = mins % 60;
-    return hrs > 0 ? `${hrs}h ${remMins}m left` : `${mins}m left`;
-  };
-
-  const timeLeft = Math.max(0, item.durationSeconds - item.positionSeconds);
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
-
-  const handleResume = async () => {
-    if (isResuming) return;
-    setIsResuming(true);
-    try {
-      if (offlineDownload) {
-        const launched = await downloaderService.playOffline(offlineDownload, item.positionSeconds);
-        if (launched) return;
-      }
-
-      const releases = await aggregator.getAllReleases([
-        { provider: item.provider, id: item.mediaId },
-      ]);
-
-      if (releases.length > 0) {
-        let candidates = releases;
-        if (item.episode !== undefined) {
-          const epMatches = releases.filter(
-            (r) =>
-              r.episode === item.episode && (item.season === undefined || r.season === item.season)
-          );
-          if (epMatches.length > 0) candidates = epMatches;
-        }
-
-        const sortedCandidates = sortReleasesByPreference(
-          candidates,
-          preferredQuality,
-          preferredLanguage
-        );
-        const source = await aggregator.resolveWithFallback(sortedCandidates);
-        const matchedRelease =
-          sortedCandidates.find((r) => r.filename === source.title) || sortedCandidates[0];
-
-        await vlcService.launch({
-          streamUrl: source.url,
-          title: cleanDisplayTitle(item.title),
-          mediaId: item.mediaId,
-          provider: item.provider,
-          posterUrl: item.posterUrl,
-          backdropUrl: item.backdropUrl,
-          releaseName: matchedRelease?.releaseName || matchedRelease?.filename || item.releaseName,
-          season: item.season,
-          episode: item.episode,
-          resumeSeconds: item.positionSeconds,
-          durationSeconds: item.durationSeconds,
-          isSeekable: source.isSeekable,
-          candidates: sortedCandidates,
-          allReleases: releases,
-          headers: source.headers,
-          forceChooser: preferredPlayer === 'chooser' || preferredPlayer === 'ask',
-        });
-        return;
-      }
-    } catch {
-      // Seamless fallback to details screen
-    } finally {
-      setIsResuming(false);
+  try {
+    if (offlineDownload) {
+      const launchedOffline = await downloaderService.playOffline(
+        offlineDownload,
+        item.positionSeconds
+      );
+      if (launchedOffline) return true;
     }
 
-    router.push({
-      pathname: '/details',
-      params: {
-        provider: item.provider,
-        id: item.mediaId,
-        title: item.title,
-        posterUrl: item.posterUrl || '',
-        resumeSeconds: item.positionSeconds.toString(),
-      },
-    });
-  };
-
-  const handleLongPress = () => {
-    Alert.alert(
-      'Remove from Continue Watching',
-      `Remove "${cleanDisplayTitle(item.title)}" from your continue watching list?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: () => removeFromHistory(item.mediaId, item.season, item.episode),
-        },
-      ]
+    const season = item.season || 0;
+    const episode = item.episode || 0;
+    const releases = await aggregator.getAllReleases(
+      [{ provider: item.provider, id: item.mediaId }],
+      season,
+      episode
     );
-  };
 
-  return (
-    <AnimatedPressable
-      focusable={true}
-      onFocus={() => {
-        setIsCardFocused(true);
-        scale.value = withSpring(1.03, { damping: 16, stiffness: 260 });
-      }}
-      onBlur={() => {
-        setIsCardFocused(false);
-        scale.value = withSpring(1, { damping: 16, stiffness: 260 });
-      }}
-      onPressIn={() => {
-        scale.value = withSpring(THEME.motion.pressScale, { damping: 18, stiffness: 320 });
-      }}
-      onPressOut={() => {
-        scale.value = withSpring(isCardFocused ? 1.03 : 1, { damping: 16, stiffness: 260 });
-      }}
-      onPress={handleResume}
-      onLongPress={handleLongPress}
-      style={[styles.card, isCardFocused && styles.cardFocused, animatedStyle]}>
-      <View pointerEvents="none" style={styles.upperRim} />
+    if (releases.length > 0) {
+      const sorted = sortReleasesByPreference(releases, preferredQuality, preferredLanguage);
+      const source = await aggregator.resolveWithFallback(sorted);
+      const launched = await vlcService.launch({
+        streamUrl: source.url,
+        title: cleanDisplayTitle(item.title),
+        mediaId: item.mediaId,
+        provider: item.provider,
+        posterUrl: item.posterUrl || '',
+        releaseName: source.sourceLabel || item.releaseName,
+        season: item.season,
+        episode: item.episode,
+        resumeSeconds: item.positionSeconds,
+        durationSeconds: item.durationSeconds,
+        headers: source.headers,
+        subtitles: source.subtitles,
+        backdropUrl: item.backdropUrl,
+        isSeekable: source.isSeekable,
+        candidates: sorted,
+        allReleases: releases,
+      });
+      if (launched) return true;
+    }
+  } catch (err: any) {
+    console.warn('[ContinueWatching] Instant resume failed, opening Details:', err?.message);
+  }
 
-      <View style={styles.thumbnailContainer}>
-        {imageUri ? (
-          <Image source={{ uri: imageUri }} style={styles.thumbnail} resizeMode="cover" />
-        ) : (
-          <View style={styles.fallbackThumbnail}>
-            <Ionicons name="film-outline" size={28} color={THEME.colors.textMuted} />
+  onFallbackDetails();
+  return false;
+}
+
+interface ContinueWatchingCardProps {
+  item: WatchHistoryItem;
+  width?: number;
+  preferredFocus?: boolean;
+  onFocus?: () => void;
+  style?: StyleProp<ViewStyle>;
+}
+
+const DEFAULT_CARD_WIDTH = Platform.isTV ? 248 : 212;
+
+/**
+ * Widescreen Continue Watching card with still frame, dark scrim, episode chip, and GPU progress bar.
+ */
+export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.memo(
+  function ContinueWatchingCard({
+    item,
+    width = DEFAULT_CARD_WIDTH,
+    preferredFocus = false,
+    onFocus,
+    style,
+  }) {
+    const router = useRouter();
+    const navigation = useNavigation();
+    const downloads = useAppStore((s) => s.downloads);
+    const preferredQuality = useAppStore((s) => s.preferredQuality);
+    const preferredLanguage = useAppStore((s) => s.preferredLanguage);
+    const removeFromHistory = useAppStore((s) => s.removeFromHistory);
+
+    const [isFocused, setIsFocused] = useState(false);
+    const [isResuming, setIsResuming] = useState(false);
+    const [restoreFocus, setRestoreFocus] = useState(false);
+    const lastOpenedRef = useRef(false);
+    const mountedRef = useRef(true);
+    const reducedMotion = useReducedMotion();
+    const scale = useSharedValue(1);
+
+    useEffect(() => {
+      mountedRef.current = true;
+      return () => {
+        mountedRef.current = false;
+      };
+    }, []);
+
+    useEffect(() => {
+      const unsubscribe = navigation.addListener('focus', () => {
+        if (lastOpenedRef.current) {
+          lastOpenedRef.current = false;
+          setRestoreFocus(true);
+        }
+      });
+      return unsubscribe;
+    }, [navigation]);
+
+    const offlineDownload = useMemo(
+      () =>
+        findMatchingOfflineDownload(downloads, {
+          mediaId: item.mediaId,
+          title: item.title,
+          mediaType:
+            item.season !== undefined || item.episode !== undefined ? 'series' : 'movie',
+          season: item.season,
+          episode: item.episode,
+          releaseName: item.releaseName,
+        }),
+      [downloads, item.mediaId, item.title, item.season, item.episode, item.releaseName]
+    );
+
+    const progressRatio = useMemo(() => {
+      if (!item.durationSeconds || item.durationSeconds <= 0) return 0.08;
+      const ratio = item.positionSeconds / item.durationSeconds;
+      return Math.max(0.05, Math.min(1, ratio));
+    }, [item.positionSeconds, item.durationSeconds]);
+
+    const remainingLabel = useMemo(() => formatRemainingLabel(item), [item]);
+    const displayTitle = useMemo(() => cleanDisplayTitle(item.title), [item.title]);
+    const isSeries = item.season !== undefined && item.episode !== undefined;
+    const typeTag = isSeries
+      ? `S${item.season} · E${item.episode && item.episode < 10 ? `0${item.episode}` : item.episode}`
+      : 'Film';
+
+    const mediaHeight = Math.round((width * 9) / 16);
+    const artworkUri = item.backdropUrl || item.posterUrl;
+    const gradientId = useMemo(
+      () =>
+        `cwScrim_${item.provider}_${item.mediaId}_${item.season || 0}_${item.episode || 0}`.replace(
+          /[^a-zA-Z0-9_-]/g,
+          '_'
+        ),
+      [item.provider, item.mediaId, item.season, item.episode]
+    );
+
+    const animatedStyle = useAnimatedStyle(() => ({
+      transform: [{ scale: reducedMotion ? 1 : scale.value }],
+    }));
+
+    const openDetailsFallback = () => {
+      router.push({
+        pathname: '/details',
+        params: {
+          provider: item.provider,
+          id: item.mediaId,
+          title: item.title,
+          posterUrl: item.posterUrl || '',
+          resumeSeconds: item.positionSeconds.toString(),
+          ...(isSeries ? { mediaType: 'series' } : {}),
+        },
+      });
+    };
+
+    const handleResume = async () => {
+      if (isResuming) return;
+      lastOpenedRef.current = true;
+      setIsResuming(true);
+      await resumeHistoryItem(item, {
+        offlineDownload,
+        preferredQuality,
+        preferredLanguage,
+        onFallbackDetails: openDetailsFallback,
+      });
+      if (mountedRef.current) {
+        setIsResuming(false);
+      }
+    };
+
+    const handleLongPress = () => {
+      Alert.alert(
+        'Remove from Continue Watching',
+        `Remove "${displayTitle}" from your watch history?`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Remove',
+            style: 'destructive',
+            onPress: () => removeFromHistory(item.mediaId, item.season, item.episode),
+          },
+        ]
+      );
+    };
+
+    return (
+      <Animated.View style={[{ width }, animatedStyle, style]}>
+        <Pressable
+          focusable
+          hasTVPreferredFocus={restoreFocus || preferredFocus}
+          accessibilityRole="button"
+          accessibilityLabel={`Resume ${displayTitle}, ${typeTag}, ${remainingLabel}`}
+          onPress={handleResume}
+          onLongPress={handleLongPress}
+          onFocus={() => {
+            setRestoreFocus(false);
+            setIsFocused(true);
+            onFocus?.();
+            if (!reducedMotion) {
+              scale.value = withSpring(1.03, { damping: 18, stiffness: 260 });
+            }
+          }}
+          onBlur={() => {
+            setIsFocused(false);
+            if (!reducedMotion) {
+              scale.value = withSpring(1, { damping: 18, stiffness: 260 });
+            }
+          }}
+          style={({ pressed }) => [
+            styles.card,
+            {
+              borderColor: isFocused ? THEME.colors.primary : THEME.colors.borderSubtle,
+              backgroundColor: isFocused
+                ? THEME.colors.surfaceElevated
+                : THEME.colors.surface,
+            },
+            pressed && { opacity: 0.92 },
+          ]}>
+          <View style={[styles.mediaFrame, { height: mediaHeight }]}>
+            {artworkUri ? (
+              <Image source={{ uri: artworkUri }} style={styles.artwork} resizeMode="cover" />
+            ) : (
+              <View style={styles.fallbackFrame}>
+                <Ionicons name="film-outline" size={26} color={THEME.colors.textMuted} />
+              </View>
+            )}
+
+            <Svg
+              pointerEvents="none"
+              width="100%"
+              height="100%"
+              style={StyleSheet.absoluteFill}
+              preserveAspectRatio="none">
+              <Defs>
+                <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0" stopColor={THEME.colors.background} stopOpacity="0.16" />
+                  <Stop offset="0.5" stopColor={THEME.colors.background} stopOpacity="0.24" />
+                  <Stop offset="1" stopColor={THEME.colors.background} stopOpacity="0.94" />
+                </LinearGradient>
+              </Defs>
+              <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${gradientId})`} />
+            </Svg>
+
+            <View style={styles.topRow}>
+              <View style={styles.tagPill}>
+                <Text style={styles.tagText}>{typeTag}</Text>
+              </View>
+              {offlineDownload ? (
+                <View style={[styles.tagPill, styles.offlinePill]}>
+                  <Ionicons name="download-outline" size={10} color={THEME.colors.success} />
+                  <Text style={styles.offlineText}>Offline</Text>
+                </View>
+              ) : null}
+            </View>
+
+            <View style={styles.bottomRow}>
+              <View style={[styles.playCircle, isFocused && styles.playCircleFocused]}>
+                {isResuming ? (
+                  <ActivityIndicator
+                    size="small"
+                    color={isFocused ? THEME.colors.background : THEME.colors.primary}
+                  />
+                ) : (
+                  <Ionicons
+                    name="play"
+                    size={13}
+                    color={isFocused ? THEME.colors.background : THEME.colors.text}
+                    style={{ marginLeft: 1.5 }}
+                  />
+                )}
+              </View>
+              <Text style={styles.remainingOverlay}>{remainingLabel}</Text>
+            </View>
+
+            <View style={styles.progressTrackWrap}>
+              <ScaleProgressBar
+                progress={progressRatio}
+                height={3.5}
+                fillColor={THEME.colors.primary}
+                trackColor="rgba(237, 233, 223, 0.2)"
+                animated={false}
+              />
+            </View>
           </View>
-        )}
 
-        <View style={styles.topBadgeRow}>
-          {isSeries ? (
-            <View style={styles.topPill}>
-              <Text style={styles.topPillText}>
-                S{item.season}:E{item.episode}
-              </Text>
-            </View>
-          ) : (
-            <View />
-          )}
-
-          {isOffline ? (
-            <View style={styles.topPill}>
-              <Ionicons name="arrow-down-circle" size={11} color={THEME.colors.success} />
-              <Text style={[styles.topPillText, { color: THEME.colors.success }]}>Offline</Text>
-            </View>
-          ) : null}
-        </View>
-
-        <View style={styles.playOrb}>
-          {isResuming ? (
-            <ActivityIndicator size="small" color={THEME.colors.headingLight} />
-          ) : (
-            <Ionicons name="play" size={16} color={THEME.colors.headingLight} style={{ marginLeft: 2 }} />
-          )}
-        </View>
-      </View>
-
-      <View style={styles.progressWrap}>
-        <ScaleProgressBar
-          progress={progressFraction}
-          height={3}
-          fillColor={THEME.colors.buttonGlow}
-          trackColor="rgba(186, 207, 247, 0.14)"
-          animated={false}
-        />
-      </View>
-
-      <View style={styles.info}>
-        <Text numberOfLines={1} style={styles.title}>
-          {cleanDisplayTitle(item.title)}
-        </Text>
-        <View style={styles.subRow}>
-          <Text numberOfLines={1} style={styles.subtitle}>
-            {isSeries
-              ? item.episodeTitle
-                ? `Ep ${item.episode} · ${item.episodeTitle}`
-                : `Episode ${item.episode}`
-              : item.provider === 'fourkhdhub'
-                ? '4KHDHub'
-                : 'HDHub4u'}
-          </Text>
-          {timeLeft > 0 ? <Text style={styles.timeLeft}>{formatTimeLeft(timeLeft)}</Text> : null}
-        </View>
-      </View>
-    </AnimatedPressable>
-  );
-});
+          <View style={styles.footer}>
+            <Text style={styles.title} numberOfLines={1}>
+              {displayTitle}
+            </Text>
+            <Text style={styles.meta} numberOfLines={1}>
+              {isResuming
+                ? 'Preparing stream...'
+                : item.episodeTitle
+                  ? item.episodeTitle
+                  : item.provider === 'fourkhdhub'
+                    ? '4KHDHub'
+                    : 'HDHub4u'}
+            </Text>
+          </View>
+        </Pressable>
+      </Animated.View>
+    );
+  }
+);
 
 const styles = StyleSheet.create({
   card: {
-    width: 226,
-    backgroundColor: THEME.colors.tile,
-    borderRadius: THEME.borderRadius.lg,
-    marginRight: 12,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
-    position: 'relative',
-  },
-  cardFocused: {
-    borderColor: THEME.colors.buttonGlow,
+    borderRadius: THEME.borderRadius.md,
     borderWidth: 2,
-    zIndex: 10,
+    overflow: 'hidden',
   },
-  upperRim: {
+  mediaFrame: {
+    width: '100%',
+    backgroundColor: THEME.colors.background,
+    position: 'relative',
+    justifyContent: 'space-between',
+  },
+  artwork: {
+    width: '100%',
+    height: '100%',
+  },
+  fallbackFrame: {
     position: 'absolute',
     top: 0,
-    left: 14,
-    right: 14,
-    height: 1,
-    backgroundColor: THEME.colors.upperRim,
-    zIndex: 3,
-    opacity: 0.7,
-  },
-  thumbnailContainer: {
-    width: '100%',
-    height: 126,
-    position: 'relative',
-    backgroundColor: '#070811',
-  },
-  thumbnail: {
-    width: '100%',
-    height: '100%',
-  },
-  fallbackThumbnail: {
-    width: '100%',
-    height: '100%',
+    left: 0,
+    right: 0,
+    bottom: 0,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: THEME.colors.surfaceElevated,
   },
-  topBadgeRow: {
+  topRow: {
     position: 'absolute',
     top: 8,
     left: 8,
     right: 8,
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  topPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(5, 6, 15, 0.84)',
-    borderWidth: 1,
-    borderColor: THEME.colors.capsuleBorder,
-    borderRadius: THEME.borderRadius.full,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  topPillText: {
-    color: THEME.colors.actionInk,
-    fontSize: 10,
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
-  },
-  playOrb: {
-    position: 'absolute',
-    alignSelf: 'center',
-    top: '50%',
-    marginTop: -19,
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: 'rgba(16, 18, 29, 0.85)',
-    borderWidth: 1,
-    borderColor: THEME.colors.upperRim,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  progressWrap: {
-    paddingHorizontal: 0,
-  },
-  info: {
-    paddingHorizontal: 11,
-    paddingVertical: 9,
-    gap: 3,
-  },
-  title: {
-    color: THEME.colors.headingLight,
-    fontSize: 13.5,
-    fontWeight: '500',
-  },
-  subRow: {
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 6,
   },
-  subtitle: {
-    flex: 1,
-    color: THEME.colors.textMuted,
-    fontSize: 11.5,
+  tagPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(23, 26, 32, 0.86)',
+    borderWidth: 1,
+    borderColor: THEME.colors.borderSubtle,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 4,
   },
-  timeLeft: {
-    color: THEME.colors.headingBlue,
+  tagText: {
+    color: THEME.colors.text,
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 0.2,
+  },
+  offlinePill: {
+    borderColor: 'rgba(84, 184, 128, 0.45)',
+    backgroundColor: 'rgba(23, 26, 32, 0.9)',
+  },
+  offlineText: {
+    color: THEME.colors.success,
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  bottomRow: {
+    position: 'absolute',
+    left: 9,
+    right: 9,
+    bottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  playCircle: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: 'rgba(32, 36, 42, 0.9)',
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  playCircleFocused: {
+    backgroundColor: THEME.colors.primary,
+    borderColor: THEME.colors.primary,
+  },
+  remainingOverlay: {
+    color: THEME.colors.text,
     fontSize: 11,
-    fontWeight: '500',
-    fontVariant: ['tabular-nums'],
+    fontWeight: '700',
+    backgroundColor: 'rgba(23, 26, 32, 0.78)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  progressTrackWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  footer: {
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    gap: 2,
+  },
+  title: {
+    color: THEME.colors.text,
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  meta: {
+    color: THEME.colors.textSecondary,
+    fontSize: 11.5,
   },
 });

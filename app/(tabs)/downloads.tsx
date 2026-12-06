@@ -1,9 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   FlatList,
   Image,
-  Pressable,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -19,7 +19,6 @@ import { THEME } from '@/constants/theme';
 import { cleanDisplayTitle } from '@/utils';
 import { useResponsiveLayout } from '@/utils/responsive';
 import {
-  CircuitBackdrop,
   FrostHeading,
   GlowingCapsule,
   LuminousGlassCard,
@@ -33,7 +32,7 @@ type FilterTab = 'all' | 'completed' | 'active' | 'saved';
 export default function DownloadsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { numColumns, cardSpacing, horizontalPadding, cardWidth, cardHeight } =
+  const { isWide, numColumns, cardSpacing, horizontalPadding, cardWidth, cardHeight } =
     useResponsiveLayout(16);
 
   const downloads = useAppStore((s) => s.downloads);
@@ -41,12 +40,11 @@ export default function DownloadsScreen() {
 
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
   const [freeSpaceBytes, setFreeSpaceBytes] = useState<number>(0);
-  const [focusedId, setFocusedId] = useState<string | null>(null);
 
-  const refreshStorage = async () => {
+  const refreshStorage = useCallback(async () => {
     const space = await downloaderService.getFreeDiskSpace();
     setFreeSpaceBytes(space);
-  };
+  }, []);
 
   const hasActiveDownloads = useMemo(
     () => downloads.some((d) => d.status === 'downloading'),
@@ -54,10 +52,24 @@ export default function DownloadsScreen() {
   );
 
   useEffect(() => {
-    refreshStorage();
-    if (!hasActiveDownloads) return;
-    const interval = setInterval(refreshStorage, 10000);
-    return () => clearInterval(interval);
+    let mounted = true;
+    downloaderService.getFreeDiskSpace().then((space) => {
+      if (mounted) setFreeSpaceBytes(space);
+    });
+    if (!hasActiveDownloads) {
+      return () => {
+        mounted = false;
+      };
+    }
+    const interval = setInterval(() => {
+      downloaderService.getFreeDiskSpace().then((space) => {
+        if (mounted) setFreeSpaceBytes(space);
+      });
+    }, 10000);
+    return () => {
+      mounted = false;
+      clearInterval(interval);
+    };
   }, [hasActiveDownloads]);
 
   const totalDownloadedBytes = useMemo(() => {
@@ -108,7 +120,7 @@ export default function DownloadsScreen() {
 
   const handleDelete = (item: DownloadItem) => {
     Alert.alert(
-      'Delete from Vault',
+      'Delete from Library',
       `Remove "${cleanDisplayTitle(item.title)}" from local storage? (${formatBytes(
         item.bytesWritten || item.totalBytes || 0
       )})`,
@@ -159,7 +171,6 @@ export default function DownloadsScreen() {
     const isPaused = item.status === 'paused';
     const isFailed = item.status === 'failed';
     const isQueued = item.status === 'queued';
-    const isCardFocused = focusedId === item.id;
 
     const posterSource = item.localPosterUri
       ? { uri: item.localPosterUri }
@@ -180,35 +191,26 @@ export default function DownloadsScreen() {
         ? THEME.colors.error
         : isPaused
           ? THEME.colors.warning
-          : THEME.colors.buttonGlow;
+          : THEME.colors.primary;
 
     const statusBadge = isCompleted
       ? { label: 'Ready offline', color: THEME.colors.success, bg: THEME.colors.successMuted }
       : isDownloading
         ? {
             label: `${item.progressPercent || 0}% · ↓`,
-            color: THEME.colors.buttonGlow,
+            color: THEME.colors.primary,
             bg: THEME.colors.surfaceElevated,
           }
         : isPaused
           ? { label: 'Paused', color: THEME.colors.warning, bg: THEME.colors.warningMuted }
           : isFailed
             ? { label: 'Failed', color: THEME.colors.error, bg: THEME.colors.errorMuted }
-            : { label: 'Queued', color: THEME.colors.headingBlue, bg: THEME.colors.surfaceElevated };
+            : { label: 'Queued', color: THEME.colors.textSecondary, bg: THEME.colors.surfaceElevated };
 
     return (
-      <LuminousGlassCard
-        tone="tile"
-        cornerDots={isCardFocused}
-        glintBorder={isCardFocused}
-        style={styles.downloadCard}>
+      <LuminousGlassCard tone="tile" style={styles.downloadCard}>
         <View style={styles.cardTopRow}>
-          <Pressable
-            focusable={true}
-            onFocus={() => setFocusedId(item.id)}
-            onBlur={() => setFocusedId((p) => (p === item.id ? null : p))}
-            onPress={() => (isCompleted ? handlePlay(item) : undefined)}
-            style={styles.posterContainer}>
+          <View style={styles.posterContainer}>
             {posterSource ? (
               <Image source={posterSource} style={styles.cardPoster} resizeMode="cover" />
             ) : (
@@ -216,12 +218,7 @@ export default function DownloadsScreen() {
                 <Ionicons name="film-outline" size={22} color={THEME.colors.textMuted} />
               </View>
             )}
-            {isCompleted ? (
-              <View style={styles.posterPlayOverlay}>
-                <Ionicons name="play" size={16} color={THEME.colors.headingLight} />
-              </View>
-            ) : null}
-          </Pressable>
+          </View>
 
           <View style={styles.cardInfo}>
             <View style={styles.titleStatusRow}>
@@ -251,13 +248,13 @@ export default function DownloadsScreen() {
               progress={barProgress}
               height={3}
               fillColor={barColor}
-              trackColor="rgba(186, 207, 247, 0.12)"
+              trackColor={THEME.colors.borderSubtle}
             />
 
             <View style={styles.statsActionsRow}>
               <Text numberOfLines={1} style={styles.speedText}>
                 {isCompleted
-                  ? 'Verified local print'
+                  ? 'Verified local file'
                   : isDownloading
                     ? `${item.downloadSpeed || 'Active'}${
                         item.estimatedTimeLeft ? ` · ${item.estimatedTimeLeft}` : ''
@@ -265,7 +262,7 @@ export default function DownloadsScreen() {
                     : isFailed
                       ? item.error || 'Mirror expired'
                       : isPaused
-                        ? 'Tap Resume to continue'
+                        ? 'Paused · Resume download to continue'
                         : 'Waiting turn in queue'}
               </Text>
 
@@ -283,7 +280,7 @@ export default function DownloadsScreen() {
                     size="sm"
                     variant={isFailed ? 'active' : 'default'}
                     icon={isDownloading ? 'pause' : isFailed ? 'refresh' : 'play'}
-                    label={isDownloading ? 'Pause' : isFailed ? 'Retry' : 'Resume'}
+                    label={isDownloading ? 'Pause' : isFailed ? 'Retry' : 'Resume download'}
                     onPress={() =>
                       isDownloading
                         ? downloaderService.pauseDownload(item.id)
@@ -308,13 +305,13 @@ export default function DownloadsScreen() {
   };
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
+    <View style={[styles.container, { paddingTop: isWide ? 8 : insets.top }]}>
       <View style={[styles.header, { paddingHorizontal: horizontalPadding }]}>
         <View>
-          <FrostHeading size={22} lineHeight={26}>
-            Vault
+          <FrostHeading serif size={26} lineHeight={30}>
+            Library
           </FrostHeading>
-          <Text style={styles.subtitle}>Offline library, active queue & saved titles</Text>
+          <Text style={styles.subtitle}>Saved titles, offline files & active queue</Text>
         </View>
 
         {completedCount > 0 && activeTab !== 'saved' ? (
@@ -328,45 +325,34 @@ export default function DownloadsScreen() {
         ) : null}
       </View>
 
-      {/* Connected 2x2 Instrument Storage KPI Schematic */}
       <View style={{ paddingHorizontal: horizontalPadding }}>
-        <LuminousGlassCard tone="glass" radius={THEME.borderRadius.lg} cornerDots style={styles.kpiCard}>
-          <CircuitBackdrop variant="lattice" />
-          <View style={styles.kpiRow}>
-            <View style={[styles.kpiCell, styles.kpiRightBorder, styles.kpiBottomBorder]}>
-              <Text style={styles.kpiLabel}>Vault used</Text>
-              <Text style={styles.kpiValue}>{formatBytes(totalDownloadedBytes)}</Text>
-            </View>
-            <View style={[styles.kpiCell, styles.kpiBottomBorder]}>
-              <Text style={styles.kpiLabel}>Device free</Text>
-              <Text style={styles.kpiValue}>{formatBytes(freeSpaceBytes)}</Text>
-            </View>
+        <LuminousGlassCard tone="surface" radius={THEME.borderRadius.sm} style={styles.summaryStrip}>
+          <View style={styles.summaryCell}>
+            <Text style={styles.kpiLabel}>Storage used</Text>
+            <Text style={styles.kpiValue}>{formatBytes(totalDownloadedBytes)}</Text>
           </View>
-          <View style={styles.kpiRow}>
-            <View style={[styles.kpiCell, styles.kpiRightBorder]}>
-              <Text style={styles.kpiLabel}>Active queue</Text>
-              <Text style={styles.kpiValue}>
-                {activeCount}{' '}
-                <Text style={styles.kpiSub}>
-                  {activeDownloadItem?.downloadSpeed
-                    ? `· ${activeDownloadItem.downloadSpeed}`
-                    : activeCount === 1
-                      ? 'item'
-                      : 'items'}
-                </Text>
-              </Text>
-            </View>
-            <View style={styles.kpiCell}>
-              <Text style={styles.kpiLabel}>Ready offline</Text>
-              <Text style={styles.kpiValue}>
-                {completedCount} <Text style={styles.kpiSub}>verified</Text>
-              </Text>
-            </View>
+          <View style={styles.summarySep} />
+          <View style={styles.summaryCell}>
+            <Text style={styles.kpiLabel}>Device free</Text>
+            <Text style={styles.kpiValue}>{formatBytes(freeSpaceBytes)}</Text>
+          </View>
+          <View style={styles.summarySep} />
+          <View style={styles.summaryCell}>
+            <Text style={styles.kpiLabel}>Queue</Text>
+            <Text style={styles.kpiValue}>
+              {activeDownloadItem?.downloadSpeed
+                ? `${activeCount} · ${activeDownloadItem.downloadSpeed}`
+                : `${activeCount}`}
+            </Text>
+          </View>
+          <View style={styles.summarySep} />
+          <View style={styles.summaryCell}>
+            <Text style={styles.kpiLabel}>Offline</Text>
+            <Text style={styles.kpiValue}>{completedCount}</Text>
           </View>
         </LuminousGlassCard>
       </View>
 
-      {/* Segmented Filter Capsules */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -393,13 +379,14 @@ export default function DownloadsScreen() {
       {activeTab === 'saved' ? (
         savedCatalogItems.length > 0 ? (
           <FlatList
-            key={`vault-saved-${numColumns}`}
+            key={`library-saved-${numColumns}`}
             data={savedCatalogItems}
             keyExtractor={(item) => `${item.id.provider}_${item.id.value}`}
             numColumns={numColumns}
+            removeClippedSubviews={!isWide}
             ListHeaderComponent={
               <View style={styles.eyebrowPad}>
-                <RuledEyebrow label="Saved to Watchlist" />
+                <RuledEyebrow label="Saved to watchlist" />
               </View>
             }
             columnWrapperStyle={[styles.columnWrapper, { gap: cardSpacing }]}
@@ -410,17 +397,16 @@ export default function DownloadsScreen() {
           />
         ) : (
           <View style={styles.emptyContainer}>
-            <CircuitBackdrop variant="lattice" />
             <Ionicons name="bookmark-outline" size={42} color={THEME.colors.textMuted} />
             <Text style={styles.emptyTitle}>Nothing saved yet</Text>
             <Text style={styles.emptySubtitle}>
-              Tap Add to Vault on Discover or Details to bookmark movies and series here
+              Save a movie or series from its details page to find it here.
             </Text>
             <GlowingCapsule
               variant="primary"
-              icon="film-outline"
+              icon="compass-outline"
               label="Browse Discover"
-              onPress={() => router.push('/(tabs)')}
+              onPress={() => router.push('/(tabs)/discover')}
             />
           </View>
         )
@@ -429,6 +415,7 @@ export default function DownloadsScreen() {
           data={filteredDownloads}
           keyExtractor={(item) => item.id}
           renderItem={renderDownloadItem}
+          removeClippedSubviews={!isWide}
           ListHeaderComponent={
             <View style={styles.eyebrowPad}>
               <RuledEyebrow
@@ -437,7 +424,7 @@ export default function DownloadsScreen() {
                     ? 'Verified offline files'
                     : activeTab === 'active'
                       ? 'Active & queued transfers'
-                      : 'Vault ledger'
+                      : 'Downloads'
                 }
               />
             </View>
@@ -450,23 +437,22 @@ export default function DownloadsScreen() {
         />
       ) : (
         <View style={styles.emptyContainer}>
-          <CircuitBackdrop variant="lattice" />
           <Ionicons name="cloud-download-outline" size={44} color={THEME.colors.textMuted} />
           <Text style={styles.emptyTitle}>
             {activeTab === 'completed'
               ? 'No offline files yet'
               : activeTab === 'active'
                 ? 'Queue is idle'
-                : 'Vault is empty'}
+                : 'No downloads yet'}
           </Text>
           <Text style={styles.emptySubtitle}>
-            Save movies or full seasons from any Details screen to watch offline cleanly without buffering.
+            Save movies or seasons from any Details screen to watch offline without buffering.
           </Text>
           <GlowingCapsule
             variant="primary"
-            icon="film-outline"
-            label="Explore catalog"
-            onPress={() => router.push('/(tabs)')}
+            icon="compass-outline"
+            label="Explore Discover"
+            onPress={() => router.push('/(tabs)/discover')}
           />
         </View>
       )}
@@ -487,44 +473,35 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     color: THEME.colors.textMuted,
-    fontSize: 12.5,
+    fontSize: 13,
     marginTop: 2,
   },
-  kpiCard: {
-    overflow: 'hidden',
-  },
-  kpiRow: {
+  summaryStrip: {
     flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
   },
-  kpiCell: {
+  summaryCell: {
     flex: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    gap: 3,
+    gap: 2,
   },
-  kpiRightBorder: {
-    borderRightWidth: 1,
-    borderRightColor: THEME.colors.border,
-  },
-  kpiBottomBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: THEME.colors.border,
+  summarySep: {
+    width: 1,
+    height: 28,
+    backgroundColor: THEME.colors.borderSubtle,
+    marginHorizontal: 10,
   },
   kpiLabel: {
     color: THEME.colors.textMuted,
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '500',
   },
   kpiValue: {
-    color: THEME.colors.headingLight,
-    fontSize: 16,
+    color: THEME.colors.text,
+    fontSize: Platform.isTV ? 16 : 14.5,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
-  },
-  kpiSub: {
-    color: THEME.colors.textSecondary,
-    fontSize: 11.5,
-    fontWeight: '400',
   },
   tabsScroller: {
     flexGrow: 0,
@@ -553,24 +530,17 @@ const styles = StyleSheet.create({
   posterContainer: {
     width: 62,
     height: 90,
-    borderRadius: 10,
+    borderRadius: 6,
     overflow: 'hidden',
     backgroundColor: THEME.colors.surface,
     borderWidth: 1,
     borderColor: THEME.colors.border,
-    position: 'relative',
   },
   cardPoster: {
     width: '100%',
     height: '100%',
   },
   posterFallback: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  posterPlayOverlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(5, 6, 15, 0.45)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -586,25 +556,25 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     flex: 1,
-    color: THEME.colors.headingLight,
-    fontSize: 14.5,
+    color: THEME.colors.text,
+    fontSize: 15,
     fontWeight: '600',
   },
   statusPill: {
     paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: THEME.borderRadius.full,
+    paddingVertical: 3,
+    borderRadius: THEME.borderRadius.xs,
     borderWidth: 1,
     borderColor: THEME.colors.borderSubtle,
   },
   statusPillText: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
   metaText: {
     color: THEME.colors.textMuted,
-    fontSize: 11.5,
+    fontSize: 12,
     fontVariant: ['tabular-nums'],
   },
   statsActionsRow: {
@@ -617,13 +587,13 @@ const styles = StyleSheet.create({
   speedText: {
     flex: 1,
     color: THEME.colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     fontVariant: ['tabular-nums'],
   },
   cardActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
   },
   gridContent: {
     paddingTop: 12,
@@ -640,14 +610,14 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   emptyTitle: {
-    color: THEME.colors.headingLight,
-    fontSize: 17,
+    color: THEME.colors.text,
+    fontSize: 18,
     fontWeight: '600',
     marginTop: 4,
   },
   emptySubtitle: {
     color: THEME.colors.textMuted,
-    fontSize: 13,
+    fontSize: 13.5,
     textAlign: 'center',
     lineHeight: 19,
   },

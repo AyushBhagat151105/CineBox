@@ -1,6 +1,14 @@
 import React, { useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View, ViewStyle, TextStyle, StyleProp } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import {
+  Platform,
+  Pressable,
+  StyleProp,
+  StyleSheet,
+  Text,
+  TextStyle,
+  View,
+  ViewStyle,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '@/constants/theme';
 
@@ -20,15 +28,10 @@ interface GlowingCapsuleProps {
   style?: StyleProp<ViewStyle>;
   textStyle?: StyleProp<TextStyle>;
   focusable?: boolean;
+  hasTVPreferredFocus?: boolean;
   accessibilityLabel?: string;
 }
 
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
-
-/**
- * Illuminated 36px capsule button per design.md:
- * low-alpha blue wash (#10121d), crisp upper rim, #d1e4fa ink, and #c2ccff active/focus glint.
- */
 export function GlowingCapsule({
   label,
   icon,
@@ -42,15 +45,10 @@ export function GlowingCapsule({
   style,
   textStyle,
   focusable = true,
+  hasTVPreferredFocus = false,
   accessibilityLabel,
 }: GlowingCapsuleProps) {
   const [focused, setFocused] = useState(false);
-  const scale = useSharedValue(1);
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
-
   const resolvedVariant: CapsuleVariant = active && variant === 'default' ? 'active' : variant;
 
   const isPrimary = resolvedVariant === 'primary';
@@ -59,78 +57,62 @@ export function GlowingCapsule({
   const isGhost = resolvedVariant === 'ghost';
 
   const bgColor = isPrimary
-    ? 'rgba(186, 214, 247, 0.14)'
+    ? THEME.colors.primary
     : isActive
       ? THEME.colors.capsuleFillActive
       : isDanger
         ? THEME.colors.errorMuted
         : isGhost
-          ? 'transparent'
-          : THEME.colors.capsuleFill;
+          ? (focused ? THEME.colors.surfaceElevated : 'transparent')
+          : (focused ? THEME.colors.surfaceElevated : THEME.colors.capsuleFill);
 
   const borderColor = focused
-    ? THEME.colors.buttonGlow
+    ? (isPrimary ? THEME.colors.text : THEME.colors.primary)
     : isPrimary || isActive
-      ? 'rgba(194, 204, 255, 0.34)'
+      ? THEME.colors.primary
       : isDanger
-        ? 'rgba(242, 99, 123, 0.35)'
+        ? 'rgba(242, 99, 123, 0.45)'
         : isGhost
           ? THEME.colors.borderSubtle
           : THEME.colors.capsuleBorder;
 
   const inkColor = isDanger
     ? THEME.colors.error
-    : isPrimary || isActive || focused
-      ? THEME.colors.headingLight
-      : THEME.colors.actionInk;
+    : isPrimary
+      ? THEME.colors.background
+      : isActive || focused
+        ? THEME.colors.text
+        : THEME.colors.actionInk;
 
-  const height = (size === 'sm' ? 30 : size === 'lg' ? 42 : 36) + (Platform.isTV ? 8 : 0);
-  const paddingHorizontal = label ? (size === 'sm' ? 12 : size === 'lg' ? 18 : 16) : 0;
+  const height = size === 'lg' ? 52 : 48;
+  const paddingHorizontal = label ? (size === 'sm' ? 14 : size === 'lg' ? 18 : 16) : 0;
   const minWidth = label ? undefined : height;
-  const iconSize = size === 'sm' ? 13 : size === 'lg' ? 16 : 14;
+  const iconSize = size === 'sm' ? 15 : size === 'lg' ? 18 : 16;
 
   return (
-    <AnimatedPressable
+    <Pressable
       focusable={focusable && !disabled}
+      hasTVPreferredFocus={hasTVPreferredFocus}
       disabled={disabled}
       accessibilityRole="button"
+      accessibilityState={{ selected: active, disabled }}
       accessibilityLabel={accessibilityLabel || label}
       onPress={onPress}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
-      onPressIn={() => {
-        scale.value = withSpring(THEME.motion.pressScale, { damping: 18, stiffness: 320 });
-      }}
-      onPressOut={() => {
-        scale.value = withSpring(1, { damping: 16, stiffness: 260 });
-      }}
-      style={[
+      style={({ pressed }) => [
         styles.capsule,
         {
-          height,
+          minHeight: height,
           minWidth,
           paddingHorizontal,
           backgroundColor: bgColor,
           borderColor,
           opacity: disabled ? 0.45 : 1,
         },
-        Platform.isTV && focused && { borderWidth: 2, borderColor: THEME.colors.headingLight },
-        animatedStyle,
+        pressed && { opacity: 0.8 },
         style,
       ]}>
-      {/* Cool upper rim highlight inside top edge */}
-      <View
-        pointerEvents="none"
-        style={[
-          styles.upperRim,
-          {
-            backgroundColor: isPrimary || isActive
-              ? 'rgba(216, 236, 248, 0.34)'
-              : THEME.colors.upperRim,
-          },
-        ]}
-      />
-
       {icon ? <Ionicons name={icon} size={iconSize} color={inkColor} /> : null}
       {label ? (
         <Text
@@ -152,7 +134,7 @@ export function GlowingCapsule({
         </View>
       ) : null}
       {trailingIcon ? <Ionicons name={trailingIcon} size={iconSize} color={inkColor} /> : null}
-    </AnimatedPressable>
+    </Pressable>
   );
 }
 
@@ -161,41 +143,33 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    borderRadius: THEME.borderRadius.full,
-    borderWidth: 1,
+    gap: 7,
+    borderRadius: 6,
+    borderWidth: 2,
     overflow: 'hidden',
     position: 'relative',
   },
-  upperRim: {
-    position: 'absolute',
-    top: 0,
-    left: 10,
-    right: 10,
-    height: 1,
-    opacity: 0.7,
-  },
   label: {
-    fontSize: 13,
-    fontWeight: '500',
+    fontSize: 14,
+    fontWeight: '600',
     letterSpacing: 0,
   },
   labelSm: {
-    fontSize: 12,
+    fontSize: 13,
   },
   labelLg: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: '700',
   },
   badge: {
-    backgroundColor: 'rgba(194, 204, 255, 0.14)',
+    backgroundColor: 'rgba(246, 199, 82, 0.16)',
     borderRadius: THEME.borderRadius.full,
     paddingHorizontal: 6,
     paddingVertical: 1,
   },
   badgeText: {
-    color: THEME.colors.buttonGlow,
-    fontSize: 10,
+    color: THEME.colors.primary,
+    fontSize: 11,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },

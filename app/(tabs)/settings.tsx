@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -26,6 +27,16 @@ import {
 } from '@/components';
 import { THEME } from '@/constants/theme';
 import { useResponsiveLayout } from '@/utils/responsive';
+
+const PLAYER_LABELS = {
+  builtin: 'CineBox 60fps',
+  ask: 'Ask',
+  chooser: 'Ask',
+  vlc: 'VLC',
+  mx: 'MX Player',
+  just: 'Just Player',
+  mpv: 'mpv',
+} as const;
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -55,11 +66,7 @@ export default function SettingsScreen() {
   const [manualUpdateInfo, setManualUpdateInfo] = useState<UpdateInfo | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
-  useEffect(() => {
-    checkDomains();
-  }, []);
-
-  const checkDomains = async () => {
+  const checkDomains = useCallback(async () => {
     setProbing(true);
     try {
       const active = await getActiveHDHub4uDomain();
@@ -69,12 +76,30 @@ export default function SettingsScreen() {
     } finally {
       setProbing(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    getActiveHDHub4uDomain()
+      .then((active) => {
+        if (mounted) setHdhubDomain(active.replace(/^https?:\/\//, ''));
+      })
+      .catch(() => {
+        if (mounted) setHdhubDomain('hdhub4u.ms');
+      })
+      .finally(() => {
+        if (mounted) setProbing(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const appVersion = Constants.expoConfig?.version || '2.2.1';
 
   const handleCheckUpdateManual = async () => {
-    const version = Constants.expoConfig?.version || '2.0.6';
     if (!ADS_ENABLED) {
-      setStatusNotice(`Running CineBox v${version} VIP build — OTA check disabled.`);
+      setStatusNotice(`Running CineBox v${appVersion} local build — OTA check disabled.`);
       return;
     }
     setCheckingUpdate(true);
@@ -84,7 +109,7 @@ export default function SettingsScreen() {
       if (info) {
         setManualUpdateInfo(info);
       } else {
-        setStatusNotice(`Up to date on CineBox v${version}.`);
+        setStatusNotice(`Up to date on CineBox v${appVersion}.`);
       }
     } catch {
       setStatusNotice('Could not reach GitHub Releases. Check your connection.');
@@ -112,12 +137,13 @@ export default function SettingsScreen() {
   };
 
   const activePlayer = preferredPlayer === 'chooser' ? 'ask' : preferredPlayer || 'builtin';
-  const appVersion = Constants.expoConfig?.version || '2.0.6';
+  const activePlayerLabel = PLAYER_LABELS[activePlayer] || 'CineBox 60fps';
+  const activeSkip = skipSeconds || 10;
 
   const playbackBlock = (
     <View style={styles.sectionBlock}>
       <RuledEyebrow label="Playback engine" />
-      <LuminousGlassCard tone="glass" cornerDots style={styles.card}>
+      <LuminousGlassCard tone="surface" style={styles.card}>
         <View style={styles.settingHeaderRow}>
           <View style={styles.settingTextWrap}>
             <Text style={styles.settingTitle}>60fps Media3 + FFmpeg Core</Text>
@@ -134,7 +160,10 @@ export default function SettingsScreen() {
         <View style={styles.divider} />
 
         <View style={styles.blockPad}>
-          <Text style={styles.settingTitle}>Default video player</Text>
+          <View style={styles.settingTitleRow}>
+            <Text style={styles.settingTitle}>Default video player</Text>
+            <Text style={styles.currentValue}>{activePlayerLabel}</Text>
+          </View>
           <Text style={styles.settingSubtitle}>
             Route playback directly or via Android external intent
           </Text>
@@ -161,7 +190,10 @@ export default function SettingsScreen() {
         <View style={styles.divider} />
 
         <View style={styles.blockPad}>
-          <Text style={styles.settingTitle}>Preferred audio language</Text>
+          <View style={styles.settingTitleRow}>
+            <Text style={styles.settingTitle}>Preferred audio language</Text>
+            <Text style={styles.currentValue}>{preferredLanguage}</Text>
+          </View>
           <Text style={styles.settingSubtitle}>
             Auto-selected when the stream exposes language metadata
           </Text>
@@ -181,9 +213,12 @@ export default function SettingsScreen() {
         <View style={styles.divider} />
 
         <View style={styles.blockPad}>
-          <Text style={styles.settingTitle}>Preferred stream quality</Text>
+          <View style={styles.settingTitleRow}>
+            <Text style={styles.settingTitle}>Preferred stream quality</Text>
+            <Text style={styles.currentValue}>{preferredQuality}</Text>
+          </View>
           <Text style={styles.settingSubtitle}>
-            Prioritizes matching prints during Quick Play & Resume
+            Prioritizes matching streams during Play & Resume
           </Text>
           <View style={styles.wrapRow}>
             {(['Auto', '4K', '1080p', '720p'] as const).map((q) => (
@@ -203,18 +238,21 @@ export default function SettingsScreen() {
 
   const gesturesAndGatewaysBlock = (
     <View style={styles.sectionBlock}>
-      <RuledEyebrow label="Gestures & network" />
-      <LuminousGlassCard tone="glass" style={styles.card}>
+      <RuledEyebrow label="Controls & network" />
+      <LuminousGlassCard tone="surface" style={styles.card}>
         <View style={styles.blockPad}>
-          <Text style={styles.settingTitle}>Double-tap & remote skip step</Text>
-          <Text style={styles.settingSubtitle}>Applies to touch zones, transport bar & PiP</Text>
+          <View style={styles.settingTitleRow}>
+            <Text style={styles.settingTitle}>Skip step</Text>
+            <Text style={styles.currentValue}>{activeSkip}s</Text>
+          </View>
+          <Text style={styles.settingSubtitle}>Applies to ±skip buttons and double-tap zones</Text>
           <View style={styles.wrapRow}>
             {[5, 10, 15, 30].map((sec) => (
               <GlowingCapsule
                 key={sec}
                 size="sm"
                 label={`${sec}s`}
-                active={(skipSeconds || 10) === sec}
+                active={activeSkip === sec}
                 onPress={() => setSkipSeconds(sec)}
               />
             ))}
@@ -226,10 +264,15 @@ export default function SettingsScreen() {
         {!isTV && (
           <>
             <Pressable
+              accessibilityRole="switch"
+              accessibilityState={{ checked: gesturesEnabled }}
               onPress={() => setGesturesEnabled(!gesturesEnabled)}
               style={styles.toggleRow}>
               <View style={styles.settingTextWrap}>
-                <Text style={styles.settingTitle}>Touch cinema swipes</Text>
+                <View style={styles.settingTitleRow}>
+                  <Text style={styles.settingTitle}>Touch cinema swipes</Text>
+                  <Text style={styles.currentValue}>{gesturesEnabled ? 'On' : 'Off'}</Text>
+                </View>
                 <Text style={styles.settingSubtitle}>
                   Left edge brightness · right edge volume · pinch fill
                 </Text>
@@ -237,37 +280,44 @@ export default function SettingsScreen() {
               <Switch
                 value={gesturesEnabled}
                 onValueChange={setGesturesEnabled}
-                trackColor={{ false: '#1b1e2a', true: THEME.colors.demoPurple }}
-                thumbColor={THEME.colors.headingLight}
+                trackColor={{ false: THEME.colors.tile, true: THEME.colors.primary }}
+                thumbColor={THEME.colors.text}
               />
             </Pressable>
 
             <View style={styles.divider} />
           </>
         )}
+
         <Pressable
+          focusable
+          accessibilityRole="switch"
+          accessibilityState={{ checked: autoFailoverEnabled }}
           onFocus={() => setFocusedRow('failover')}
-          onBlur={() => setFocusedRow(null)}
+          onBlur={() => setFocusedRow((prev) => (prev === 'failover' ? null : prev))}
           onPress={() => setAutoFailoverEnabled(!autoFailoverEnabled)}
-          style={[styles.toggleRow, isTV && focusedRow === 'failover' && styles.focusedRow]}>
+          style={[styles.toggleRow, focusedRow === 'failover' && styles.focusedRow]}>
           <View style={styles.settingTextWrap}>
-            <Text style={styles.settingTitle}>Silent mirror auto-failover</Text>
+            <View style={styles.settingTitleRow}>
+              <Text style={styles.settingTitle}>Silent mirror auto-failover</Text>
+              <Text style={styles.currentValue}>{autoFailoverEnabled ? 'On' : 'Off'}</Text>
+            </View>
             <Text style={styles.settingSubtitle}>
               Switches to the next mirror automatically if a CDN expires
             </Text>
           </View>
           <Switch
-            focusable={!isTV}
+            focusable={false}
             value={autoFailoverEnabled}
             onValueChange={setAutoFailoverEnabled}
-            trackColor={{ false: '#1b1e2a', true: THEME.colors.success }}
-            thumbColor={THEME.colors.headingLight}
+            trackColor={{ false: THEME.colors.tile, true: THEME.colors.success }}
+            thumbColor={THEME.colors.text}
           />
         </Pressable>
       </LuminousGlassCard>
 
       <RuledEyebrow label="Gateways, updates & data" style={{ marginTop: 8 }} />
-      <LuminousGlassCard tone="glass" style={styles.card}>
+      <LuminousGlassCard tone="surface" style={styles.card}>
         <View style={styles.toggleRow}>
           <View style={styles.settingTextWrap}>
             <View style={styles.inlineStatus}>
@@ -277,7 +327,7 @@ export default function SettingsScreen() {
             <Text style={styles.settingSubtitle}>Active mirror host: {hdhubDomain}</Text>
           </View>
           {probing ? (
-            <ActivityIndicator size="small" color={THEME.colors.headingBlue} />
+            <ActivityIndicator size="small" color={THEME.colors.primary} />
           ) : (
             <GlowingCapsule size="sm" icon="refresh" label="Re-probe" onPress={checkDomains} />
           )}
@@ -288,10 +338,10 @@ export default function SettingsScreen() {
         <View style={styles.toggleRow}>
           <View style={styles.settingTextWrap}>
             <View style={styles.inlineStatus}>
-              <View style={[styles.statusDot, { backgroundColor: THEME.colors.buttonGlow }]} />
+              <View style={[styles.statusDot, { backgroundColor: THEME.colors.primary }]} />
               <Text style={styles.settingTitle}>4KHDHub UHD</Text>
             </View>
-            <Text style={styles.settingSubtitle}>2160p IMAX / Remux endpoint online</Text>
+            <Text style={styles.settingSubtitle}>2160p IMAX / Remux endpoint</Text>
           </View>
           <View style={styles.statusChip}>
             <Text style={[styles.statusChipText, { color: THEME.colors.success }]}>Online</Text>
@@ -301,34 +351,45 @@ export default function SettingsScreen() {
         <View style={styles.divider} />
 
         <Pressable
+          focusable
           disabled={checkingUpdate}
+          accessibilityRole="button"
+          accessibilityLabel={`Check OTA updates, installed version ${appVersion}`}
           onFocus={() => setFocusedRow('update')}
-          onBlur={() => setFocusedRow(null)}
+          onBlur={() => setFocusedRow((prev) => (prev === 'update' ? null : prev))}
           onPress={handleCheckUpdateManual}
-          style={[styles.toggleRow, isTV && focusedRow === 'update' && styles.focusedRow]}>
+          style={[styles.toggleRow, focusedRow === 'update' && styles.focusedRow]}>
           <View style={styles.settingTextWrap}>
-            <Text style={styles.settingTitle}>Check OTA updates</Text>
+            <View style={styles.settingTitleRow}>
+              <Text style={styles.settingTitle}>Check OTA updates</Text>
+              <Text style={styles.currentValue}>v{appVersion}</Text>
+            </View>
             <Text style={styles.settingSubtitle}>
-              Installed v{appVersion} {!ADS_ENABLED ? '· VIP Build' : '· GitHub Releases'}
+              {!ADS_ENABLED ? 'Local build' : 'GitHub Releases'}
             </Text>
           </View>
           {checkingUpdate ? (
-            <ActivityIndicator size="small" color={THEME.colors.headingBlue} />
+            <ActivityIndicator size="small" color={THEME.colors.primary} />
           ) : (
-            <Ionicons name="chevron-forward" size={17} color={THEME.colors.textMuted} />
+            <Ionicons name="chevron-forward" size={18} color={THEME.colors.textMuted} />
           )}
         </Pressable>
 
         <View style={styles.divider} />
 
-        <Pressable onFocus={() => setFocusedRow('privacy')}
-          onBlur={() => setFocusedRow(null)}
-          onPress={() => router.push('/privacy')} style={[styles.toggleRow, isTV && focusedRow === 'privacy' && styles.focusedRow]}>
+        <Pressable
+          focusable
+          accessibilityRole="button"
+          accessibilityLabel="Privacy and legal disclaimer"
+          onFocus={() => setFocusedRow('privacy')}
+          onBlur={() => setFocusedRow((prev) => (prev === 'privacy' ? null : prev))}
+          onPress={() => router.push('/privacy')}
+          style={[styles.toggleRow, focusedRow === 'privacy' && styles.focusedRow]}>
           <View style={styles.settingTextWrap}>
             <Text style={styles.settingTitle}>Privacy & legal disclaimer</Text>
             <Text style={styles.settingSubtitle}>Zero telemetry · client-side indexer only</Text>
           </View>
-          <Ionicons name="chevron-forward" size={17} color={THEME.colors.textMuted} />
+          <Ionicons name="chevron-forward" size={18} color={THEME.colors.textMuted} />
         </Pressable>
 
         <View style={styles.divider} />
@@ -337,7 +398,7 @@ export default function SettingsScreen() {
           <View style={styles.settingTextWrap}>
             <Text style={styles.settingTitle}>Local state</Text>
             <Text style={styles.settingSubtitle}>
-              {watchHistoryCount} history items · {favoritesCount} saved in Vault
+              {watchHistoryCount} history items · {favoritesCount} saved in Library
             </Text>
           </View>
           <GlowingCapsule
@@ -353,12 +414,12 @@ export default function SettingsScreen() {
   );
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
+    <View style={[styles.container, { paddingTop: isWide ? 8 : insets.top }]}>
       <View style={[styles.header, { paddingHorizontal: horizontalPadding }]}>
-        <FrostHeading size={22} lineHeight={26}>
+        <FrostHeading serif size={26} lineHeight={30}>
           Settings
         </FrostHeading>
-        <Text style={styles.headerSub}>Playback core, gestures, providers & OTA builds</Text>
+        <Text style={styles.headerSub}>Playback core, controls, providers & updates</Text>
       </View>
 
       <ScrollView
@@ -369,10 +430,17 @@ export default function SettingsScreen() {
         showsVerticalScrollIndicator={false}>
         {statusNotice ? (
           <LuminousGlassCard tone="wash" glintBorder style={styles.noticeBanner}>
-            <Ionicons name="information-circle-outline" size={16} color={THEME.colors.buttonGlow} />
+            <Ionicons name="information-circle-outline" size={18} color={THEME.colors.primary} />
             <Text style={styles.noticeText}>{statusNotice}</Text>
-            <Pressable onPress={() => setStatusNotice(null)} hitSlop={8}>
-              <Ionicons name="close" size={15} color={THEME.colors.textMuted} />
+            <Pressable
+              focusable
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss notice"
+              onFocus={() => setFocusedRow('notice_close')}
+              onBlur={() => setFocusedRow((prev) => (prev === 'notice_close' ? null : prev))}
+              onPress={() => setStatusNotice(null)}
+              style={[styles.noticeCloseBtn, focusedRow === 'notice_close' && styles.noticeCloseFocus]}>
+              <Ionicons name="close" size={16} color={THEME.colors.text} />
             </Pressable>
           </LuminousGlassCard>
         ) : null}
@@ -390,10 +458,8 @@ export default function SettingsScreen() {
         )}
 
         <View style={styles.aboutWrap}>
-          <Text style={styles.aboutTitle}>
-            CineBox v{appVersion} {!ADS_ENABLED ? '· VIP' : ''}
-          </Text>
-          <Text style={styles.aboutSub}>Luminous Circuit Theater · Engineered for 60fps mobile playback</Text>
+          <Text style={styles.aboutTitle}>CineBox v{appVersion}</Text>
+          <Text style={styles.aboutSub}>Screening Room · 60fps Media3 playback</Text>
         </View>
       </ScrollView>
 
@@ -412,13 +478,13 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.colors.background,
   },
   header: {
-    paddingVertical: 14,
+    paddingVertical: 12,
     borderBottomWidth: 1,
     borderBottomColor: THEME.colors.borderSubtle,
   },
   headerSub: {
     color: THEME.colors.textMuted,
-    fontSize: 12.5,
+    fontSize: 13,
     marginTop: 2,
   },
   scrollContent: {
@@ -429,13 +495,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
+    paddingLeft: 14,
+    paddingRight: 6,
+    paddingVertical: 8,
   },
   noticeText: {
     flex: 1,
-    color: THEME.colors.headingLight,
-    fontSize: 12.5,
+    color: THEME.colors.text,
+    fontSize: 13,
+  },
+  noticeCloseBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  noticeCloseFocus: {
+    borderColor: THEME.colors.primary,
+    backgroundColor: THEME.colors.surface,
   },
   mobileStack: {
     gap: 18,
@@ -465,27 +545,45 @@ const styles = StyleSheet.create({
     padding: 15,
     gap: 6,
   },
-  focusedRow: { backgroundColor: THEME.colors.surfaceElevated, outlineColor: THEME.colors.buttonGlow, outlineWidth: 2, outlineOffset: -2 },
+  focusedRow: {
+    backgroundColor: THEME.colors.surfaceElevated,
+    borderColor: THEME.colors.primary,
+  },
   toggleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 15,
+    padding: 14,
     gap: 12,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    borderRadius: 6,
   },
   settingTextWrap: {
     flex: 1,
-    gap: 2,
+    gap: 3,
+  },
+  settingTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
   },
   settingTitle: {
-    color: THEME.colors.headingLight,
-    fontSize: 14,
-    fontWeight: '500',
+    color: THEME.colors.text,
+    fontSize: Platform.isTV ? 16 : 14.5,
+    fontWeight: '600',
+  },
+  currentValue: {
+    color: THEME.colors.primary,
+    fontSize: Platform.isTV ? 14.5 : 13,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
   settingSubtitle: {
     color: THEME.colors.textMuted,
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: Platform.isTV ? 13.5 : 12.5,
+    lineHeight: 18,
   },
   wrapRow: {
     flexDirection: 'row',
@@ -495,7 +593,7 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
-    backgroundColor: THEME.colors.border,
+    backgroundColor: THEME.colors.borderSubtle,
   },
   inlineStatus: {
     flexDirection: 'row',
@@ -513,13 +611,13 @@ const styles = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: THEME.borderRadius.full,
+    borderRadius: THEME.borderRadius.xs,
     backgroundColor: THEME.colors.successMuted,
     borderWidth: 1,
-    borderColor: 'rgba(63, 192, 122, 0.25)',
+    borderColor: 'rgba(63, 192, 122, 0.3)',
   },
   statusChipText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '600',
   },
   aboutWrap: {
@@ -528,12 +626,12 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   aboutTitle: {
-    color: THEME.colors.textQuote,
+    color: THEME.colors.textSecondary,
     fontSize: 13,
     fontWeight: '600',
   },
   aboutSub: {
     color: THEME.colors.textMuted,
-    fontSize: 11.5,
+    fontSize: 12,
   },
 });

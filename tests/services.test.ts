@@ -9,6 +9,8 @@ import {
   getPendingPlayerSession,
   clearPendingPlayerSession,
   sortReleasesByPreference,
+  pickInitialSeason,
+  selectQuickPlayCandidates,
 } from '../src/utils';
 import { AggregatorService } from '../src/providers/aggregator';
 import {
@@ -18,6 +20,10 @@ import {
   scoreMirrorCandidate,
 } from '../src/providers/hdhub4u/resolver';
 import { PageHtmlCache } from '../src/utils/pageCache';
+import {
+  mergeCinemetaWithPlayable,
+  takeUniqueForShelf,
+} from '../src/services/recommendations';
 import { DownloadItem, Release } from '../src/types';
 
 function makeDownload(overrides: Partial<DownloadItem> = {}): DownloadItem {
@@ -742,5 +748,139 @@ describe('MovieBox-Tui Parallel Mirror Engine & Cache', () => {
       g.__cineBoxNativePlayer = origNative;
       globalThis.fetch = origFetch;
     }
+  });
+});
+
+describe('Details Series Resume Selection', () => {
+  const mkRelease = (season: number, episode: number): Release => ({
+    filename: `Show.S0${season}E0${episode}.1080p.mkv`,
+    quality: '1080p',
+    resolution: 1080,
+    provider: 'hdhub4u',
+    season,
+    episode,
+    mirrors: [{ label: 'Direct', resolverUrl: `https://example.com/s${season}e${episode}` }],
+  });
+
+  it('opens on the in-progress season instead of Season 1', () => {
+    expect(
+      pickInitialSeason([1, 2, 3], { season: 2, completed: false, positionSeconds: 420 })
+    ).toBe(2);
+    expect(
+      pickInitialSeason([1, 2, 3], { season: 2, completed: true, positionSeconds: 2400 })
+    ).toBe(1);
+  });
+
+  it('targets the exact episode being resumed even when another season is filtered', () => {
+    const s1e1 = mkRelease(1, 1);
+    const s2e4 = mkRelease(2, 4);
+    const selected = selectQuickPlayCandidates(
+      [s1e1, s2e4],
+      [s1e1],
+      { season: 2, episode: 4, completed: false, positionSeconds: 420 }
+    );
+    expect(selected).toEqual([s2e4]);
+  });
+});
+
+describe('Home Curated Recommendations & Shelf Deduplication', () => {
+  it('merges Cinemeta metadata with playable Pingora hits and skips unavailable IDs', () => {
+    const playable = new Map([
+      [
+        'tt12042730',
+        {
+          imdb_id: 'tt12042730',
+          post_title: 'Project Hail Mary (2026) iMAX WEB-DL',
+          permalink: 'https://hdhub4u.eco/project-hail-mary-2026/',
+          post_thumbnail: 'https://cdn.test/thumb.jpg',
+          imdb_rating: '8.2',
+        },
+      ],
+    ]);
+
+    const items = mergeCinemetaWithPlayable(
+      [
+        {
+          id: 'tt12042730',
+          imdb_id: 'tt12042730',
+          type: 'movie',
+          name: 'Project Hail Mary',
+          year: '2026',
+          poster: 'https://images.metahub.space/poster/small/tt12042730/img',
+          background: 'https://images.metahub.space/background/medium/tt12042730/img',
+          imdbRating: '8.2',
+          description: 'Astronaut awakens light-years from home.',
+        },
+        {
+          id: 'tt99999999',
+          imdb_id: 'tt99999999',
+          type: 'movie',
+          name: 'Unreleased Festival Film',
+        },
+      ],
+      playable
+    );
+
+    expect(items).toHaveLength(1);
+    expect(items[0].title).toBe('Project Hail Mary');
+    expect(items[0].id.value).toBe('https://hdhub4u.eco/project-hail-mary-2026/');
+    expect(items[0].posterUrl).toBe('https://cdn.test/thumb.jpg');
+    expect(items[0].fallbackPosterUrl).toBe('https://images.metahub.space/poster/medium/tt12042730/img');
+    expect(items[0].backdropUrl).toBe('https://images.metahub.space/background/medium/tt12042730/img');
+    expect(items[0].rating).toBe('8.2');
+  });
+
+  it('prevents cards from repeating across shelves', () => {
+    const mk = (id: string, title: string, year?: string) => ({
+      id: { provider: 'hdhub4u' as const, value: id },
+      title,
+      mediaType: 'movie' as const,
+      year,
+      availableProviders: ['hdhub4u' as const],
+    });
+
+    const seen = new Set<string>();
+    const shelfA = takeUniqueForShelf(
+      [mk('https://a/1', 'Dark', '2017'), mk('https://a/2', 'Inception', '2010')],
+      seen
+    );
+    const shelfB = takeUniqueForShelf(
+      [
+        mk('https://other/dark', 'Dark', '2017'),
+        mk('https://a/2', 'Inception', '2010'),
+        mk('https://a/3', 'Dune', '2021'),
+      ],
+      seen
+    );
+
+    expect(shelfA.map((i) => i.title)).toEqual(['Dark', 'Inception']);
+    expect(shelfB.map((i) => i.title)).toEqual(['Dune']);
+  });
+
+  it('queries 4k explicitly on both providers for 4k category instead of fourk.browse', async () => {
+    const agg = new AggregatorService();
+    const fourkQueries: string[] = [];
+    const hdhubQueries: string[] = [];
+    let browseCalls = 0;
+
+    const fourk = agg.getProvider('fourkhdhub')!;
+    const hdhub = agg.getProvider('hdhub4u')!;
+    fourk.browse = async () => {
+      browseCalls++;
+      return [];
+    };
+    fourk.search = async (q: string) => {
+      fourkQueries.push(q);
+      return [];
+    };
+    hdhub.search = async (q: string) => {
+      hdhubQueries.push(q);
+      return [];
+    };
+
+    await agg.browseCategory('4k', 1);
+    expect(browseCalls).toBe(0);
+    expect(fourkQueries).toEqual(['4k']);
+    expect(hdhubQueries).toEqual(['4k']);
   });
 });

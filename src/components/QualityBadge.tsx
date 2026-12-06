@@ -51,7 +51,7 @@ const styles = StyleSheet.create({
     borderColor: THEME.colors.capsuleBorder,
   },
   badgeGlint: {
-    borderColor: 'rgba(194, 204, 255, 0.34)',
+    borderColor: THEME.colors.primary,
   },
   text: {
     fontSize: 10.5,

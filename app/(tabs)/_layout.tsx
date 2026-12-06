@@ -48,6 +48,19 @@ export default function TabLayout() {
             }}
           />
           <Tabs.Screen
+            name="discover"
+            options={{
+              title: 'Discover',
+              tabBarIcon: ({ size, focused }) => (
+                <Ionicons
+                  name={focused ? 'compass' : 'compass-outline'}
+                  size={size - 2}
+                  color={focused ? THEME.colors.primary : THEME.colors.textMuted}
+                />
+              ),
+            }}
+          />
+          <Tabs.Screen
             name="search"
             options={{
               title: 'Search',
@@ -63,7 +76,7 @@ export default function TabLayout() {
           <Tabs.Screen
             name="downloads"
             options={{
-              title: 'Vault',
+              title: 'Library',
               tabBarIcon: ({ size, focused }) => (
                 <Ionicons
                   name={focused ? 'download' : 'download-outline'}
@@ -101,7 +114,6 @@ export default function TabLayout() {
 const styles = StyleSheet.create({
   rootContainer: {
     flex: 1,
-    flexDirection: 'row',
     backgroundColor: THEME.colors.background,
   },
   contentArea: {

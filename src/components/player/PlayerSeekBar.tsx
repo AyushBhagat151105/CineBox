@@ -23,6 +23,7 @@ interface PlayerSeekBarProps {
   scrubMsSV: SharedValue<number>;
   isScrubbingSV: SharedValue<boolean>;
   isSeekable: boolean;
+  remotePreviewSec?: number | null;
   onSeekCommit: (positionMs: number) => void;
   onInteraction?: () => void;
 }
@@ -34,6 +35,7 @@ export const PlayerSeekBar: React.FC<PlayerSeekBarProps> = ({
   scrubMsSV,
   isScrubbingSV,
   isSeekable,
+  remotePreviewSec = null,
   onSeekCommit,
   onInteraction,
 }) => {
@@ -126,7 +128,6 @@ export const PlayerSeekBar: React.FC<PlayerSeekBarProps> = ({
 
   const composed = useCompetingGestures(panGesture, tapGesture);
 
-  // Pure GPU-thread scaleX transforms (zero Yoga layout recalculation during scrub)
   const bufferedStyle = useAnimatedStyle(() => {
     const dur = durationMsSV.value;
     if (dur <= 0) return { transform: [{ scaleX: 0 }] };
@@ -166,18 +167,20 @@ export const PlayerSeekBar: React.FC<PlayerSeekBarProps> = ({
       return { opacity: 0, transform: [{ translateX: 0 }] };
     }
     const ratio = Math.max(0, Math.min(1, scrubMsSV.value / dur));
-    const clampedX = Math.max(28, Math.min(w - 28, ratio * w));
+    const clampedX = Math.max(46, Math.min(w - 46, ratio * w));
     return {
       opacity: 1,
-      transform: [{ translateX: clampedX - 32 }],
+      transform: [{ translateX: clampedX - 44 }],
     };
   });
 
+  const activePreviewSec = remotePreviewSec !== null ? remotePreviewSec : scrubPreviewSec;
+
   return (
     <View style={styles.wrapper}>
-      {scrubPreviewSec !== null && (
+      {activePreviewSec !== null && (
         <Animated.View pointerEvents="none" style={[styles.scrubBubble, bubbleStyle]}>
-          <Text style={styles.scrubBubbleText}>{formatClockTime(scrubPreviewSec)}</Text>
+          <Text style={styles.scrubBubbleText}>{formatClockTime(activePreviewSec)}</Text>
         </Animated.View>
       )}
 
@@ -216,9 +219,9 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   trackBg: {
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: 'rgba(186, 207, 247, 0.16)',
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: 'rgba(237, 233, 223, 0.22)',
     overflow: 'hidden',
     position: 'relative',
   },
@@ -228,7 +231,7 @@ const styles = StyleSheet.create({
     right: 0,
     top: 0,
     bottom: 0,
-    backgroundColor: 'rgba(186, 207, 247, 0.28)',
+    backgroundColor: 'rgba(237, 233, 223, 0.36)',
     transformOrigin: 'left',
   },
   trackFill: {
@@ -237,7 +240,7 @@ const styles = StyleSheet.create({
     right: 0,
     top: 0,
     bottom: 0,
-    backgroundColor: THEME.colors.demoPurple,
+    backgroundColor: THEME.colors.primary,
     transformOrigin: 'left',
   },
   trackFillUnseekable: {
@@ -249,25 +252,26 @@ const styles = StyleSheet.create({
     width: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: THEME.colors.buttonGlow,
+    backgroundColor: THEME.colors.primary,
     borderWidth: 2,
-    borderColor: THEME.colors.headingLight,
+    borderColor: THEME.colors.text,
   },
   scrubBubble: {
     position: 'absolute',
-    bottom: 36,
-    width: 64,
-    paddingVertical: 4,
-    borderRadius: 9999,
-    backgroundColor: 'rgba(9, 10, 20, 0.94)',
-    borderWidth: 1,
-    borderColor: THEME.colors.upperRim,
+    bottom: 38,
+    minWidth: 88,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 6,
+    backgroundColor: THEME.colors.background,
+    borderWidth: 2,
+    borderColor: THEME.colors.primary,
     alignItems: 'center',
   },
   scrubBubbleText: {
-    color: THEME.colors.headingLight,
-    fontSize: 12,
-    fontWeight: '600',
+    color: THEME.colors.text,
+    fontSize: 16,
+    fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
 });

@@ -133,6 +133,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ updateInfo, visible, o
           <GlowingCapsule
             variant="primary"
             size="lg"
+            hasTVPreferredFocus
             icon="shield-checkmark-outline"
             label={isLaunching ? 'Opening installer...' : 'Install Now'}
             disabled={isLaunching}
@@ -158,6 +159,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ updateInfo, visible, o
           <GlowingCapsule
             variant="primary"
             size="lg"
+            hasTVPreferredFocus
             icon="download-outline"
             label="Update Now"
             onPress={handleStartDownload}

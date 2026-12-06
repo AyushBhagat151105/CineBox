@@ -15,6 +15,7 @@ import Animated, {
   FadeIn,
   runOnJS,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withSpring,
   withTiming,
@@ -33,8 +34,7 @@ interface SheetModalShellProps {
 }
 
 /**
- * Shared dark translucent sheet/dialog shell (#090a14, 28px corners, cool upper rim)
- * with gesture-handler swipe-down dismissal on mobile portrait.
+ * Screening Room modal/sheet shell with swipe-down dismissal on mobile and reduced-motion support.
  */
 export function SheetModalShell({
   visible,
@@ -46,6 +46,7 @@ export function SheetModalShell({
   cardStyle,
 }: SheetModalShellProps) {
   const insets = useSafeAreaInsets();
+  const reducedMotion = useReducedMotion();
   const translateY = useSharedValue(0);
 
   const handleClose = () => {
@@ -54,7 +55,7 @@ export function SheetModalShell({
   };
 
   const panGesture = Gesture.Pan()
-    .enabled(dismissible && !centered && Boolean(onClose))
+    .enabled(dismissible && !centered && !Platform.isTV && Boolean(onClose))
     .onUpdate((e) => {
       if (e.translationY > 0) {
         translateY.value = e.translationY;
@@ -64,13 +65,13 @@ export function SheetModalShell({
       if (e.translationY > 90 || e.velocityY > 650) {
         translateY.value = withTiming(
           320,
-          { duration: 180, easing: Easing.in(Easing.cubic) },
+          { duration: reducedMotion ? 0 : 180, easing: Easing.in(Easing.cubic) },
           () => {
             if (onClose) runOnJS(handleClose)();
           }
         );
       } else {
-        translateY.value = withSpring(0, { damping: 20, stiffness: 300 });
+        translateY.value = reducedMotion ? 0 : withSpring(0, { damping: 20, stiffness: 300 });
       }
     });
 
@@ -102,7 +103,7 @@ export function SheetModalShell({
 
           <GestureDetector gesture={panGesture}>
             <Animated.View
-              entering={FadeIn.duration(180)}
+              entering={reducedMotion ? undefined : FadeIn.duration(160)}
               style={[
                 styles.sheet,
                 centered ? styles.sheetCentered : styles.sheetBottom,
@@ -111,13 +112,7 @@ export function SheetModalShell({
                 animatedSheetStyle,
                 cardStyle,
               ]}>
-              {/* Cool upper rim highlight */}
-              <View pointerEvents="none" style={styles.upperRim} />
-              {/* Subtle registration dots on top corners */}
-              <View pointerEvents="none" style={[styles.regDot, styles.regDotLeft]} />
-              <View pointerEvents="none" style={[styles.regDot, styles.regDotRight]} />
-
-              {!centered ? (
+              {!centered && !Platform.isTV ? (
                 <View style={styles.handleWrap}>
                   <View style={styles.handle} />
                 </View>
@@ -138,7 +133,7 @@ const styles = StyleSheet.create({
   },
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(5, 6, 15, 0.84)',
+    backgroundColor: THEME.colors.scrim,
   },
   overlayBottom: {
     justifyContent: 'flex-end',
@@ -151,42 +146,23 @@ const styles = StyleSheet.create({
   },
   sheet: {
     width: '100%',
-    backgroundColor: '#090a14',
+    backgroundColor: THEME.colors.surface,
     borderWidth: 1,
     borderColor: THEME.colors.border,
     overflow: 'hidden',
     position: 'relative',
   },
   sheetBottom: {
-    borderTopLeftRadius: THEME.borderRadius.sheet,
-    borderTopRightRadius: THEME.borderRadius.sheet,
+    borderTopLeftRadius: THEME.borderRadius.xl,
+    borderTopRightRadius: THEME.borderRadius.xl,
     borderBottomWidth: 0,
     paddingHorizontal: 20,
-    paddingTop: 10,
+    paddingTop: 12,
   },
   sheetCentered: {
-    borderRadius: THEME.borderRadius.sheet,
+    borderRadius: THEME.borderRadius.lg,
     padding: 22,
   },
-  upperRim: {
-    position: 'absolute',
-    top: 0,
-    left: 24,
-    right: 24,
-    height: 1,
-    backgroundColor: THEME.colors.upperRim,
-  },
-  regDot: {
-    position: 'absolute',
-    top: 12,
-    width: 3,
-    height: 3,
-    borderRadius: 1.5,
-    backgroundColor: THEME.colors.headingBlue,
-    opacity: 0.45,
-  },
-  regDotLeft: { left: 16 },
-  regDotRight: { right: 16 },
   handleWrap: {
     alignItems: 'center',
     paddingVertical: 6,
@@ -196,6 +172,6 @@ const styles = StyleSheet.create({
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: 'rgba(186, 207, 247, 0.24)',
+    backgroundColor: THEME.colors.border,
   },
 });

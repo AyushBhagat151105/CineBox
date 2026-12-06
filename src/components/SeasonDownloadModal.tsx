@@ -224,7 +224,7 @@ export const SeasonDownloadModal: React.FC<SeasonDownloadModalProps> = ({
       } else {
         Alert.alert(
           'Season Queued',
-          `Added ${queuedCount} episodes of Season ${selectedSeason} to the sequential Vault queue.`
+          `Added ${queuedCount} episodes of Season ${selectedSeason} to the download queue.`
         );
       }
     } catch (err: any) {
@@ -248,6 +248,7 @@ export const SeasonDownloadModal: React.FC<SeasonDownloadModalProps> = ({
         <GlowingCapsule
           size="sm"
           icon="close"
+          hasTVPreferredFocus
           disabled={isEnqueuing}
           onPress={onClose}
           accessibilityLabel="Close"
@@ -280,7 +281,7 @@ export const SeasonDownloadModal: React.FC<SeasonDownloadModalProps> = ({
         {isEnqueuing ? (
           <View style={styles.loadingWrap}>
             <ActivityIndicator size="large" color={THEME.colors.headingBlue} />
-            <Text style={styles.loadingText}>Queueing episodes into Vault...</Text>
+            <Text style={styles.loadingText}>Queueing episodes into Library...</Text>
           </View>
         ) : editions.length > 0 ? (
           editions.map((ed) => (

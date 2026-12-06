@@ -26,6 +26,7 @@ import YoutubePlayer, {
   YoutubeIframeRef,
 } from 'react-native-youtube-iframe';
 import { Ionicons } from '@expo/vector-icons';
+import { THEME } from '@/constants/theme';
 import { trailerService } from '@/services';
 
 export interface TrailerPlayerRef {
@@ -241,15 +242,19 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
             <View style={styles.actionsRight} pointerEvents="box-none">
               {/* Fullscreen Expand Button */}
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Fullscreen trailer"
                 style={styles.controlCircle}
                 onPress={openFullscreen}
                 activeOpacity={0.75}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                <Ionicons name="expand" size={14} color="#d1e4fa" />
+                <Ionicons name="expand" size={14} color={THEME.colors.text} />
               </TouchableOpacity>
 
               {/* Mute / Unmute Toggle Button */}
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={isMuted ? 'Unmute trailer' : 'Mute trailer'}
                 style={[styles.controlCircle, !isMuted && styles.controlCircleActive]}
                 onPress={toggleSound}
                 activeOpacity={0.75}
@@ -257,7 +262,7 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
                 <Ionicons
                   name={isMuted ? 'volume-mute' : 'volume-high'}
                   size={15}
-                  color={isMuted ? '#d1e4fa' : '#c2ccff'}
+                  color={isMuted ? THEME.colors.text : THEME.colors.primary}
                 />
               </TouchableOpacity>
             </View>
@@ -273,7 +278,7 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
           <View style={styles.fullscreenModal}>
             <View style={styles.modalHeader}>
               <View style={styles.modalTitleRow}>
-                <Ionicons name="film-outline" size={18} color="#98c0ef" />
+                <Ionicons name="film-outline" size={18} color={THEME.colors.primary} />
                 <Text numberOfLines={1} style={styles.modalTitle}>
                   {title} — Official Trailer
                 </Text>
@@ -281,9 +286,11 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
               <Pressable
                 focusable={true}
                 hasTVPreferredFocus={isTVDevice}
+                accessibilityRole="button"
+                accessibilityLabel="Close trailer"
                 style={styles.modalCloseBtn}
                 onPress={() => setShowFullModal(false)}>
-                <Ionicons name="close" size={22} color="#d8ecf8" />
+                <Ionicons name="close" size={22} color={THEME.colors.text} />
               </Pressable>
             </View>
 
@@ -301,7 +308,7 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
                   }}
                 />
               ) : (
-                <ActivityIndicator size="large" color="#98c0ef" />
+                <ActivityIndicator size="large" color={THEME.colors.primary} />
               )}
             </View>
           </View>
@@ -315,7 +322,7 @@ const styles = StyleSheet.create({
   container: {
     overflow: 'hidden',
     position: 'relative',
-    backgroundColor: '#05060f',
+    backgroundColor: THEME.colors.background,
   },
   backdropImage: {
     ...StyleSheet.absoluteFill,
@@ -354,23 +361,23 @@ const styles = StyleSheet.create({
   trailerIndicator: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(5, 6, 15, 0.82)',
+    backgroundColor: THEME.colors.scrimSoft,
     paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: 9999,
+    borderRadius: 6,
     gap: 6,
     borderWidth: 1,
-    borderColor: 'rgba(186, 215, 247, 0.16)',
+    borderColor: THEME.colors.border,
   },
   livePulseDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 2.5,
-    backgroundColor: '#c2ccff',
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: THEME.colors.primary,
   },
   trailerIndicatorText: {
-    color: '#d1e4fa',
-    fontSize: 10.5,
+    color: THEME.colors.text,
+    fontSize: 11,
     fontWeight: '600',
   },
   actionsRight: {
@@ -379,22 +386,22 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   controlCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: 'rgba(5, 6, 15, 0.82)',
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: THEME.colors.scrimSoft,
     borderWidth: 1,
-    borderColor: 'rgba(186, 215, 247, 0.18)',
+    borderColor: THEME.colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   controlCircleActive: {
-    borderColor: 'rgba(194, 204, 255, 0.45)',
-    backgroundColor: 'rgba(16, 18, 29, 0.92)',
+    borderColor: THEME.colors.primary,
+    backgroundColor: THEME.colors.surfaceElevated,
   },
   fullscreenModal: {
     flex: 1,
-    backgroundColor: '#05060f',
+    backgroundColor: THEME.colors.background,
     justifyContent: 'center',
   },
   modalHeader: {
@@ -415,15 +422,17 @@ const styles = StyleSheet.create({
     marginRight: 16,
   },
   modalTitle: {
-    color: '#ffffff',
-    fontSize: 15,
+    color: THEME.colors.text,
+    fontSize: 16,
     fontWeight: '700',
   },
   modalCloseBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: THEME.colors.surfaceElevated,
+    borderWidth: 2,
+    borderColor: THEME.colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },

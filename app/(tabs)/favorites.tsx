@@ -18,7 +18,7 @@ import {
 export default function FavoritesScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { numColumns, cardSpacing, horizontalPadding, cardWidth, cardHeight } =
+  const { isWide, numColumns, cardSpacing, horizontalPadding, cardWidth, cardHeight } =
     useResponsiveLayout(16);
   const favorites = useAppStore((s) => s.favorites);
   const [filter, setFilter] = useState<'all' | 'movie' | 'series'>('all');
@@ -84,7 +84,7 @@ export default function FavoritesScreen() {
           initialNumToRender={numColumns * 2}
           maxToRenderPerBatch={numColumns * 2}
           windowSize={5}
-          removeClippedSubviews
+          removeClippedSubviews={!isWide}
           renderItem={({ item }) => (
             <MovieCard item={item} width={cardWidth} height={cardHeight} />
           )}
@@ -101,7 +101,7 @@ export default function FavoritesScreen() {
             variant="primary"
             icon="film-outline"
             label="Browse Discover"
-            onPress={() => router.push('/(tabs)')}
+            onPress={() => router.push('/(tabs)/discover')}
             style={{ marginTop: 6 }}
           />
         </View>

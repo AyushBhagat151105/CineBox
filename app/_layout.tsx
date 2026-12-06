@@ -6,16 +6,17 @@ import { useEffect, useState } from 'react';
 import 'react-native-reanimated';
 import { configureReanimatedLogger, ReanimatedLogLevel } from 'react-native-reanimated';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { StatusBar } from 'expo-status-bar';
+import { THEME } from '@/constants/theme';
+import { useAppStore } from '@/store';
+import { AnimatedSplashOverlay, RewardedAdModal, UpdateModal } from '@/components';
+import { downloaderService } from '@/services/downloader';
+import { updaterService, UpdateInfo } from '@/services/updater';
 
 configureReanimatedLogger({
   level: ReanimatedLogLevel.warn,
   strict: false, // Prevents third-party RNGH v3 internal handler updates from flooding dev console
 });
-import { StatusBar } from 'expo-status-bar';
-import { useAppStore } from '@/store';
-import { AnimatedSplashOverlay, RewardedAdModal, UpdateModal } from '@/components';
-import { downloaderService } from '@/services/downloader';
-import { updaterService, UpdateInfo } from '@/services/updater';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -62,9 +63,9 @@ export default function RootLayout() {
       <StatusBar style="light" />
       <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: '#090a14' },
-          headerTintColor: '#d8ecf8',
-          contentStyle: { backgroundColor: '#05060f' },
+          headerStyle: { backgroundColor: THEME.colors.surface },
+          headerTintColor: THEME.colors.text,
+          contentStyle: { backgroundColor: THEME.colors.background },
           animation: 'fade_from_bottom',
         }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />

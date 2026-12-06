@@ -92,7 +92,7 @@ export class FourKHdHubProvider implements MediaProvider {
       return this.parseMovieCards(root);
     } catch (err) {
       console.warn('4KHDHub search error:', err);
-      return [];
+      throw err;
     }
   }
 

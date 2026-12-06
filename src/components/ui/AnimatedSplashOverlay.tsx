@@ -1,18 +1,15 @@
 import React, { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
   FadeOut,
-  runOnJS,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
-  withDelay,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Circle, Defs, LinearGradient, Path, Polygon, Rect, Stop } from 'react-native-svg';
+import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '@/constants/theme';
-import { CircuitBackdrop } from './CircuitBackdrop';
 import { FrostHeading } from './FrostHeading';
 import { ScaleProgressBar } from './ScaleProgressBar';
 
@@ -21,105 +18,57 @@ interface AnimatedSplashOverlayProps {
   onFinish: () => void;
 }
 
-/**
- * Seamless Luminous Circuit Theater animated intro after native splash hands off on #05060f.
- */
 export function AnimatedSplashOverlay({ ready, onFinish }: AnimatedSplashOverlayProps) {
-  const markScale = useSharedValue(0.84);
-  const markOpacity = useSharedValue(0);
-  const textOpacity = useSharedValue(0);
-  const textTranslateY = useSharedValue(10);
-  const progressSV = useSharedValue(0.05);
+  const reducedMotion = useReducedMotion();
+  const markOpacity = useSharedValue(reducedMotion ? 1 : 0);
+  const progressSV = useSharedValue(ready ? 1 : 0.35);
 
   useEffect(() => {
-    markOpacity.value = withTiming(1, { duration: 360, easing: Easing.out(Easing.cubic) });
-    markScale.value = withSpring(1, { damping: 16, stiffness: 210 });
-    textOpacity.value = withDelay(
-      140,
-      withTiming(1, { duration: 360, easing: Easing.out(Easing.cubic) })
-    );
-    textTranslateY.value = withDelay(
-      140,
-      withTiming(0, { duration: 380, easing: Easing.out(Easing.cubic) })
-    );
-    progressSV.value = withTiming(ready ? 1 : 0.72, {
-      duration: 850,
-      easing: Easing.out(Easing.cubic),
-    });
-  }, [markOpacity, markScale, textOpacity, textTranslateY, progressSV, ready]);
+    if (!reducedMotion) {
+      markOpacity.set(withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) }));
+      progressSV.set(
+        withTiming(ready ? 1 : 0.72, {
+          duration: ready ? 420 : 800,
+          easing: Easing.out(Easing.cubic),
+        })
+      );
+    } else {
+      markOpacity.set(1);
+      progressSV.set(ready ? 1 : 0.72);
+    }
 
-  useEffect(() => {
     if (!ready) return;
-    progressSV.value = withTiming(1, { duration: 320, easing: Easing.out(Easing.cubic) });
-    const t = setTimeout(() => {
-      runOnJS(onFinish)();
-    }, 1050);
+    const t = setTimeout(onFinish, reducedMotion ? 180 : 620);
     return () => clearTimeout(t);
-  }, [ready, onFinish, progressSV]);
+  }, [ready, reducedMotion, onFinish, markOpacity, progressSV]);
 
   const markStyle = useAnimatedStyle(() => ({
     opacity: markOpacity.value,
-    transform: [{ scale: markScale.value }],
-  }));
-
-  const textStyle = useAnimatedStyle(() => ({
-    opacity: textOpacity.value,
-    transform: [{ translateY: textTranslateY.value }],
   }));
 
   return (
-    <Animated.View exiting={FadeOut.duration(260)} style={styles.overlay}>
-      <CircuitBackdrop variant="spotlight" />
-
+    <Animated.View
+      exiting={reducedMotion ? undefined : FadeOut.duration(200)}
+      style={styles.overlay}>
       <View style={styles.center}>
         <Animated.View style={[styles.emblemCard, markStyle]}>
-          <Svg width={92} height={92} viewBox="0 0 120 120">
-            <Defs>
-              <LinearGradient id="splashPanel" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0%" stopColor="#14182a" />
-                <Stop offset="100%" stopColor="#090a14" />
-              </LinearGradient>
-              <LinearGradient id="splashPrism" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0%" stopColor="#d8ecf8" />
-                <Stop offset="100%" stopColor="#98c0ef" />
-              </LinearGradient>
-            </Defs>
-
-            {/* Housing */}
-            <Rect
-              x="10"
-              y="10"
-              width="100"
-              height="100"
-              rx="26"
-              fill="url(#splashPanel)"
-              stroke="rgba(216,236,248,0.24)"
-              strokeWidth="1.6"
-            />
-            {/* Top circuit rail + corner registration dots */}
-            <Path d="M 32 32 H 88" stroke="rgba(186,207,247,0.22)" strokeWidth="1.5" />
-            <Circle cx="24" cy="24" r="2.2" fill="#c2ccff" fillOpacity="0.6" />
-            <Circle cx="96" cy="24" r="2.2" fill="#c2ccff" fillOpacity="0.6" />
-            <Circle cx="24" cy="96" r="2.2" fill="#98c0ef" fillOpacity="0.4" />
-            <Circle cx="96" cy="96" r="2.2" fill="#98c0ef" fillOpacity="0.4" />
-            {/* Cinema aperture frame + frosted play prism */}
-            <Polygon points="49,47 80,65 49,83" fill="url(#splashPrism)" />
-          </Svg>
-        </Animated.View>
-
-        <Animated.View style={[styles.brandBlock, textStyle]}>
-          <FrostHeading gradientWordmark width={144} size={32} lineHeight={38}>
+          <View style={styles.markFrame}>
+            <Ionicons name="film-outline" size={38} color={THEME.colors.primary} />
+          </View>
+          <FrostHeading serif size={34} lineHeight={40}>
             CineBox
           </FrostHeading>
-          <Text style={styles.tagline}>60fps Media3 · Luminous Theater</Text>
+          <Text style={styles.tagline}>
+            {Platform.isTV ? 'Screening Room · Android TV' : 'Screening Room'}
+          </Text>
         </Animated.View>
 
         <View style={styles.progressWrap}>
           <ScaleProgressBar
             sharedProgress={progressSV}
             height={3}
-            fillColor={THEME.colors.buttonGlow}
-            trackColor="rgba(186, 207, 247, 0.14)"
+            fillColor={THEME.colors.primary}
+            trackColor={THEME.colors.borderSubtle}
           />
         </View>
       </View>
@@ -138,24 +87,30 @@ const styles = StyleSheet.create({
   center: {
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 16,
+    gap: 18,
   },
   emblemCard: {
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 10,
   },
-  brandBlock: {
+  markFrame: {
+    width: 72,
+    height: 72,
+    borderRadius: 12,
+    backgroundColor: THEME.colors.surface,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
     alignItems: 'center',
-    gap: 4,
+    justifyContent: 'center',
   },
   tagline: {
     color: THEME.colors.textMuted,
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: '500',
-    letterSpacing: 0.2,
+    letterSpacing: 0.3,
   },
   progressWrap: {
     width: 148,
-    marginTop: 6,
   },
 });
