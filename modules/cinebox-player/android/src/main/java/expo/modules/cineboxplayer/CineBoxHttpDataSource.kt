@@ -1,6 +1,7 @@
 package expo.modules.cineboxplayer
 
 import android.net.Uri
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
@@ -157,6 +158,7 @@ class CineBoxHttpDataSource(
 
     bytesToSkip = if (!hasPartialContent && dataSpec.position > 0L) dataSpec.position else 0L
 
+    Log.d("CineBoxHttp", "open id=${System.identityHashCode(this)} offset=${dataSpec.position} http=$code skip=$bytesToSkip")
     val contentLen = body.contentLength()
     val resolvedLength = if (dataSpec.length != C.LENGTH_UNSET.toLong()) {
       dataSpec.length
@@ -230,6 +232,7 @@ class CineBoxHttpDataSource(
     currentDataSpec = null
     closeConnectionQuietly()
     if (opened) {
+      Log.d("CineBoxHttp", "close id=${System.identityHashCode(this)} delivered=$bytesRead remainingSkip=$bytesToSkip")
       opened = false
       transferEnded()
     }

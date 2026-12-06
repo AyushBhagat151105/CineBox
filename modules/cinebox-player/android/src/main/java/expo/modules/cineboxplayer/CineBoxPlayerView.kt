@@ -112,6 +112,7 @@ class CineBoxPlayerView(
         Player.STATE_ENDED -> "ended"
         else -> "idle"
       }
+      Log.i(TAG, "state=$status positionMs=${player.currentPosition} aheadMs=${player.totalBufferedDuration}")
       lastStatus = status
       emitPlaybackState(player, status)
 
@@ -320,14 +321,14 @@ class CineBoxPlayerView(
     val lowMem = isLowMemoryDevice()
     val loadControl = DefaultLoadControl.Builder()
       .setBufferDurationsMs(
-        if (lowMem) 6_000 else 8_000,
-        if (lowMem) 12_000 else 18_000,
-        1_000,
-        2_000
+        if (lowMem) 15_000 else 20_000,
+        if (lowMem) 30_000 else 45_000,
+        3_000,
+        8_000
       )
       .setTargetBufferBytes(if (lowMem) 20 * 1024 * 1024 else 40 * 1024 * 1024)
       .setPrioritizeTimeOverSizeThresholds(false)
-      .setBackBuffer(12_000, true)
+      .setBackBuffer(2_000, false)
       .build()
 
     val audioAttributes = AudioAttributes.Builder()

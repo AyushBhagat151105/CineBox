@@ -14,6 +14,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v2.2.1] - 2026-12-06
+
+### Changed
+- The built-in Android player keeps more of the movie buffered ahead after a seek. On low-memory devices such as Fire TV Stick, the forward buffer target is now 15–30 seconds. The player retains two seconds behind the playhead and keeps the existing memory limits.
+- After a stall, playback now targets eight seconds of buffered video before resuming, up from two. This can trade a longer pause for fewer interruptions.
+- Android playback diagnostics now record HTTP response codes, requested byte offsets, bytes delivered, and buffered time to help investigate stalls.
+
+---
+
 ## [v2.2.0] - 2026-12-04
 
 ### Added
