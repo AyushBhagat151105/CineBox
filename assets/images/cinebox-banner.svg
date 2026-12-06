@@ -31,7 +31,7 @@
     <text x="168" y="88" font-family="Caladea, Georgia, serif" font-size="82" font-weight="700" fill="#ede9df">CineBox</text>
     <rect x="504" y="42" width="112" height="34" rx="17" fill="#20242a" stroke="#f6c752" stroke-opacity="0.55" stroke-width="1.5"/>
     <circle cx="524" cy="59" r="4" fill="#f6c752"/>
-    <text x="538" y="64" font-family="Cantarell, Adwaita Sans, sans-serif" font-size="14" font-weight="700" fill="#f6c752">v2.2.1</text>
+    <text x="538" y="64" font-family="Cantarell, Adwaita Sans, sans-serif" font-size="14" font-weight="700" fill="#f6c752">v2.3.0</text>
   </g>
 
   <text x="600" y="302" text-anchor="middle" font-family="Cantarell, Adwaita Sans, sans-serif" font-size="21" fill="#a4acb8">Media3 SurfaceView + FFmpeg Audio Cinema Vault for Android &amp; Google TV</text>

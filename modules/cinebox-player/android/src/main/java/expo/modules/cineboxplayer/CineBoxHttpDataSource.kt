@@ -12,6 +12,7 @@ import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.DataSpec
 import okhttp3.Call
 import okhttp3.ConnectionPool
+import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
@@ -21,20 +22,23 @@ import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
 import java.io.InterruptedIOException
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.util.TreeMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 private const val MAX_BLIND_SKIP_BYTES = 262_144L
 private const val MAX_TRANSIENT_HTTP_RETRIES = 2
-private const val INITIAL_CHUNK_BYTES = 2L * 1024 * 1024
-private const val MID_CHUNK_BYTES = 4L * 1024 * 1024
-private const val MAX_CHUNK_BYTES = 8L * 1024 * 1024
+private const val INITIAL_CHUNK_BYTES = 1L * 1024 * 1024
+private const val PARALLEL_CHUNK_BYTES = 4L * 1024 * 1024
+private const val PARALLEL_UNLOCK_BYTES = 262_144L
 private const val SOCKET_READ_BLOCK_BYTES = 65_536
 
 /**
- * HTTP/1.1 streaming DataSource with rolling bounded Range chunks and an asynchronous
- * read-ahead ring buffer so Media3 drains CDNs continuously without HTTP/2 window
- * bottlenecks or micro-read stalls.
+ * HTTP/1.1 streaming DataSource with IPv4-prioritized DNS, keep-alive pooling,
+ * and multi-worker parallel HTTP Range prefetching so high-bitrate 4K streams
+ * stay ahead of playback without 8MB stall gaps or IPv6 handshake timeouts.
  */
 @OptIn(UnstableApi::class)
 class CineBoxHttpDataSource(
@@ -56,9 +60,24 @@ class CineBoxHttpDataSource(
     }
 
     companion object {
+      /** Prioritize IPv4 so networks with blackholed IPv6 avoid 1s+ Happy-Eyeballs timeouts. */
+      private val ipv4FirstDns = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> {
+          val addresses = Dns.SYSTEM.lookup(hostname)
+          val v4 = ArrayList<InetAddress>(addresses.size)
+          val rest = ArrayList<InetAddress>(addresses.size)
+          for (addr in addresses) {
+            if (addr is Inet4Address) v4.add(addr) else rest.add(addr)
+          }
+          v4.addAll(rest)
+          return v4
+        }
+      }
+
       internal val sharedClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
-          .connectionPool(ConnectionPool(6, 5, TimeUnit.MINUTES))
+          .dns(ipv4FirstDns)
+          .connectionPool(ConnectionPool(8, 5, TimeUnit.MINUTES))
           .connectTimeout(15, TimeUnit.SECONDS)
           .readTimeout(20, TimeUnit.SECONDS)
           .writeTimeout(15, TimeUnit.SECONDS)
@@ -70,8 +89,9 @@ class CineBoxHttpDataSource(
 
       internal val streamClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+          .dns(ipv4FirstDns)
           .protocols(listOf(Protocol.HTTP_1_1))
-          .connectionPool(ConnectionPool(8, 5, TimeUnit.MINUTES))
+          .connectionPool(ConnectionPool(24, 5, TimeUnit.MINUTES))
           .connectTimeout(15, TimeUnit.SECONDS)
           .readTimeout(25, TimeUnit.SECONDS)
           .writeTimeout(15, TimeUnit.SECONDS)
@@ -99,6 +119,7 @@ class CineBoxHttpDataSource(
   private var responseHeadersMap: Map<String, List<String>> = emptyMap()
 
   private data class OpenResult(
+    val call: Call,
     val response: Response,
     val bodyStream: InputStream,
     val code: Int,
@@ -119,7 +140,9 @@ class CineBoxHttpDataSource(
   private fun openChunkHttp(
     dataSpec: DataSpec,
     rangeStart: Long,
-    rangeLength: Long
+    rangeLength: Long,
+    onCallCreated: ((Call) -> Unit)? = null,
+    onCallFinished: ((Call) -> Unit)? = null
   ): OpenResult {
     val host = dataSpec.uri.host?.lowercase().orEmpty()
     val isWorkersHost = host.contains("workers.dev")
@@ -132,15 +155,19 @@ class CineBoxHttpDataSource(
       isWorkersHost && rangeStart == 0L && requestLen == C.LENGTH_UNSET.toLong()
     var stripReferer = false
     var executed: Response? = null
+    var executedCall: Call? = null
     var lastCode = 0
 
     for (attempt in 0..MAX_TRANSIENT_HTTP_RETRIES) {
       val request = buildRequest(dataSpec, rangeStart, requestLen, forceZeroToEndRange, stripReferer)
       val call = client.newCall(request)
-      activeCall = call
+      onCallCreated?.invoke(call)
+      if (onCallCreated == null) activeCall = call
+
       val attemptResponse = try {
         call.execute()
       } catch (e: IOException) {
+        onCallFinished?.invoke(call)
         if (activeCall === call) activeCall = null
         throw DataSourceException(e, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)
       }
@@ -148,10 +175,12 @@ class CineBoxHttpDataSource(
       lastCode = attemptResponse.code
       if (attemptResponse.isSuccessful && attemptResponse.body != null) {
         executed = attemptResponse
+        executedCall = call
         break
       }
 
       attemptResponse.close()
+      onCallFinished?.invoke(call)
       if (activeCall === call) activeCall = null
 
       val boundedReject =
@@ -197,6 +226,8 @@ class CineBoxHttpDataSource(
 
     val validResponse = executed
       ?: throw DataSourceException(IOException("HTTP status $lastCode"), PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)
+    val validCall = executedCall
+      ?: throw DataSourceException(IOException("HTTP status $lastCode"), PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)
     val body = validResponse.body
       ?: throw DataSourceException(IOException("Empty response body"), PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)
 
@@ -206,6 +237,7 @@ class CineBoxHttpDataSource(
     val totalLength = if (hasPartialContent) parseTotalLength(contentRangeHeader) else C.LENGTH_UNSET.toLong()
 
     return OpenResult(
+      call = validCall,
       response = validResponse,
       bodyStream = body.byteStream(),
       code = code,
@@ -254,23 +286,24 @@ class CineBoxHttpDataSource(
       "open id=${System.identityHashCode(this)} offset=${dataSpec.position} http=${first.code} skip=$bytesToSkip total=${first.totalLength}"
     )
 
-    if (isUnboundedStream) {
-      val ringCapacity = if (lowMemory) 4 * 1024 * 1024 else 8 * 1024 * 1024
-      val canChunkContinue = first.hasPartialContent
+    val canParallelRange =
+      isUnboundedStream &&
+        first.hasPartialContent &&
+        first.contentLength in 1L..INITIAL_CHUNK_BYTES
+
+    if (canParallelRange) {
       val reader = RingPrefetchReader(
         dataSpec = dataSpec,
-        initialResponse = first.response,
-        initialStream = first.bodyStream,
+        firstResult = first,
         initialSkipBytes = bytesToSkip,
-        canChunkContinue = canChunkContinue,
         chunkStartOffset = dataSpec.position,
-        initialRequestedLen = if (canChunkContinue) INITIAL_CHUNK_BYTES else C.LENGTH_UNSET.toLong(),
         totalLength = first.totalLength,
-        capacity = ringCapacity
+        maxWorkers = if (lowMemory) 3 else 6,
+        maxBufferedSlots = if (lowMemory) 5 else 10
       )
       bytesToSkip = 0L
       ringReader = reader
-      Factory.prefetchExecutor.execute(reader)
+      reader.start()
     } else {
       directStream = BufferedInputStream(first.bodyStream, SOCKET_READ_BLOCK_BYTES)
     }
@@ -383,189 +416,314 @@ class CineBoxHttpDataSource(
     response = null
   }
 
+  /**
+   * Ordered multi-slot Range prefetcher.
+   * Slot 0 begins delivering immediately as initial 64KB blocks arrive; once Media3 reads
+   * past [PARALLEL_UNLOCK_BYTES] (skipping short EBML/Cues probes), up to [maxWorkers]
+   * concurrent HTTP/1.1 Range connections fill ahead slots in parallel.
+   */
   private inner class RingPrefetchReader(
     private val dataSpec: DataSpec,
-    initialResponse: Response,
-    initialStream: InputStream,
+    private val firstResult: OpenResult,
     private val initialSkipBytes: Long,
-    private var canChunkContinue: Boolean,
-    private var chunkStartOffset: Long,
-    private var initialRequestedLen: Long,
+    chunkStartOffset: Long,
     private val totalLength: Long,
-    private val capacity: Int
-  ) : Runnable {
+    private val maxWorkers: Int,
+    private val maxBufferedSlots: Int
+  ) {
+
+    private inner class ChunkSlot(val seq: Int, val expectedSize: Int) {
+      var data: ByteArray = ByteArray(expectedSize.coerceAtLeast(1))
+      var written: Int = 0
+      var completed: Boolean = false
+      var isFinalEof: Boolean = false
+      var error: IOException? = null
+    }
 
     private val lock = Object()
-    private val ring = ByteArray(capacity)
-    private var head = 0
-    private var tail = 0
-    private var available = 0
-    private var eof = false
-    private var error: IOException? = null
-    @Volatile private var closed = false
-    @Volatile private var currentResponse: Response? = initialResponse
-    @Volatile private var currentStream: InputStream? = initialStream
+    private val slots = TreeMap<Int, ChunkSlot>()
+    private val inFlightCalls = HashSet<Call>()
+    private val openStreams = HashSet<Response>()
 
-    override fun run() {
+    private var headSeq = 0
+    private var headPos = 0
+    private var totalDeliveredToPlayer = 0L
+    private var nextScheduledSeq = 1
+    private var nextScheduledOffset = chunkStartOffset + firstResult.contentLength.coerceAtLeast(0L)
+    private var activeWorkers = 0
+    private var noMoreChunks = false
+    @Volatile private var closed = false
+
+    fun start() {
+      val slot0Size = firstResult.contentLength.toInt().coerceAtLeast(SOCKET_READ_BLOCK_BYTES)
+      val slot0 = ChunkSlot(seq = 0, expectedSize = slot0Size)
+      synchronized(lock) {
+        slots[0] = slot0
+        inFlightCalls.add(firstResult.call)
+        openStreams.add(firstResult.response)
+        activeWorkers++
+      }
+      Factory.prefetchExecutor.execute {
+        runSlot0(slot0)
+      }
+    }
+
+    private fun runSlot0(slot: ChunkSlot) {
       val readScratch = ByteArray(SOCKET_READ_BLOCK_BYTES)
       var pendingSkip = initialSkipBytes
-      var chunkIndex = 0
-      var currentChunkBytesRead = 0L
-      var currentChunkRequestedLen = initialRequestedLen
-
       try {
+        val stream = firstResult.bodyStream
         while (!closed) {
-          val stream = currentStream ?: break
-
           if (pendingSkip > 0L) {
             val step = minOf(pendingSkip, readScratch.size.toLong()).toInt()
             val skipped = stream.read(readScratch, 0, step)
-            if (closed) break
-            if (skipped == -1) {
-              throw EOFException("Unexpected EOF while skipping to offset")
-            }
+            if (closed || skipped == -1) break
             pendingSkip -= skipped
-            currentChunkBytesRead += skipped
             continue
           }
-
           val read = stream.read(readScratch, 0, readScratch.size)
           if (closed) break
-
-          if (read == -1) {
-            closeCurrentChunk()
-            val nextOffset = chunkStartOffset + currentChunkBytesRead
-            val reachedKnownEnd = totalLength > 0L && nextOffset >= totalLength
-            val shortReadEof =
-              currentChunkRequestedLen > 0L && currentChunkBytesRead < currentChunkRequestedLen
-            if (!canChunkContinue || reachedKnownEnd || shortReadEof || closed) {
-              break
-            }
-
-            chunkIndex++
-            val targetChunkSize = if (chunkIndex == 1) MID_CHUNK_BYTES else MAX_CHUNK_BYTES
-            val reqLen = if (totalLength > 0L) {
-              minOf(targetChunkSize, totalLength - nextOffset)
-            } else {
-              targetChunkSize
-            }
-            if (reqLen <= 0L) break
-
-            val next = try {
-              openChunkHttp(dataSpec, nextOffset, reqLen)
-            } catch (e: DataSourceException) {
-              if (e.reason == PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE && totalLength <= 0L) {
-                // Unknown total length ended cleanly at HTTP 416.
-                break
-              }
-              throw e
-            }
-            if (closed) {
-              next.bodyStream.close()
-              next.response.close()
-              break
-            }
-            currentResponse = next.response
-            currentStream = next.bodyStream
-            if (!next.hasPartialContent) {
-              canChunkContinue = false
-              break
-            }
-            chunkStartOffset = nextOffset
-            currentChunkBytesRead = 0L
-            currentChunkRequestedLen = reqLen
-            continue
-          }
-
-          currentChunkBytesRead += read
-
-          var srcPos = 0
-          while (srcPos < read && !closed) {
-            synchronized(lock) {
-              while (available == capacity && !closed) {
-                lock.wait(100L)
-              }
-              if (closed) return@synchronized
-
-              val free = capacity - available
-              val toWrite = minOf(read - srcPos, free)
-              val firstPart = minOf(toWrite, capacity - tail)
-              System.arraycopy(readScratch, srcPos, ring, tail, firstPart)
-              val secondPart = toWrite - firstPart
-              if (secondPart > 0) {
-                System.arraycopy(readScratch, srcPos + firstPart, ring, 0, secondPart)
-              }
-              tail = (tail + toWrite) % capacity
-              available += toWrite
-              srcPos += toWrite
-              lock.notifyAll()
-            }
-          }
+          if (read == -1) break
+          appendToSlot(slot, readScratch, read)
         }
-      } catch (e: IOException) {
-        if (!closed) {
-          synchronized(lock) {
-            error = e
-            lock.notifyAll()
-          }
-        }
-      } catch (_: InterruptedException) {
-        Thread.currentThread().interrupt()
-      } finally {
-        closeCurrentChunk()
         synchronized(lock) {
-          eof = true
+          slot.completed = true
+          if ((totalLength > 0L && nextScheduledOffset >= totalLength) ||
+            firstResult.contentLength < INITIAL_CHUNK_BYTES
+          ) {
+            slot.isFinalEof = true
+            noMoreChunks = true
+          }
           lock.notifyAll()
         }
+      } catch (e: IOException) {
+        markSlotError(slot, e)
+      } finally {
+        cleanupOpenResource(firstResult.call, firstResult.response, firstResult.bodyStream)
+        onWorkerFinished()
+      }
+    }
+
+    private fun maybeDispatchWorkersLocked() {
+      if (closed || noMoreChunks) return
+      val unlocked = totalDeliveredToPlayer >= PARALLEL_UNLOCK_BYTES
+      val targetWorkers = if (unlocked) maxWorkers else 1
+
+      while (!closed && !noMoreChunks && activeWorkers < targetWorkers) {
+        if (nextScheduledSeq - headSeq >= maxBufferedSlots) break
+        if (totalLength > 0L && nextScheduledOffset >= totalLength) {
+          noMoreChunks = true
+          break
+        }
+
+        val seq = nextScheduledSeq++
+        val reqOffset = nextScheduledOffset
+        val reqLen = if (totalLength > 0L) {
+          minOf(PARALLEL_CHUNK_BYTES, totalLength - reqOffset)
+        } else {
+          PARALLEL_CHUNK_BYTES
+        }
+        if (reqLen <= 0L) {
+          noMoreChunks = true
+          break
+        }
+        nextScheduledOffset += reqLen
+
+        val slot = ChunkSlot(seq = seq, expectedSize = reqLen.toInt())
+        slots[seq] = slot
+        activeWorkers++
+
+        Factory.prefetchExecutor.execute {
+          runRangeSlot(slot, reqOffset, reqLen)
+        }
+      }
+    }
+
+    private fun runRangeSlot(slot: ChunkSlot, offset: Long, reqLen: Long) {
+      val readScratch = ByteArray(SOCKET_READ_BLOCK_BYTES)
+      var res: OpenResult? = null
+      try {
+        res = openChunkHttp(
+          dataSpec = dataSpec,
+          rangeStart = offset,
+          rangeLength = reqLen,
+          onCallCreated = { call ->
+            synchronized(lock) {
+              if (closed) {
+                call.cancel()
+              } else {
+                inFlightCalls.add(call)
+              }
+            }
+          },
+          onCallFinished = { call ->
+            synchronized(lock) { inFlightCalls.remove(call) }
+          }
+        )
+
+        if (closed) return
+
+        synchronized(lock) {
+          openStreams.add(res.response)
+        }
+
+        val stream = res.bodyStream
+        var totalRead = 0L
+        while (!closed && totalRead < reqLen) {
+          val toRead = minOf(readScratch.size.toLong(), reqLen - totalRead).toInt()
+          val read = stream.read(readScratch, 0, toRead)
+          if (closed || read == -1) break
+          totalRead += read
+          appendToSlot(slot, readScratch, read)
+        }
+
+        synchronized(lock) {
+          slot.completed = true
+          if (!res.hasPartialContent || totalRead < reqLen || (totalLength > 0L && offset + totalRead >= totalLength)) {
+            slot.isFinalEof = true
+            noMoreChunks = true
+          }
+          lock.notifyAll()
+        }
+      } catch (e: DataSourceException) {
+        if (e.reason == PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE && totalLength <= 0L) {
+          synchronized(lock) {
+            slot.completed = true
+            slot.isFinalEof = true
+            noMoreChunks = true
+            lock.notifyAll()
+          }
+        } else {
+          markSlotError(slot, e)
+        }
+      } catch (e: IOException) {
+        markSlotError(slot, e)
+      } finally {
+        res?.let { cleanupOpenResource(it.call, it.response, it.bodyStream) }
+        onWorkerFinished()
+      }
+    }
+
+    private fun appendToSlot(slot: ChunkSlot, src: ByteArray, count: Int) {
+      synchronized(lock) {
+        if (closed) return
+        val needed = slot.written + count
+        if (needed > slot.data.size) {
+          val newCap = maxOf(needed, slot.data.size + (slot.data.size ushr 1).coerceAtLeast(count))
+          slot.data = slot.data.copyOf(newCap)
+        }
+        System.arraycopy(src, 0, slot.data, slot.written, count)
+        slot.written = needed
+        lock.notifyAll()
+      }
+    }
+
+    private fun markSlotError(slot: ChunkSlot, e: IOException) {
+      synchronized(lock) {
+        if (!closed) {
+          slot.error = e
+          slot.completed = true
+          lock.notifyAll()
+        }
+      }
+    }
+
+    private fun cleanupOpenResource(call: Call, resp: Response, stream: InputStream) {
+      synchronized(lock) {
+        inFlightCalls.remove(call)
+        openStreams.remove(resp)
+      }
+      try {
+        stream.close()
+      } catch (_: Throwable) {
+      }
+      try {
+        resp.close()
+      } catch (_: Throwable) {
+      }
+    }
+
+    private fun onWorkerFinished() {
+      synchronized(lock) {
+        activeWorkers = (activeWorkers - 1).coerceAtLeast(0)
+        maybeDispatchWorkersLocked()
+        lock.notifyAll()
       }
     }
 
     fun read(dst: ByteArray, dstOffset: Int, maxLen: Int): Int {
       synchronized(lock) {
-        while (available == 0 && !eof && error == null && !closed) {
+        while (!closed) {
+          val current = slots[headSeq]
+          if (current != null) {
+            val available = current.written - headPos
+            if (available > 0) {
+              val toRead = minOf(available, maxLen)
+              System.arraycopy(current.data, headPos, dst, dstOffset, toRead)
+              headPos += toRead
+              totalDeliveredToPlayer += toRead
+
+              if (headPos >= current.written && current.completed) {
+                slots.remove(headSeq)
+                headSeq++
+                headPos = 0
+                if (current.isFinalEof && slots.isEmpty()) {
+                  noMoreChunks = true
+                }
+              }
+
+              maybeDispatchWorkersLocked()
+              lock.notifyAll()
+              return toRead
+            }
+
+            if (current.completed) {
+              current.error?.let { throw it }
+              if (current.isFinalEof) return -1
+              slots.remove(headSeq)
+              headSeq++
+              headPos = 0
+              maybeDispatchWorkersLocked()
+              continue
+            }
+          } else {
+            if (noMoreChunks) return -1
+            maybeDispatchWorkersLocked()
+          }
+
           if (Thread.currentThread().isInterrupted) {
             throw InterruptedIOException("Interrupted while waiting for stream buffer")
           }
           lock.wait(100L)
         }
-        if (closed) return -1
-        if (available > 0) {
-          val toRead = minOf(available, maxLen)
-          val firstPart = minOf(toRead, capacity - head)
-          System.arraycopy(ring, head, dst, dstOffset, firstPart)
-          val secondPart = toRead - firstPart
-          if (secondPart > 0) {
-            System.arraycopy(ring, 0, dst, dstOffset + firstPart, secondPart)
-          }
-          head = (head + toRead) % capacity
-          available -= toRead
-          lock.notifyAll()
-          return toRead
-        }
-        error?.let { throw it }
         return -1
       }
     }
 
     fun close() {
-      closed = true
-      closeCurrentChunk()
+      val callsToCancel: List<Call>
+      val responsesToClose: List<Response>
       synchronized(lock) {
+        closed = true
+        callsToCancel = inFlightCalls.toList()
+        responsesToClose = openStreams.toList()
+        inFlightCalls.clear()
+        openStreams.clear()
+        slots.clear()
         lock.notifyAll()
       }
-    }
-
-    private fun closeCurrentChunk() {
-      try {
-        currentStream?.close()
-      } catch (_: Throwable) {
+      for (c in callsToCancel) {
+        try {
+          c.cancel()
+        } catch (_: Throwable) {
+        }
       }
-      currentStream = null
-      try {
-        currentResponse?.close()
-      } catch (_: Throwable) {
+      for (r in responsesToClose) {
+        try {
+          r.close()
+        } catch (_: Throwable) {
+        }
       }
-      currentResponse = null
     }
   }
 

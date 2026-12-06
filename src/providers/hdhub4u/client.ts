@@ -189,11 +189,15 @@ export class HDHub4uProvider implements MediaProvider {
       root.querySelector('.entry-content img, .post-thumbnail img, img.nx-poster')?.getAttribute('src');
 
     const paragraphs = root.querySelectorAll('.entry-content p');
-    let description = root.querySelector('meta[name="description"]')?.getAttribute('content') || '';
+    const rawMetaDesc =
+      root.querySelector('meta[name="description"]')?.getAttribute('content')?.trim() || '';
+    const isSeoBoilerplate = /welcome to official hdhub4u|free download hd movies/i.test(rawMetaDesc);
+    let description = isSeoBoilerplate ? '' : rawMetaDesc;
     if (!description && paragraphs.length > 0) {
       for (const p of paragraphs) {
-        if (p.text.length > 60) {
-          description = p.text.trim();
+        const text = p.text.trim();
+        if (text.length > 60 && !/welcome to official hdhub4u|free download hd movies/i.test(text)) {
+          description = text;
           break;
         }
       }

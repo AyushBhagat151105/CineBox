@@ -1022,7 +1022,7 @@ export default function DetailsScreen() {
           )}
         />
 
-        <ScrollView style={styles.optionsScroll} showsVerticalScrollIndicator={false}>
+        <ScrollView style={styles.optionsScroll} nestedScrollEnabled showsVerticalScrollIndicator>
           {filteredReleases.length > 0 ? (
             <View style={styles.releasesList}>
               {sortReleasesByPreference(filteredReleases, preferredQuality, preferredLanguage).map(
@@ -1464,7 +1464,8 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   optionsScroll: {
-    maxHeight: 380,
+    maxHeight: 420,
+    flexShrink: 1,
   },
   releasesList: {
     gap: 10,

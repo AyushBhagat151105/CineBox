@@ -101,26 +101,26 @@ export function SheetModalShell({
             }}
           />
 
-          <GestureDetector gesture={panGesture}>
-            <Animated.View
-              entering={reducedMotion ? undefined : FadeIn.duration(160)}
-              style={[
-                styles.sheet,
-                centered ? styles.sheetCentered : styles.sheetBottom,
-                !centered && { paddingBottom: Math.max(20, insets.bottom + 12) },
-                { maxWidth },
-                animatedSheetStyle,
-                cardStyle,
-              ]}>
-              {!centered && !Platform.isTV ? (
+          <Animated.View
+            entering={reducedMotion ? undefined : FadeIn.duration(160)}
+            style={[
+              styles.sheet,
+              centered ? styles.sheetCentered : styles.sheetBottom,
+              !centered && { paddingBottom: Math.max(20, insets.bottom + 12) },
+              { maxWidth },
+              animatedSheetStyle,
+              cardStyle,
+            ]}>
+            {!centered && !Platform.isTV ? (
+              <GestureDetector gesture={panGesture}>
                 <View style={styles.handleWrap}>
                   <View style={styles.handle} />
                 </View>
-              ) : null}
+              </GestureDetector>
+            ) : null}
 
-              {children}
-            </Animated.View>
-          </GestureDetector>
+            {children}
+          </Animated.View>
         </KeyboardAvoidingView>
       </GestureHandlerRootView>
     </Modal>
@@ -157,7 +157,8 @@ const styles = StyleSheet.create({
     borderTopRightRadius: THEME.borderRadius.xl,
     borderBottomWidth: 0,
     paddingHorizontal: 20,
-    paddingTop: 12,
+    paddingTop: 6,
+    maxHeight: '88%',
   },
   sheetCentered: {
     borderRadius: THEME.borderRadius.lg,
@@ -165,8 +166,8 @@ const styles = StyleSheet.create({
   },
   handleWrap: {
     alignItems: 'center',
-    paddingVertical: 6,
-    marginBottom: 4,
+    paddingVertical: 12,
+    marginBottom: 2,
   },
   handle: {
     width: 36,

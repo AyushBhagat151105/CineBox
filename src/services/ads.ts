@@ -3,9 +3,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const ADS_STORAGE_KEY = '@cinebox_ad_unlocked_until';
 
-// Compile-time VIP flag: If EXPO_PUBLIC_ENABLE_ADS is 'false', ads are completely disabled
+// Compile-time release channel flag (`false` suppresses OTA update checks in private/local builds).
 export const ADS_ENABLED = process.env.EXPO_PUBLIC_ENABLE_ADS !== 'false';
-export const SHOW_SPONSOR_OFFERS = ADS_ENABLED && !Platform.isTV;
+// Temporarily disable sponsor prompts across mobile and TV production builds while preserving OTA updates.
+export const SPONSOR_PROMPTS_ACTIVE = false;
+export const SHOW_SPONSOR_OFFERS = ADS_ENABLED && SPONSOR_PROMPTS_ACTIVE && !Platform.isTV;
 export const MONETAG_ZONE_ID = process.env.EXPO_PUBLIC_MONETAG_ZONE_ID || '12155691';
 export const MONETAG_DIRECT_URL =
   process.env.EXPO_PUBLIC_MONETAG_DIRECT_URL || 'https://uplcm.com/4/12155691';
@@ -23,8 +25,7 @@ class AdService {
   private currentRequest: AdPromptRequest | null = null;
 
   /**
-   * Returns true if user has VIP status (EXPO_PUBLIC_ENABLE_ADS=false).
-   * For public ad-enabled builds, an ad is required every single time a video is played.
+   * Returns true when sponsor prompts are disabled (`SPONSOR_PROMPTS_ACTIVE=false`, VIP build, or TV).
    */
   async isAdUnlocked(): Promise<boolean> {
     if (!SHOW_SPONSOR_OFFERS) {

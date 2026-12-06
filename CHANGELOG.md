@@ -14,6 +14,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v2.3.0] - 2026-12-06
+
+### Added
+- **Screening Room Redesign & Brand Identity**: Replaced the dark-blue circuit UI with the warm charcoal (`#171a20`) and projector gold (`#f6c752`) palette across Home, Discover, Search, Vault/Downloads, Details, Settings, Player HUD, and modals.
+- **App Icon & Android TV Launcher Banner**: Shipped new geometric Screening Box C launcher icons (rounded, circular adaptive safe zone, Material You monochrome mask), splash assets, and Android TV launcher banners (`drawable/tv_banner.png`, `drawable-xhdpi/tv_banner.png`).
+- **Open Catalog Recommendations & Visual Home Shelves**: Paired keyless Cinemeta catalogs (`Trending cinema`, `Binge-worthy series`, `Action & thrillers`, `Sci-Fi & mind-bending`) with batch IMDb playable lookup (`search.pingora.fyi`) and strict cross-shelf deduplication so cards do not repeat across Home rows, backed by widescreen 16:9 `Continue watching` stills.
+- **Unindexed Stream Byte Seeking**: Upgraded `SameStreamExtractors` to compute proportional HTTP 206 byte offsets and resynchronize `MatroskaExtractor` to the next `Cluster` (`0x1F43B675`) header so skips and timeline scrubs on unindexed MKV streams play from the target timestamp instead of resetting to `00:00`.
+
+### Changed
+- **Ad-Free Production Experience (Mobile & TV)**: Disabled sponsor ad prompts and skipped mounting `RewardedAdModal` across both mobile and TV public production builds until the ad flow is reworked, while keeping in-app GitHub release updates active.
+- **High-Bitrate 4K Streaming & Hardware Rendering**: Switched `CineBoxPlayerView` to zero-copy hardware `SurfaceView`, added IPv4-prioritized DNS and a 6-worker parallel HTTP/1.1 `4MB` Range prefetcher (`ConnectionPool(24)` + `10` read-ahead slots, `3` workers / `5` slots on low-RAM TVs) in `CineBoxHttpDataSource`, and raised `DefaultLoadControl` buffers to eliminate 4K rebuffering stalls.
+- **Distinct Discover Categories & Clean Overviews**: Fixed `4k` and `series` category routing on `4KHDHub` in `aggregator.ts`, stripped SEO placeholder text in HDHub4u descriptions, and added multi-tier poster fallback in `MovieCard` and Home Hero.
+
+### Fixed
+- **Playback Options Bottom Sheet Scroll**: Isolated `SheetModalShell` swipe-down pan gesture strictly to the top grab handle (`handleWrap`) so the `Playback options` release list and filter pills scroll smoothly on touch devices.
+- **Search History & Typing Flicker**: Stopped `SearchScreen` from saving partial debounce keystrokes into `searchHistory`, unified recent search pills with inline remove buttons, added `keyboardShouldPersistTaps="handled"`, and moved the re-query spinner inline.
+- **Home Edge Spacing & Series Resume**: Added `useSafeAreaInsets()` top offset on mobile Home, fixed orphan bullet dots in Hero metadata, and targeted the exact in-progress season and episode when opening Series from Continue Watching.
+
+---
+
 ## [v2.2.1] - 2026-12-06
 
 ### Changed

@@ -61,14 +61,13 @@ it.skipIf(!isTV)('plays on TV without emitting a sponsor prompt', async () => {
   } finally { unsubscribe(); }
 });
 
-it.skipIf(isTV)('requires a sponsor offer on a public phone build', async () => {
+it.skipIf(isTV)('plays ad-free on a public phone build while sponsor prompts are disabled', async () => {
   const prompt = mock();
   const unsubscribe = adService.subscribe(prompt);
   const play = mock();
   try {
-    expect(await adService.ensureUnlockedOrPrompt('Movie', play)).toBe(false);
-    expect(play).not.toHaveBeenCalled();
-    await prompt.mock.calls[0][0].onSuccess();
+    expect(await adService.ensureUnlockedOrPrompt('Movie', play)).toBe(true);
+    expect(prompt).not.toHaveBeenCalled();
     expect(play).toHaveBeenCalledTimes(1);
   } finally { unsubscribe(); }
 });
