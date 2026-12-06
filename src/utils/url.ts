@@ -24,3 +24,17 @@ export function sanitizeStreamUrl(rawUrl: string): string {
     .replace(/"/g, '%22')
     .replace(/`/g, '%60');
 }
+
+const TMDB_IMAGE_SIZE_RE =
+  /^(https?:\/\/image\.tmdb\.org\/t\/p\/)(?:original|w1280|w780|w500)(\/)/i;
+
+/**
+ * Downsizes oversized TMDB artwork URLs to match card/backdrop targets and limit GPU texture RAM.
+ */
+export function optimizeImageUrl(
+  url?: string,
+  maxSize: 'w342' | 'w780' = 'w342'
+): string | undefined {
+  if (!url) return undefined;
+  return url.replace(TMDB_IMAGE_SIZE_RE, `$1${maxSize}$2`);
+}

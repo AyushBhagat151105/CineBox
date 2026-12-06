@@ -212,7 +212,13 @@ export default function DownloadsScreen() {
         <View style={styles.cardTopRow}>
           <View style={styles.posterContainer}>
             {posterSource ? (
-              <Image source={posterSource} style={styles.cardPoster} resizeMode="cover" />
+              <Image
+                source={posterSource}
+                style={styles.cardPoster}
+                resizeMode="cover"
+                resizeMethod="resize"
+                fadeDuration={Platform.OS === 'android' ? 0 : undefined}
+              />
             ) : (
               <View style={[styles.cardPoster, styles.posterFallback]}>
                 <Ionicons name="film-outline" size={22} color={THEME.colors.textMuted} />

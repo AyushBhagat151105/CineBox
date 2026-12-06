@@ -227,9 +227,9 @@ export default function SearchScreen() {
           columnWrapperStyle={[styles.columnWrapper, { gap: cardSpacing }]}
           contentContainerStyle={[styles.gridContent, { paddingHorizontal: horizontalPadding }]}
           initialNumToRender={numColumns * 2}
-          maxToRenderPerBatch={numColumns * 2}
-          windowSize={5}
-          removeClippedSubviews={!isWide}
+          maxToRenderPerBatch={numColumns}
+          windowSize={isWide ? 3 : 5}
+          removeClippedSubviews={false}
           renderItem={({ item }) => (
             <MovieCard
               item={item}

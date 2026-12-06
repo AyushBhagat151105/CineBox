@@ -11,13 +11,6 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withSpring,
-} from 'react-native-reanimated';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRouter } from 'expo-router';
 import { THEME } from '@/constants/theme';
@@ -28,6 +21,7 @@ import { DownloadItem, PreferredQuality, WatchHistoryItem } from '@/types';
 import {
   cleanDisplayTitle,
   findMatchingOfflineDownload,
+  optimizeImageUrl,
   sortReleasesByPreference,
 } from '@/utils';
 import { ScaleProgressBar } from './ui/ScaleProgressBar';
@@ -122,6 +116,7 @@ interface ContinueWatchingCardProps {
 }
 
 const DEFAULT_CARD_WIDTH = Platform.isTV ? 248 : 212;
+const ANDROID_FADE_DURATION = Platform.OS === 'android' ? 0 : undefined;
 
 /**
  * Widescreen Continue Watching card with still frame, dark scrim, episode chip, and GPU progress bar.
@@ -146,8 +141,6 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
     const [restoreFocus, setRestoreFocus] = useState(false);
     const lastOpenedRef = useRef(false);
     const mountedRef = useRef(true);
-    const reducedMotion = useReducedMotion();
-    const scale = useSharedValue(1);
 
     useEffect(() => {
       mountedRef.current = true;
@@ -168,15 +161,17 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
 
     const offlineDownload = useMemo(
       () =>
-        findMatchingOfflineDownload(downloads, {
-          mediaId: item.mediaId,
-          title: item.title,
-          mediaType:
-            item.season !== undefined || item.episode !== undefined ? 'series' : 'movie',
-          season: item.season,
-          episode: item.episode,
-          releaseName: item.releaseName,
-        }),
+        downloads.length > 0
+          ? findMatchingOfflineDownload(downloads, {
+              mediaId: item.mediaId,
+              title: item.title,
+              mediaType:
+                item.season !== undefined || item.episode !== undefined ? 'series' : 'movie',
+              season: item.season,
+              episode: item.episode,
+              releaseName: item.releaseName,
+            })
+          : undefined,
       [downloads, item.mediaId, item.title, item.season, item.episode, item.releaseName]
     );
 
@@ -194,19 +189,10 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
       : 'Film';
 
     const mediaHeight = Math.round((width * 9) / 16);
-    const artworkUri = item.backdropUrl || item.posterUrl;
-    const gradientId = useMemo(
-      () =>
-        `cwScrim_${item.provider}_${item.mediaId}_${item.season || 0}_${item.episode || 0}`.replace(
-          /[^a-zA-Z0-9_-]/g,
-          '_'
-        ),
-      [item.provider, item.mediaId, item.season, item.episode]
+    const artworkUri = optimizeImageUrl(
+      item.backdropUrl || item.posterUrl,
+      width > 300 ? 'w780' : 'w342'
     );
-
-    const animatedStyle = useAnimatedStyle(() => ({
-      transform: [{ scale: reducedMotion ? 1 : scale.value }],
-    }));
 
     const openDetailsFallback = () => {
       router.push({
@@ -253,7 +239,7 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
     };
 
     return (
-      <Animated.View style={[{ width }, animatedStyle, style]}>
+      <View style={[{ width }, style]}>
         <Pressable
           focusable
           hasTVPreferredFocus={restoreFocus || preferredFocus}
@@ -265,15 +251,9 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
             setRestoreFocus(false);
             setIsFocused(true);
             onFocus?.();
-            if (!reducedMotion) {
-              scale.value = withSpring(1.03, { damping: 18, stiffness: 260 });
-            }
           }}
           onBlur={() => {
             setIsFocused(false);
-            if (!reducedMotion) {
-              scale.value = withSpring(1, { damping: 18, stiffness: 260 });
-            }
           }}
           style={({ pressed }) => [
             styles.card,
@@ -283,32 +263,25 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
                 ? THEME.colors.surfaceElevated
                 : THEME.colors.surface,
             },
-            pressed && { opacity: 0.92 },
+            pressed && !Platform.isTV && { opacity: 0.9, transform: [{ scale: 0.98 }] },
           ]}>
           <View style={[styles.mediaFrame, { height: mediaHeight }]}>
             {artworkUri ? (
-              <Image source={{ uri: artworkUri }} style={styles.artwork} resizeMode="cover" />
+              <Image
+                source={{ uri: artworkUri }}
+                style={styles.artwork}
+                resizeMode="cover"
+                resizeMethod="resize"
+                fadeDuration={ANDROID_FADE_DURATION}
+              />
             ) : (
               <View style={styles.fallbackFrame}>
                 <Ionicons name="film-outline" size={26} color={THEME.colors.textMuted} />
               </View>
             )}
 
-            <Svg
-              pointerEvents="none"
-              width="100%"
-              height="100%"
-              style={StyleSheet.absoluteFill}
-              preserveAspectRatio="none">
-              <Defs>
-                <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                  <Stop offset="0" stopColor={THEME.colors.background} stopOpacity="0.16" />
-                  <Stop offset="0.5" stopColor={THEME.colors.background} stopOpacity="0.24" />
-                  <Stop offset="1" stopColor={THEME.colors.background} stopOpacity="0.94" />
-                </LinearGradient>
-              </Defs>
-              <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${gradientId})`} />
-            </Svg>
+            <View pointerEvents="none" style={styles.scrimFull} />
+            <View pointerEvents="none" style={styles.scrimBottom} />
 
             <View style={styles.topRow}>
               <View style={styles.tagPill}>
@@ -367,7 +340,7 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
             </Text>
           </View>
         </Pressable>
-      </Animated.View>
+      </View>
     );
   }
 );
@@ -387,6 +360,18 @@ const styles = StyleSheet.create({
   artwork: {
     width: '100%',
     height: '100%',
+  },
+  scrimFull: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(23, 26, 32, 0.22)',
+  },
+  scrimBottom: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: '46%',
+    backgroundColor: 'rgba(23, 26, 32, 0.84)',
   },
   fallbackFrame: {
     position: 'absolute',

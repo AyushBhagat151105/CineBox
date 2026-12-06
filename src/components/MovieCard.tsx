@@ -10,18 +10,12 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withSpring,
-} from 'react-native-reanimated';
 import { useNavigation, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { CatalogItem } from '@/types';
 import { useAppStore } from '@/store';
 import { THEME } from '@/constants/theme';
-import { cleanDisplayTitle, findMatchingOfflineDownload } from '@/utils';
+import { cleanDisplayTitle, findMatchingOfflineDownload, optimizeImageUrl } from '@/utils';
 
 interface MovieCardProps {
   item: CatalogItem;
@@ -37,7 +31,7 @@ interface MovieCardProps {
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const isTV = Platform.isTV || SCREEN_WIDTH > 800;
 const DEFAULT_WIDTH = isTV ? 150 : Math.floor((SCREEN_WIDTH - 48) / 3);
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+const ANDROID_FADE_DURATION = Platform.OS === 'android' ? 0 : undefined;
 
 export const MovieCard: React.FC<MovieCardProps> = React.memo(function MovieCard({
   item,
@@ -51,21 +45,21 @@ export const MovieCard: React.FC<MovieCardProps> = React.memo(function MovieCard
 }) {
   const router = useRouter();
   const navigation = useNavigation();
-  const reducedMotion = useReducedMotion();
   const returnListener = useRef<(() => void) | undefined>(undefined);
   const [restoreFocus, setRestoreFocus] = useState(false);
   useEffect(() => () => returnListener.current?.(), []);
   const [isFocused, setIsFocused] = useState(false);
   const [failedPrimaryUri, setFailedPrimaryUri] = useState<string | undefined>(undefined);
   const [failedFallbackUri, setFailedFallbackUri] = useState<string | undefined>(undefined);
-  const scale = useSharedValue(1);
   const activePosterUri =
     item.posterUrl && failedPrimaryUri !== item.posterUrl
       ? item.posterUrl
       : item.fallbackPosterUrl && failedFallbackUri !== item.fallbackPosterUrl
         ? item.fallbackPosterUrl
         : undefined;
+  const displayPosterUri = optimizeImageUrl(activePosterUri, width > 260 ? 'w780' : 'w342');
   const isOffline = useAppStore((s) =>
+    s.downloads.length > 0 &&
     Boolean(
       findMatchingOfflineDownload(s.downloads, {
         mediaId: item.id.value,
@@ -96,10 +90,6 @@ export const MovieCard: React.FC<MovieCardProps> = React.memo(function MovieCard
   const typeLabel = item.mediaType === 'series' ? 'Series' : 'Movie';
   const metaParts = [item.year, typeLabel, providerLabel].filter(Boolean).join(' · ');
 
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
-
   const handlePress = () => {
     onOpen?.();
     if (Platform.isTV) {
@@ -124,7 +114,7 @@ export const MovieCard: React.FC<MovieCardProps> = React.memo(function MovieCard
   };
 
   return (
-    <AnimatedPressable
+    <Pressable
       focusable
       accessibilityRole="button"
       accessibilityLabel={`${cleanedTitle}${metaParts ? `, ${metaParts}` : ''}`}
@@ -133,40 +123,32 @@ export const MovieCard: React.FC<MovieCardProps> = React.memo(function MovieCard
         setRestoreFocus(false);
         setIsFocused(true);
         onFocus?.();
-        if (!reducedMotion) {
-          scale.value = withSpring(1.03, { damping: 18, stiffness: 260 });
-        }
       }}
       onBlur={() => {
         setIsFocused(false);
-        if (!reducedMotion) {
-          scale.value = withSpring(1, { damping: 18, stiffness: 260 });
-        }
-      }}
-      onPressIn={() => {
-        if (!reducedMotion) {
-          scale.value = withSpring(THEME.motion.pressScale, { damping: 18, stiffness: 320 });
-        }
-      }}
-      onPressOut={() => {
-        if (!reducedMotion) {
-          scale.value = withSpring(isFocused ? 1.03 : 1, { damping: 18, stiffness: 260 });
-        }
       }}
       onPress={handlePress}
-      style={[styles.container, { width }, isFocused && styles.containerFocused, animatedStyle, style]}>
+      style={({ pressed }) => [
+        styles.container,
+        { width },
+        isFocused && styles.containerFocused,
+        pressed && !Platform.isTV && styles.containerPressed,
+        style,
+      ]}>
       <View
         style={[
           styles.posterContainer,
           { height: cardHeight },
           isFocused && styles.posterFocused,
         ]}>
-        {activePosterUri ? (
+        {displayPosterUri ? (
           <Image
-            key={activePosterUri}
-            source={{ uri: activePosterUri }}
+            key={displayPosterUri}
+            source={{ uri: displayPosterUri }}
             style={styles.poster}
             resizeMode="cover"
+            resizeMethod="resize"
+            fadeDuration={ANDROID_FADE_DURATION}
             onError={() => {
               if (activePosterUri === item.posterUrl) {
                 setFailedPrimaryUri(item.posterUrl);
@@ -202,7 +184,7 @@ export const MovieCard: React.FC<MovieCardProps> = React.memo(function MovieCard
           {metaParts}
         </Text>
       ) : null}
-    </AnimatedPressable>
+    </Pressable>
   );
 });
 
@@ -212,6 +194,10 @@ const styles = StyleSheet.create({
   },
   containerFocused: {
     zIndex: 10,
+  },
+  containerPressed: {
+    opacity: 0.86,
+    transform: [{ scale: 0.97 }],
   },
   posterContainer: {
     borderRadius: THEME.borderRadius.sm,

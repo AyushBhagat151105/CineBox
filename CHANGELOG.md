@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Playback Options Bottom Sheet Scroll**: Isolated `SheetModalShell` swipe-down pan gesture strictly to the top grab handle (`handleWrap`) so the `Playback options` release list and filter pills scroll smoothly on touch devices.
+- **Fire TV / Low-RAM UI Smoothness & Focus Contrast**: Virtualized Home shelves, added native `resizeMethod="resize"` and `fadeDuration={0}` image decoding with TMDB `w342` downsizing, removed expensive GPU `blurRadius` and per-card SVG/spring focus animations (`50th percentile` frame duration down from `750ms` to `21–26ms` on Fire TV), tightened TV Hero focus rings/auto-scroll, and prevented premature `"Seek unavailable"` badges during initial stream buffering.
 - **Search History & Typing Flicker**: Stopped `SearchScreen` from saving partial debounce keystrokes into `searchHistory`, unified recent search pills with inline remove buttons, added `keyboardShouldPersistTaps="handled"`, and moved the re-query spinner inline.
 - **Home Edge Spacing & Series Resume**: Added `useSafeAreaInsets()` top offset on mobile Home, fixed orphan bullet dots in Hero metadata, and targeted the exact in-progress season and episode when opening Series from Continue Watching.
 

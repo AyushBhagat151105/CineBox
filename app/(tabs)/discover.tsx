@@ -311,7 +311,7 @@ export default function DiscoverScreen() {
               initialNumToRender={4}
               maxToRenderPerBatch={4}
               windowSize={3}
-              removeClippedSubviews={!isWide}
+              removeClippedSubviews={false}
             />
           </View>
         ) : null}
@@ -425,10 +425,10 @@ export default function DiscoverScreen() {
           ListFooterComponent={renderFooter}
           onEndReached={handleEndReached}
           onEndReachedThreshold={0.5}
-          initialNumToRender={9}
-          maxToRenderPerBatch={9}
-          windowSize={5}
-          removeClippedSubviews={!isWide}
+          initialNumToRender={isWide ? 6 : 9}
+          maxToRenderPerBatch={isWide ? 6 : 9}
+          windowSize={isWide ? 3 : 5}
+          removeClippedSubviews={false}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}

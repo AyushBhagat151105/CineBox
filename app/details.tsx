@@ -739,8 +739,9 @@ export default function DetailsScreen() {
                     <Image
                       source={{ uri: poster }}
                       resizeMode="cover"
-                      blurRadius={20}
-                      style={[StyleSheet.absoluteFill, { opacity: 0.28 }]}
+                      resizeMethod="resize"
+                      fadeDuration={Platform.OS === 'android' ? 0 : undefined}
+                      style={[StyleSheet.absoluteFill, { opacity: 0.14 }]}
                       accessible={false}
                       onError={() => setArtFailed(true)}
                     />
@@ -748,6 +749,8 @@ export default function DetailsScreen() {
                     <Image
                       source={{ uri: poster }}
                       resizeMode="contain"
+                      resizeMethod="resize"
+                      fadeDuration={Platform.OS === 'android' ? 0 : undefined}
                       style={styles.widePosterImg}
                       accessible={false}
                       onError={() => setArtFailed(true)}

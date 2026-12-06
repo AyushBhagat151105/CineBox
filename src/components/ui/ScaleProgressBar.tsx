@@ -24,7 +24,46 @@ interface ScaleProgressBarProps {
 /**
  * Pure GPU-thread scaleX progress bar replacing layout-thrashing width strings.
  */
-export function ScaleProgressBar({
+export function ScaleProgressBar(props: ScaleProgressBarProps) {
+  const {
+    progress = 0,
+    sharedProgress,
+    height = 3,
+    fillColor = THEME.colors.buttonGlow,
+    trackColor = 'rgba(237, 233, 223, 0.14)',
+    style,
+    animated = true,
+  } = props;
+
+  if (!animated && !sharedProgress) {
+    const clamped = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0));
+    return (
+      <View
+        style={[
+          styles.track,
+          {
+            height,
+            borderRadius: height / 2,
+            backgroundColor: trackColor,
+          },
+          style,
+        ]}>
+        <View
+          style={{
+            height,
+            width: `${Math.round(clamped * 1000) / 10}%`,
+            borderRadius: height / 2,
+            backgroundColor: fillColor,
+          }}
+        />
+      </View>
+    );
+  }
+
+  return <AnimatedScaleProgressBar {...props} />;
+}
+
+function AnimatedScaleProgressBar({
   progress = 0,
   sharedProgress,
   height = 3,

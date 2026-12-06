@@ -135,5 +135,18 @@ describe('Aggregator Engine', () => {
       expect(probe.isSeekable).toBe(false);
     }
   });
+
+  it('downsizes oversized TMDB artwork URLs without mutating other hosts', () => {
+    const { optimizeImageUrl } = require('../src/utils/url');
+    expect(optimizeImageUrl('https://image.tmdb.org/t/p/original/abc.jpg', 'w342')).toBe(
+      'https://image.tmdb.org/t/p/w342/abc.jpg'
+    );
+    expect(optimizeImageUrl('https://image.tmdb.org/t/p/w1280/back.jpg', 'w780')).toBe(
+      'https://image.tmdb.org/t/p/w780/back.jpg'
+    );
+    expect(optimizeImageUrl('https://cdn.example.com/poster/medium/tt123/img', 'w342')).toBe(
+      'https://cdn.example.com/poster/medium/tt123/img'
+    );
+  });
 });
 

@@ -634,7 +634,13 @@ export default function PlayerScreen() {
         e.nativeEvent;
       setIsPlaying(playing);
       setIsBuffering(status === 'buffering');
-      if (typeof seekOk === 'boolean' && seekOk !== isSeekableRef.current) {
+      const seekMetadataReady =
+        status !== 'buffering' || durationMs > 0 || latestDurMsRef.current > 0;
+      if (
+        typeof seekOk === 'boolean' &&
+        seekMetadataReady &&
+        seekOk !== isSeekableRef.current
+      ) {
         isSeekableRef.current = seekOk;
         setIsSeekable(seekOk);
       }

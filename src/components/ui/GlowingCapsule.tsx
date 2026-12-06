@@ -25,6 +25,7 @@ interface GlowingCapsuleProps {
   disabled?: boolean;
   badge?: string | number;
   onPress?: () => void;
+  onFocus?: () => void;
   style?: StyleProp<ViewStyle>;
   textStyle?: StyleProp<TextStyle>;
   focusable?: boolean;
@@ -42,6 +43,7 @@ export function GlowingCapsule({
   disabled = false,
   badge,
   onPress,
+  onFocus,
   style,
   textStyle,
   focusable = true,
@@ -57,7 +59,7 @@ export function GlowingCapsule({
   const isGhost = resolvedVariant === 'ghost';
 
   const bgColor = isPrimary
-    ? THEME.colors.primary
+    ? (focused ? '#ffe082' : THEME.colors.primary)
     : isActive
       ? THEME.colors.capsuleFillActive
       : isDanger
@@ -67,7 +69,7 @@ export function GlowingCapsule({
           : (focused ? THEME.colors.surfaceElevated : THEME.colors.capsuleFill);
 
   const borderColor = focused
-    ? (isPrimary ? THEME.colors.text : THEME.colors.primary)
+    ? (isPrimary ? '#ffffff' : THEME.colors.primary)
     : isPrimary || isActive
       ? THEME.colors.primary
       : isDanger
@@ -98,7 +100,10 @@ export function GlowingCapsule({
       accessibilityState={{ selected: active, disabled }}
       accessibilityLabel={accessibilityLabel || label}
       onPress={onPress}
-      onFocus={() => setFocused(true)}
+      onFocus={() => {
+        setFocused(true);
+        onFocus?.();
+      }}
       onBlur={() => setFocused(false)}
       style={({ pressed }) => [
         styles.capsule,
@@ -109,6 +114,7 @@ export function GlowingCapsule({
           backgroundColor: bgColor,
           borderColor,
           opacity: disabled ? 0.45 : 1,
+          transform: focused && Platform.isTV ? [{ scale: 1.04 }] : undefined,
         },
         pressed && { opacity: 0.8 },
         style,

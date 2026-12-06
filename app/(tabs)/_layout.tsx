@@ -16,6 +16,8 @@ export default function TabLayout() {
         <Tabs
           screenOptions={{
             headerShown: false,
+            lazy: true,
+            freezeOnBlur: true,
             tabBarActiveTintColor: THEME.colors.buttonGlow,
             tabBarInactiveTintColor: THEME.colors.textMuted,
             tabBarStyle: isWide
