@@ -41,6 +41,12 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Run Typecheck & Unit Tests
+        run: |
+          bunx tsc --noEmit
+          bun test
+          CINEBOX_TEST_DEVICE=phone bun test tests/tv-update.test.ts
+
       - name: Build Android Release APK
         env:
           EXPO_PUBLIC_ENABLE_ADS: 'true'
