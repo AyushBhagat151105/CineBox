@@ -51,7 +51,9 @@ modules/*/android/.cxx/
 .taste-skill/
 .playwright-mcp/
 
-.projectmem/events.jsonl
-.projectmem/watch.pid
-.projectmem/watch.log
-.projectmem/structure.json
+# Local agent tooling and machine-specific MCP config
+.codegraph/
+.projectmem/
+.github/copilot-instructions.md
+.github/hooks/
+.vscode/mcp.json
