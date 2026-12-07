@@ -180,7 +180,8 @@ class MainActivity : ReactActivity() {
   }
 
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-    if (CineBoxPipBridge.isPlayerActive && currentFocus?.tag == "cinebox-player-timeline" &&
+    if (CineBoxPipBridge.isPlayerActive &&
+      currentFocus?.getTag(com.facebook.react.R.id.react_test_id) == "cinebox-player-timeline" &&
       (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
       if (event.action == KeyEvent.ACTION_DOWN) {
         val action = if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) "timeline_left" else "timeline_right"

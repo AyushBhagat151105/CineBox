@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { decodeBase64 } from '../../utils/base64';
+import { fetchHtmlText, hasNativeFetchText } from './resolver';
 
 let activeDomain = 'https://hdhub4u.eco';
 let lastProbeTime = 0;
@@ -46,12 +47,16 @@ export async function getActiveHDHub4uDomain(): Promise<string> {
       const origin = await Promise.any(
         ROUTER_HOSTS.map(async (host) => {
           const url = host.includes('?') ? `${host}&v=${v}` : `${host}?v=${v}`;
-          const res = await axios.get(url, {
-            timeout: 3200,
-            headers: { 'User-Agent': BROWSER_UA },
-          });
-          if (res.data?.c) {
-            const decoded = decodeBase64(res.data.c);
+          const payload = hasNativeFetchText()
+            ? JSON.parse(await fetchHtmlText(url, { timeoutMs: 3200 }))
+            : (
+                await axios.get(url, {
+                  timeout: 3200,
+                  headers: { 'User-Agent': BROWSER_UA },
+                })
+              ).data;
+          if (payload?.c) {
+            const decoded = decodeBase64(payload.c);
             const parsed = new URL(decoded);
             return parsed.origin;
           }

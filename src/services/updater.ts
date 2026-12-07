@@ -22,7 +22,7 @@ export type UpdateProgressListener = (progress: number) => void;
 
 class UpdaterService {
   private downloads = new Map<string, Promise<string>>();
-  private currentVersion: string = Constants.expoConfig?.version || '1.0.0';
+  private currentVersion: string = Constants.expoConfig?.version || '2.3.0';
 
   /**
    * Compares two semantic version strings (e.g. "1.0.1" > "1.0.0")
@@ -31,8 +31,12 @@ class UpdaterService {
     const cleanLatest = latest.replace(/^v/, '').trim();
     const cleanCurrent = current.replace(/^v/, '').trim();
 
-    const [lMajor = 0, lMinor = 0, lPatch = 0] = cleanLatest.split('.').map(Number);
-    const [cMajor = 0, cMinor = 0, cPatch = 0] = cleanCurrent.split('.').map(Number);
+    const [lMajor = 0, lMinor = 0, lPatch = 0] = cleanLatest
+      .split('.')
+      .map((part) => parseInt(part, 10) || 0);
+    const [cMajor = 0, cMinor = 0, cPatch = 0] = cleanCurrent
+      .split('.')
+      .map((part) => parseInt(part, 10) || 0);
 
     if (lMajor > cMajor) return true;
     if (lMajor < cMajor) return false;

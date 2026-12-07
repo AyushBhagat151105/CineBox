@@ -323,14 +323,14 @@ class CineBoxPlayerView(
     val lowMem = isLowMemoryDevice()
     val loadControl = DefaultLoadControl.Builder()
       .setBufferDurationsMs(
-        if (lowMem) 25_000 else 35_000,
-        if (lowMem) 50_000 else 75_000,
-        2_000,
-        5_000
+        if (lowMem) 15_000 else 25_000,
+        if (lowMem) 35_000 else 55_000,
+        if (lowMem) 1_500 else 2_000,
+        if (lowMem) 3_500 else 4_000
       )
-      .setTargetBufferBytes(if (lowMem) 64 * 1024 * 1024 else 160 * 1024 * 1024)
-      .setPrioritizeTimeOverSizeThresholds(false)
-      .setBackBuffer(15_000, true)
+      .setTargetBufferBytes(if (lowMem) 96 * 1024 * 1024 else 160 * 1024 * 1024)
+      .setPrioritizeTimeOverSizeThresholds(true)
+      .setBackBuffer(if (lowMem) 5_000 else 10_000, true)
       .build()
 
     val audioAttributes = AudioAttributes.Builder()

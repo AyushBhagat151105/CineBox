@@ -11,6 +11,7 @@ const MIRROR_UNPACK_TIMEOUT_MS = 22000;
 const HOP_FETCH_TIMEOUT_MS = 15000;
 const GREENMOTORS_TIMEOUT_MS = 8000;
 const PREFLIGHT_TIMEOUT_MS = 3500;
+const SEEKABLE_GRACE_TIMEOUT_MS = 3500;
 const MAX_CONCURRENT_PREFLIGHTS = 6;
 const MAX_HTML_SNIPPET_BYTES = 32768;
 
@@ -49,6 +50,26 @@ export interface PreflightResult {
   status: number;
   finalUrl: string;
   headers?: Record<string, string>;
+}
+
+export interface FetchHtmlOptions {
+  headers?: Record<string, string>;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+  maxBytes?: number;
+}
+
+export interface ResolveMirrorsOptions {
+  seekableGraceMs?: number;
+}
+
+export function createAbortError(message = 'Request aborted'): Error {
+  if (typeof DOMException !== 'undefined') {
+    return new DOMException(message, 'AbortError');
+  }
+  const err = new Error(message);
+  err.name = 'AbortError';
+  return err;
 }
 
 // ROT13 cipher decryption (matching hubcloud.rs in MovieBox-Tui)
@@ -154,17 +175,21 @@ function getNativeNetBridge(): NativeNetBridge | null {
   return g.__cineBoxNativePlayer ?? g.expo?.modules?.CineBoxPlayer ?? null;
 }
 
-function withAbortSignal<T>(promise: Promise<T>, parentSignal?: AbortSignal): Promise<T> {
+export function hasNativeFetchText(): boolean {
+  return typeof getNativeNetBridge()?.fetchText === 'function';
+}
+
+export function withAbortSignal<T>(promise: Promise<T>, parentSignal?: AbortSignal): Promise<T> {
   if (!parentSignal) return promise;
   if (parentSignal.aborted) {
-    return Promise.reject(new DOMException('Fetch request has been canceled', 'AbortError'));
+    return Promise.reject(createAbortError('Fetch request has been canceled'));
   }
   return new Promise<T>((resolve, reject) => {
     let finished = false;
     const onAbort = () => {
       if (finished) return;
       finished = true;
-      reject(new DOMException('Fetch request has been canceled', 'AbortError'));
+      reject(createAbortError('Fetch request has been canceled'));
     };
     parentSignal.addEventListener('abort', onAbort, { once: true });
     promise
@@ -186,20 +211,44 @@ function withAbortSignal<T>(promise: Promise<T>, parentSignal?: AbortSignal): Pr
   });
 }
 
-async function fetchHtmlText(url: string, timeoutMs: number, parentSignal?: AbortSignal): Promise<string> {
+/**
+ * Fetches HTML/JSON text preferring Android's IPv4-first OkHttp native bridge (`CineBoxPlayerNative.fetchText`)
+ * when available, falling back to bounded `fetch()` in web/test environments.
+ */
+export async function fetchHtmlText(
+  url: string,
+  timeoutOrOptions: number | FetchHtmlOptions = HOP_FETCH_TIMEOUT_MS,
+  parentSignal?: AbortSignal
+): Promise<string> {
+  const opts: FetchHtmlOptions =
+    typeof timeoutOrOptions === 'number'
+      ? { timeoutMs: timeoutOrOptions, signal: parentSignal }
+      : timeoutOrOptions;
+  const timeoutMs = opts.timeoutMs ?? HOP_FETCH_TIMEOUT_MS;
+  const signal = opts.signal ?? parentSignal;
+  const maxBytes = opts.maxBytes ?? 1_572_864;
+  const requestHeaders: Record<string, string> = {
+    'User-Agent': BROWSER_UA,
+    ...(opts.headers || {}),
+  };
+
+  if (signal?.aborted) {
+    throw createAbortError('Fetch request has been canceled');
+  }
+
   const nativeBridge = getNativeNetBridge();
   if (nativeBridge?.fetchText) {
     return withAbortSignal(
-      nativeBridge.fetchText(url, { 'User-Agent': BROWSER_UA }, timeoutMs, 1_572_864),
-      parentSignal
+      nativeBridge.fetchText(url, requestHeaders, timeoutMs, maxBytes),
+      signal
     );
   }
 
-  const { controller, cleanup } = createTimedController(timeoutMs, parentSignal);
+  const { controller, cleanup } = createTimedController(timeoutMs, signal);
   try {
     const res = await fetch(url, {
       method: 'GET',
-      headers: { 'User-Agent': BROWSER_UA },
+      headers: requestHeaders,
       redirect: 'follow',
       signal: controller.signal,
     });
@@ -211,6 +260,7 @@ async function fetchHtmlText(url: string, timeoutMs: number, parentSignal?: Abor
     if (
       contentType.startsWith('video/') ||
       contentType.startsWith('audio/') ||
+      contentType.startsWith('image/') ||
       contentType.includes('application/octet-stream') ||
       contentType.includes('matroska')
     ) {
@@ -886,14 +936,22 @@ async function unpackMirrorToCandidates(
 }
 
 /**
- * Unpacks all release mirrors concurrently (15s per-mirror timeout) and races up to 6
+ * Unpacks all release mirrors concurrently (22s per-mirror timeout) and races up to 6
  * simultaneous Range preflight probes (`bytes=0-8191`, 3.5s each).
  * Direct Cloudflare R2 (`score = 0`) wins immediately; `score <= 1` (`workers.dev`, etc.)
- * wins early once no `score = 0` R2 probe remains queued or in flight.
+ * wins early once no `score = 0` R2 probe remains queued or in flight. Once any seekable
+ * mirror (e.g. PixelDrain) is verified, a 3.5s grace timeout prevents slower mirrors from stalling.
  */
-export async function resolveMirrorsInParallel(mirrors: SourceMirror[]): Promise<ResolvedStream> {
+export async function resolveMirrorsInParallel(
+  mirrors: SourceMirror[],
+  parentSignal?: AbortSignal,
+  options?: ResolveMirrorsOptions
+): Promise<ResolvedStream> {
   if (!mirrors || mirrors.length === 0) {
     throw new Error('No mirror available on release');
+  }
+  if (parentSignal?.aborted) {
+    throw createAbortError('Mirror resolution cancelled');
   }
 
   type QueuedCandidate = { candidate: MirrorCandidate; mirrorIndex: number };
@@ -904,11 +962,13 @@ export async function resolveMirrorsInParallel(mirrors: SourceMirror[]): Promise
   const pendingQueue: QueuedCandidate[] = [];
   const activeItems = new Set<QueuedCandidate>();
   const healthyResults: HealthyCandidate[] = [];
+  const graceMs = Math.max(0, options?.seekableGraceMs ?? SEEKABLE_GRACE_TIMEOUT_MS);
 
   let activeProbes = 0;
   let mirrorsRemaining = mirrors.length;
   let settled = false;
   let lastError: Error | null = null;
+  let seekableGraceTimer: ReturnType<typeof setTimeout> | null = null;
 
   const sortHealthyResults = (list: HealthyCandidate[]) =>
     list.sort((a, b) => {
@@ -923,8 +983,30 @@ export async function resolveMirrorsInParallel(mirrors: SourceMirror[]): Promise
     });
 
   return new Promise<ResolvedStream>((resolve, reject) => {
-    const resolveWithWinner = (best: HealthyCandidate, reason: string) => {
+    const onParentAbort = () => {
+      if (settled) return;
       settled = true;
+      cleanupAll();
+      raceController.abort();
+      reject(createAbortError('Mirror resolution cancelled'));
+    };
+
+    const cleanupAll = () => {
+      if (seekableGraceTimer) {
+        clearTimeout(seekableGraceTimer);
+        seekableGraceTimer = null;
+      }
+      parentSignal?.removeEventListener('abort', onParentAbort);
+    };
+
+    if (parentSignal) {
+      parentSignal.addEventListener('abort', onParentAbort, { once: true });
+    }
+
+    const resolveWithWinner = (best: HealthyCandidate, reason: string) => {
+      if (settled) return;
+      settled = true;
+      cleanupAll();
       raceController.abort();
       console.log(
         `[Resolver] ${reason}: ${best.preflight.finalUrl.slice(0, 80)} (${best.candidate.label}, score=${best.candidate.score}, seekable=${best.preflight.isSeekable})`
@@ -955,6 +1037,26 @@ export async function resolveMirrorsInParallel(mirrors: SourceMirror[]): Promise
       resolveWithWinner(seekableFast[0], '⚡ Early fast seekable winner');
     };
 
+    const scheduleSeekableGrace = () => {
+      if (settled || seekableGraceTimer !== null) return;
+      const hasSeekable = healthyResults.some((r) => r.preflight.isSeekable);
+      if (!hasSeekable) return;
+      if (mirrorsRemaining === 0 && activeProbes === 0 && pendingQueue.length === 0) return;
+
+      seekableGraceTimer = setTimeout(() => {
+        seekableGraceTimer = null;
+        if (settled) return;
+        sortHealthyResults(healthyResults);
+        const bestSeekable = healthyResults.find((r) => r.preflight.isSeekable);
+        if (bestSeekable) {
+          resolveWithWinner(
+            bestSeekable,
+            '⏱️ Early-accepted verified seekable mirror after grace timeout'
+          );
+        }
+      }, graceMs);
+    };
+
     const finishIfDone = () => {
       if (settled || mirrorsRemaining > 0 || activeProbes > 0 || pendingQueue.length > 0) {
         return;
@@ -962,6 +1064,7 @@ export async function resolveMirrorsInParallel(mirrors: SourceMirror[]): Promise
 
       if (healthyResults.length === 0) {
         settled = true;
+        cleanupAll();
         raceController.abort();
         reject(lastError || new Error('All release mirrors failed preflight checks'));
         return;
@@ -993,6 +1096,7 @@ export async function resolveMirrorsInParallel(mirrors: SourceMirror[]): Promise
             tryEarlyResolve();
             pumpQueue();
             finishIfDone();
+            scheduleSeekableGrace();
           });
       }
     };
@@ -1032,20 +1136,27 @@ export async function resolveMirrorsInParallel(mirrors: SourceMirror[]): Promise
           mirrorsRemaining--;
           pumpQueue();
           finishIfDone();
+          scheduleSeekableGrace();
         });
     });
   });
 }
 
 /** Resolves a HubCloud `/drive/...` URL using parallel candidate preflight probing. */
-export async function resolveHubCloudStream(hubcloudUrl: string): Promise<ResolvedStream> {
-  return resolveMirrorsInParallel([{ label: 'HubCloud', resolverUrl: hubcloudUrl }]);
+export async function resolveHubCloudStream(
+  hubcloudUrl: string,
+  parentSignal?: AbortSignal
+): Promise<ResolvedStream> {
+  return resolveMirrorsInParallel([{ label: 'HubCloud', resolverUrl: hubcloudUrl }], parentSignal);
 }
 
 /**
  * Resolves a single shortener, mirror, or direct PixelDrain URL into a verified stream.
  */
-export async function resolveShortenerUrl(shortenerUrl: string): Promise<ResolvedStream> {
+export async function resolveShortenerUrl(
+  shortenerUrl: string,
+  parentSignal?: AbortSignal
+): Promise<ResolvedStream> {
   if (shortenerUrl.includes('pixeldrain.')) {
     const pdMatch = shortenerUrl.match(/pixeldrain\.(?:com|dev)\/(?:u|api\/file)\/([a-zA-Z0-9_-]+)/i);
     const id = pdMatch
@@ -1060,5 +1171,5 @@ export async function resolveShortenerUrl(shortenerUrl: string): Promise<Resolve
     }
   }
 
-  return resolveMirrorsInParallel([{ label: 'Mirror', resolverUrl: shortenerUrl }]);
+  return resolveMirrorsInParallel([{ label: 'Mirror', resolverUrl: shortenerUrl }], parentSignal);
 }

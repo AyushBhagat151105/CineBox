@@ -29,7 +29,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 private const val MAX_BLIND_SKIP_BYTES = 262_144L
+private const val MAX_LINEAR_SKIP_BYTES = 2L * 1024 * 1024
 private const val MAX_TRANSIENT_HTTP_RETRIES = 2
+private const val MAX_SLOT_SOCKET_RETRIES = 2
 private const val INITIAL_CHUNK_BYTES = 1L * 1024 * 1024
 private const val PARALLEL_CHUNK_BYTES = 4L * 1024 * 1024
 private const val PARALLEL_UNLOCK_BYTES = 262_144L
@@ -260,10 +262,11 @@ class CineBoxHttpDataSource(
     response = first.response
     responseHeadersMap = first.response.headers.toMultimap()
 
-    if (!allowLinearSkip && dataSpec.position > MAX_BLIND_SKIP_BYTES && !first.hasPartialContent) {
+    val maxSkipBytes = if (allowLinearSkip) MAX_LINEAR_SKIP_BYTES else MAX_BLIND_SKIP_BYTES
+    if (dataSpec.position > maxSkipBytes && !first.hasPartialContent) {
       closeConnectionQuietly()
       throw DataSourceException(
-        IOException("Server ignored Range request (HTTP ${first.code} at offset ${dataSpec.position})"),
+        IOException("Server ignored Range request (HTTP ${first.code} at offset ${dataSpec.position}, maxSkip=$maxSkipBytes)"),
         PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE
       )
     }
@@ -298,8 +301,8 @@ class CineBoxHttpDataSource(
         initialSkipBytes = bytesToSkip,
         chunkStartOffset = dataSpec.position,
         totalLength = first.totalLength,
-        maxWorkers = if (lowMemory) 3 else 6,
-        maxBufferedSlots = if (lowMemory) 5 else 10
+        maxWorkers = if (lowMemory) 2 else 3,
+        maxBufferedSlots = if (lowMemory) 4 else 6
       )
       bytesToSkip = 0L
       ringReader = reader
@@ -326,6 +329,8 @@ class CineBoxHttpDataSource(
       }
       val read = try {
         reader.read(buffer, offset, maxWant)
+      } catch (e: DataSourceException) {
+        throw e
       } catch (e: IOException) {
         throw DataSourceException(e, PlaybackException.ERROR_CODE_IO_UNSPECIFIED)
       }
@@ -539,54 +544,133 @@ class CineBoxHttpDataSource(
       }
     }
 
+    private fun isTransientSlotIoError(e: IOException): Boolean {
+      if (e is DataSourceException) {
+        return e.reason == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED &&
+          e.cause is IOException
+      }
+      return true
+    }
+
     private fun runRangeSlot(slot: ChunkSlot, offset: Long, reqLen: Long) {
       val readScratch = ByteArray(SOCKET_READ_BLOCK_BYTES)
-      var res: OpenResult? = null
+      var totalRead = 0L
+      var rejectedNonPartial = false
+
       try {
-        res = openChunkHttp(
-          dataSpec = dataSpec,
-          rangeStart = offset,
-          rangeLength = reqLen,
-          onCallCreated = { call ->
+        for (attempt in 0..MAX_SLOT_SOCKET_RETRIES) {
+          if (closed) return
+          var res: OpenResult? = null
+          try {
+            val currentOffset = offset + totalRead
+            val currentLen = reqLen - totalRead
+            if (currentLen <= 0L) break
+
+            res = openChunkHttp(
+              dataSpec = dataSpec,
+              rangeStart = currentOffset,
+              rangeLength = currentLen,
+              onCallCreated = { call ->
+                synchronized(lock) {
+                  if (closed) {
+                    call.cancel()
+                  } else {
+                    inFlightCalls.add(call)
+                  }
+                }
+              },
+              onCallFinished = { call ->
+                synchronized(lock) { inFlightCalls.remove(call) }
+              }
+            )
+
+            if (closed) return
+
+            if (slot.seq > 0 && !res.hasPartialContent) {
+              rejectedNonPartial = true
+              try {
+                res.call.cancel()
+              } catch (_: Throwable) {
+              }
+              throw DataSourceException(
+                IOException("Server returned HTTP ${res.code} instead of 206 Partial Content for slot=${slot.seq} offset=$currentOffset"),
+                PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE
+              )
+            }
+
             synchronized(lock) {
-              if (closed) {
-                call.cancel()
-              } else {
-                inFlightCalls.add(call)
+              if (closed) return
+              openStreams.add(res.response)
+            }
+
+            val stream = res.bodyStream
+            var hitEof = false
+            while (!closed && totalRead < reqLen) {
+              val toRead = minOf(readScratch.size.toLong(), reqLen - totalRead).toInt()
+              val read = stream.read(readScratch, 0, toRead)
+              if (closed) return
+              if (read == -1) {
+                hitEof = true
+                break
+              }
+              totalRead += read
+              appendToSlot(slot, readScratch, read)
+            }
+
+            if (!hitEof && totalRead >= reqLen && res.contentLength > currentLen) {
+              try {
+                res.call.cancel()
+              } catch (_: Throwable) {
               }
             }
-          },
-          onCallFinished = { call ->
-            synchronized(lock) { inFlightCalls.remove(call) }
+
+            synchronized(lock) {
+              slot.completed = true
+              if (hitEof || !res.hasPartialContent || totalRead < reqLen || (totalLength > 0L && offset + totalRead >= totalLength)) {
+                slot.isFinalEof = true
+                noMoreChunks = true
+              }
+              lock.notifyAll()
+            }
+            return
+          } catch (e: IOException) {
+            val canRetry =
+              attempt < MAX_SLOT_SOCKET_RETRIES &&
+                !closed &&
+                !Thread.currentThread().isInterrupted &&
+                isTransientSlotIoError(e)
+            if (!canRetry) throw e
+
+            val delayMs = 150L * (attempt + 1)
+            Log.w(
+              "CineBoxHttp",
+              "Retrying slot=${slot.seq} offset=${offset + totalRead} attempt=${attempt + 1}: ${e.message}"
+            )
+            res?.let {
+              try {
+                it.call.cancel()
+              } catch (_: Throwable) {
+              }
+              cleanupOpenResource(it.call, it.response, it.bodyStream)
+              res = null
+            }
+            try {
+              synchronized(lock) {
+                if (!closed) lock.wait(delayMs)
+              }
+            } catch (ie: InterruptedException) {
+              Thread.currentThread().interrupt()
+              throw DataSourceException(ie, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)
+            }
+          } finally {
+            res?.let { cleanupOpenResource(it.call, it.response, it.bodyStream) }
           }
-        )
-
-        if (closed) return
-
-        synchronized(lock) {
-          openStreams.add(res.response)
-        }
-
-        val stream = res.bodyStream
-        var totalRead = 0L
-        while (!closed && totalRead < reqLen) {
-          val toRead = minOf(readScratch.size.toLong(), reqLen - totalRead).toInt()
-          val read = stream.read(readScratch, 0, toRead)
-          if (closed || read == -1) break
-          totalRead += read
-          appendToSlot(slot, readScratch, read)
-        }
-
-        synchronized(lock) {
-          slot.completed = true
-          if (!res.hasPartialContent || totalRead < reqLen || (totalLength > 0L && offset + totalRead >= totalLength)) {
-            slot.isFinalEof = true
-            noMoreChunks = true
-          }
-          lock.notifyAll()
         }
       } catch (e: DataSourceException) {
-        if (e.reason == PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE && totalLength <= 0L) {
+        if (!rejectedNonPartial &&
+          e.reason == PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE &&
+          totalLength <= 0L
+        ) {
           synchronized(lock) {
             slot.completed = true
             slot.isFinalEof = true
@@ -599,7 +683,6 @@ class CineBoxHttpDataSource(
       } catch (e: IOException) {
         markSlotError(slot, e)
       } finally {
-        res?.let { cleanupOpenResource(it.call, it.response, it.bodyStream) }
         onWorkerFinished()
       }
     }
@@ -663,7 +746,7 @@ class CineBoxHttpDataSource(
               headPos += toRead
               totalDeliveredToPlayer += toRead
 
-              if (headPos >= current.written && current.completed) {
+              if (headPos >= current.written && current.completed && current.error == null) {
                 slots.remove(headSeq)
                 headSeq++
                 headPos = 0

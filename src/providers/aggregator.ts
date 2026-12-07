@@ -1,7 +1,7 @@
 import { MediaProvider } from './base';
 import { HDHub4uProvider } from './hdhub4u/client';
 import { FourKHdHubProvider } from './fourkhdhub/client';
-import { probeRangeTransport } from './hdhub4u/resolver';
+import { createAbortError, probeRangeTransport, withAbortSignal } from './hdhub4u/resolver';
 import {
   CatalogItem,
   MediaDetails,
@@ -10,7 +10,20 @@ import {
   Release,
 } from '@/types';
 import { sanitizeStreamUrl } from '@/utils';
-import axios from 'axios';
+
+export interface ResolveFallbackOptions {
+  signal?: AbortSignal;
+  /** Invoked when attempting each candidate release (`index` is 1-based: 1..total). */
+  onStatus?: (info: { index: number; total: number; release: Release }) => void;
+}
+
+type CancellableProvider = MediaProvider & {
+  resolveStream(release: Release, signal?: AbortSignal): Promise<PlaybackSource>;
+};
+
+function isAbortError(err: unknown): boolean {
+  return Boolean(err && typeof err === 'object' && (err as { name?: string }).name === 'AbortError');
+}
 
 const GENRE_QUERY_MAP: Record<string, { hdhub: string; fourk: string }> = {
   action: { hdhub: 'Action', fourk: 'Action' },
@@ -84,8 +97,12 @@ export class AggregatorService {
   // 3. Pre-flight Validation: Verify stream URL is playable, reachable, and supports HTTP 206 byte-range seeking
   async probeStream(
     url: string,
-    headers?: Record<string, string>
+    headers?: Record<string, string>,
+    signal?: AbortSignal
   ): Promise<{ isHealthy: boolean; isSeekable: boolean; status: number }> {
+    if (signal?.aborted) {
+      throw createAbortError('Stream probe cancelled');
+    }
     if (!url || typeof url !== 'string' || !url.startsWith('http')) {
       console.warn(`[Aggregator] ⚠️ Preflight probe rejected invalid or non-HTTP URL: "${url}"`);
       return { isHealthy: false, isSeekable: false, status: 0 };
@@ -118,7 +135,11 @@ export class AggregatorService {
 
     // Send a lightweight Range probe (bytes=0-8191) with 2.2s timeout via native OkHttp on Android
     // (or bounded fetch fallback) so multi-gigabyte streams are never buffered into Java/JS memory.
-    const probe = await probeRangeTransport(url, headers, 2200);
+    const probe = await probeRangeTransport(url, headers, 2200, signal);
+
+    if (signal?.aborted) {
+      throw createAbortError('Stream probe cancelled');
+    }
 
     if (probe.status === 0) {
       const isTimeout = Boolean(probe.timedOut);
@@ -152,13 +173,27 @@ export class AggregatorService {
   }
 
   // 4. Resolve Stream with Seamless Auto-Fallback across candidate releases
-  async resolveWithFallback(releases: Release[]): Promise<PlaybackSource> {
+  async resolveWithFallback(
+    releases: Release[],
+    options?: ResolveFallbackOptions
+  ): Promise<PlaybackSource> {
+    const signal = options?.signal;
+    const onStatus = options?.onStatus;
+
+    if (signal?.aborted) {
+      throw createAbortError();
+    }
+
     console.log(`[Aggregator] 🎬 Starting stream resolution across ${releases.length} candidate release(s)...`);
     const errors: string[] = [];
     let unseekableFallback: PlaybackSource | null = null;
     let fallbackScans = 0;
 
     for (let i = 0; i < releases.length; i++) {
+      if (signal?.aborted) {
+        throw createAbortError();
+      }
+
       const release = releases[i];
       const provider = this.providers.get(release.provider);
       if (!provider) {
@@ -166,19 +201,33 @@ export class AggregatorService {
         continue;
       }
 
+      onStatus?.({ index: i + 1, total: releases.length, release });
+      if (signal?.aborted) {
+        throw createAbortError();
+      }
+
       console.log(
         `[Aggregator] 🚀 [${i + 1}/${releases.length}] Attempting release candidate: "${release.filename}" (${release.quality}, ${release.provider})`
       );
 
       try {
-        const source = await provider.resolveStream(release);
+        const source = await withAbortSignal(
+          (provider as CancellableProvider).resolveStream(release, signal),
+          signal
+        );
+        if (signal?.aborted) {
+          throw createAbortError();
+        }
         if (source && source.url) {
           source.url = sanitizeStreamUrl(source.url);
           console.log(`[Aggregator] 🔍 [${i + 1}/${releases.length}] Obtained resolved source: ${source.url.slice(0, 80)}...`);
           const preverified = typeof source.isSeekable === 'boolean';
           const probe = preverified
             ? { isHealthy: true, isSeekable: Boolean(source.isSeekable), status: source.isSeekable ? 206 : 200 }
-            : await this.probeStream(source.url, source.headers);
+            : await this.probeStream(source.url, source.headers, signal);
+          if (signal?.aborted) {
+            throw createAbortError();
+          }
           if (probe.isHealthy) {
             source.isSeekable = probe.isSeekable;
 
@@ -209,10 +258,17 @@ export class AggregatorService {
           errors.push(`${release.filename} returned empty source`);
         }
       } catch (err: any) {
+        if (signal?.aborted || isAbortError(err)) {
+          throw isAbortError(err) ? err : createAbortError();
+        }
         console.warn(`[Aggregator] ❌ [${i + 1}/${releases.length}] Resolution error on "${release.filename}":`, err?.message);
         errors.push(`${release.filename}: ${err?.message || 'resolution failed'}`);
         continue;
       }
+    }
+
+    if (signal?.aborted) {
+      throw createAbortError();
     }
 
     if (unseekableFallback) {
@@ -224,7 +280,7 @@ export class AggregatorService {
     throw new Error(`Unable to play stream: ${errors.join(', ')}`);
   }
 
-  private deduplicateCatalog(items: CatalogItem[]): CatalogItem[] {
+  deduplicateCatalog(items: CatalogItem[]): CatalogItem[] {
     const map = new Map<string, CatalogItem>();
 
     for (const item of items) {
@@ -232,12 +288,25 @@ export class AggregatorService {
       const existing = map.get(normalizedKey);
 
       if (existing) {
-        // Merge providers
+        // Merge providers and preserve provider-specific URLs for Details cross-provider release fetching.
         if (!existing.availableProviders.includes(item.id.provider)) {
           existing.availableProviders.push(item.id.provider);
         }
+        existing.providerIds = {
+          ...(item.providerIds || {}),
+          ...(existing.providerIds || {}),
+        };
+        if (!existing.providerIds[item.id.provider]) {
+          existing.providerIds[item.id.provider] = item.id.value;
+        }
         if (!existing.posterUrl && item.posterUrl) {
           existing.posterUrl = item.posterUrl;
+        }
+        if (!existing.fallbackPosterUrl && item.fallbackPosterUrl) {
+          existing.fallbackPosterUrl = item.fallbackPosterUrl;
+        }
+        if (!existing.backdropUrl && item.backdropUrl) {
+          existing.backdropUrl = item.backdropUrl;
         }
         if (!existing.description && item.description) {
           existing.description = item.description;
@@ -248,6 +317,10 @@ export class AggregatorService {
       } else {
         map.set(normalizedKey, {
           ...item,
+          providerIds: {
+            ...(item.providerIds || {}),
+            [item.id.provider]: item.id.value,
+          },
           availableProviders: [item.id.provider],
         });
       }

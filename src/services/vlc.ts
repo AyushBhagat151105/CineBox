@@ -74,6 +74,8 @@ class VlcService {
       return false;
     }
 
+    this.clearExternalSidecar();
+
     const store = useAppStore.getState();
     const targetPlayer = options.targetPlayer || store.preferredPlayer || 'builtin';
     const existingProgress = store.getProgress(options.mediaId, options.season, options.episode);
@@ -130,24 +132,28 @@ class VlcService {
     // Start AppState sidecar to track elapsed external watch time on return
     this.startExternalSidecar(options, initialResume, knownDuration);
 
+    let launched = false;
     if (Platform.OS === 'android') {
-      return this.launchAndroidIntent(streamUrl, {
+      launched = await this.launchAndroidIntent(streamUrl, {
         ...options,
         resumeSeconds: initialResume,
         targetPlayer: targetPlayer === 'builtin' ? 'ask' : targetPlayer,
       });
     } else if (Platform.OS === 'ios') {
-      return this.launchIosPlayer(streamUrl, initialResume);
+      launched = await this.launchIosPlayer(streamUrl, initialResume);
     } else {
       try {
         await Linking.openURL(streamUrl);
-        return true;
+        launched = true;
       } catch (err: any) {
-        this.clearExternalSidecar();
         Alert.alert('Unable to Open Player', err?.message || 'Failed opening media URL');
-        return false;
       }
     }
+
+    if (!launched) {
+      this.clearExternalSidecar();
+    }
+    return launched;
   }
 
   private startExternalSidecar(
@@ -156,6 +162,7 @@ class VlcService {
     knownDuration: number
   ) {
     this.clearExternalSidecar();
+    if (typeof AppState?.addEventListener !== 'function') return;
     this.activeExternalSession = {
       options: { ...options, durationSeconds: knownDuration },
       startedAtMs: Date.now(),
@@ -235,6 +242,7 @@ class VlcService {
 
     if (NativePlayerLauncher) {
       try {
+        let handled = false;
         if (typeof NativePlayerLauncher.playVideoWithOptions === 'function') {
           await NativePlayerLauncher.playVideoWithOptions(
             cleanUrl,
@@ -245,6 +253,7 @@ class VlcService {
             targetPlayer,
             resumeSec
           );
+          handled = true;
         } else if (typeof NativePlayerLauncher.playVideoWithTarget === 'function') {
           await NativePlayerLauncher.playVideoWithTarget(
             cleanUrl,
@@ -254,6 +263,7 @@ class VlcService {
             forceChooser,
             targetPlayer
           );
+          handled = true;
         } else if (typeof NativePlayerLauncher.playVideo === 'function') {
           await NativePlayerLauncher.playVideo(
             cleanUrl,
@@ -262,8 +272,9 @@ class VlcService {
             options.headers || null,
             forceChooser
           );
+          handled = true;
         }
-        return true;
+        if (handled) return true;
       } catch (nativeErr: any) {
         this.clearExternalSidecar();
         console.warn('[Player] ⚠️ NativePlayerLauncher threw error:', nativeErr?.message);
@@ -331,6 +342,7 @@ class VlcService {
             text: 'Get VLC (Free)',
             style: 'default',
             onPress: async () => {
+              this.clearExternalSidecar();
               try {
                 await Linking.openURL('https://apps.apple.com/app/vlc-for-mobile/id650377962');
               } catch {}
@@ -345,6 +357,7 @@ class VlcService {
                 await Linking.openURL(cleanUrl);
                 resolve(true);
               } catch {
+                this.clearExternalSidecar();
                 resolve(false);
               }
             },
@@ -352,7 +365,10 @@ class VlcService {
           {
             text: 'Cancel',
             style: 'cancel',
-            onPress: () => resolve(false),
+            onPress: () => {
+              this.clearExternalSidecar();
+              resolve(false);
+            },
           },
         ]
       );

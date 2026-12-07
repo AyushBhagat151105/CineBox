@@ -9,7 +9,7 @@ import {
 import { cleanDisplayTitle, cleanMovieTitle } from '@/utils';
 import { MediaProvider } from '../base';
 import { getActiveHDHub4uDomain } from './domain';
-import { resolveMirrorsInParallel } from './resolver';
+import { fetchHtmlText, hasNativeFetchText, resolveMirrorsInParallel } from './resolver';
 import { PageHtmlCache } from '../../utils/pageCache';
 
 const BROWSER_UA =
@@ -21,17 +21,16 @@ export class HDHub4uProvider implements MediaProvider {
   supportsSearch = true;
   supportsBollywood = true;
 
-  private pageCache = new PageHtmlCache(60_000);
+  private pageCache = new PageHtmlCache(60_000, 40);
   private client = axios.create({
     headers: { 'User-Agent': BROWSER_UA },
     timeout: 10000,
   });
 
   private fetchPostHtml(targetUrl: string): Promise<string> {
-    return this.pageCache.getOrFetch(targetUrl, async () => {
-      const res = await this.client.get(targetUrl);
-      return res.data;
-    });
+    return this.pageCache.getOrFetch(targetUrl, () =>
+      fetchHtmlText(targetUrl, { timeoutMs: 10_000 })
+    );
   }
 
   async search(query: string, page = 1): Promise<CatalogItem[]> {
@@ -43,12 +42,21 @@ export class HDHub4uProvider implements MediaProvider {
         query
       )}&page=${page}&limit=24&query_by=post_title,category,stars,director,imdb_id&query_by_weights=4,2,2,2,4&sort_by=sort_by_date:desc`;
 
-      const pRes = await this.client.get(pingoraUrl, {
-        headers: { Referer: 'https://hdhub4u.fast/' },
-        timeout: 5000,
-      });
+      const pingoraData = hasNativeFetchText()
+        ? JSON.parse(
+            await fetchHtmlText(pingoraUrl, {
+              headers: { Referer: 'https://hdhub4u.fast/' },
+              timeoutMs: 5000,
+            })
+          )
+        : (
+            await this.client.get(pingoraUrl, {
+              headers: { Referer: 'https://hdhub4u.fast/' },
+              timeout: 5000,
+            })
+          ).data;
 
-      const hits = pRes.data?.hits || [];
+      const hits = pingoraData?.hits || [];
       if (hits.length > 0) {
         return hits.map((h: any) => {
           const doc = h.document;
@@ -89,8 +97,8 @@ export class HDHub4uProvider implements MediaProvider {
         : `${domain}/?s=${encodeURIComponent(query)}`;
 
     try {
-      const res = await this.client.get(searchUrl);
-      const root = parse(res.data);
+      const html = await fetchHtmlText(searchUrl, { timeoutMs: 10_000 });
+      const root = parse(html);
       const items: CatalogItem[] = [];
       const seenUrls = new Set<string>();
 
@@ -413,7 +421,12 @@ export class HDHub4uProvider implements MediaProvider {
     return unique.sort((a, b) => b.resolution - a.resolution);
   }
 
-  async resolveStream(release: Release): Promise<PlaybackSource> {
+  async resolveStream(release: Release, signal?: AbortSignal): Promise<PlaybackSource> {
+    if (signal?.aborted) {
+      const err = new Error('Stream resolution cancelled');
+      err.name = 'AbortError';
+      throw err;
+    }
     if (!release.mirrors || release.mirrors.length === 0) {
       console.warn(`[HDHub4u] ❌ No mirror available on release: "${release.filename}"`);
       throw new Error('No mirror available on release');
@@ -423,7 +436,10 @@ export class HDHub4uProvider implements MediaProvider {
       `[HDHub4u] 🚀 Resolving "${release.filename}" across ${release.mirrors.length} mirror(s) in parallel...`
     );
 
-    const { url, label, headers, isSeekable } = await resolveMirrorsInParallel(release.mirrors);
+    const { url, label, headers, isSeekable } = await resolveMirrorsInParallel(
+      release.mirrors,
+      signal
+    );
     if (/\.(?:zip|rar|7z|tar)(?:\?|$)/i.test(url)) {
       throw new Error('Resolved mirror pointed to an archive file');
     }
