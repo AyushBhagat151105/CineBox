@@ -12,8 +12,10 @@ import {
   pickInitialSeason,
   selectQuickPlayCandidates,
 } from '../src/utils';
-import { AggregatorService } from '../src/providers/aggregator';
+import { AggregatorService, aggregator } from '../src/providers/aggregator';
+import { FourKHdHubProvider } from '../src/providers/fourkhdhub/client';
 import {
+  fetchHtmlText,
   preflightWithSeekable,
   resolveMirrorsInParallel,
   resolveShortenerUrl,
@@ -21,9 +23,13 @@ import {
 } from '../src/providers/hdhub4u/resolver';
 import { PageHtmlCache } from '../src/utils/pageCache';
 import {
+  clearHomeCuratedFeedsCache,
+  fetchHomeCuratedFeeds,
   mergeCinemetaWithPlayable,
   takeUniqueForShelf,
 } from '../src/services/recommendations';
+import { TrailerService } from '../src/services/trailer';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DownloadItem, Release } from '../src/types';
 
 function makeDownload(overrides: Partial<DownloadItem> = {}): DownloadItem {
@@ -882,5 +888,515 @@ describe('Home Curated Recommendations & Shelf Deduplication', () => {
     expect(browseCalls).toBe(0);
     expect(fourkQueries).toEqual(['4k']);
     expect(hdhubQueries).toEqual(['4k']);
+  });
+});
+
+describe('Cancellable Resolution, Grace Timeout, Native HTML Transport & Cache Bounds', () => {
+  it('invokes onStatus and aborts resolveWithFallback promptly when signal fires', async () => {
+    const svc = new AggregatorService();
+    const fourk = svc.getProvider('fourkhdhub')!;
+    const statusUpdates: Array<{ index: number; total: number; filename: string }> = [];
+    let resolvedCalls = 0;
+
+    const controller = new AbortController();
+    fourk.resolveStream = async (rel: Release, signal?: AbortSignal) => {
+      resolvedCalls++;
+      return new Promise((_, reject) => {
+        signal?.addEventListener(
+          'abort',
+          () => reject(new DOMException('Cancelled', 'AbortError')),
+          { once: true }
+        );
+      });
+    };
+
+    const releases: Release[] = [
+      {
+        provider: 'fourkhdhub',
+        filename: 'Candidate.1.mkv',
+        quality: '1080p',
+        resolution: 1080,
+        mirrors: [{ label: 'M1', resolverUrl: 'https://m1' }],
+      },
+      {
+        provider: 'fourkhdhub',
+        filename: 'Candidate.2.mkv',
+        quality: '720p',
+        resolution: 720,
+        mirrors: [{ label: 'M2', resolverUrl: 'https://m2' }],
+      },
+    ];
+
+    setTimeout(() => controller.abort(), 20);
+
+    let caughtError: any;
+    const t0 = Date.now();
+    try {
+      await svc.resolveWithFallback(releases, {
+        signal: controller.signal,
+        onStatus: ({ index, total, release }) => {
+          statusUpdates.push({ index, total, filename: release.filename });
+        },
+      });
+    } catch (err) {
+      caughtError = err;
+    }
+
+    expect(Date.now() - t0).toBeLessThan(500);
+    expect(caughtError?.name).toBe('AbortError');
+    expect(resolvedCalls).toBe(1);
+    expect(statusUpdates).toEqual([{ index: 1, total: 2, filename: 'Candidate.1.mkv' }]);
+  });
+
+  it('probeStream aborts promptly instead of returning timeout fallback when signal aborts', async () => {
+    const svc = new AggregatorService();
+    const origFetch = globalThis.fetch;
+    const controller = new AbortController();
+
+    try {
+      globalThis.fetch = (async (_input: any, init?: RequestInit) =>
+        new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener(
+            'abort',
+            () => reject(new DOMException('Aborted', 'AbortError')),
+            { once: true }
+          );
+        })) as unknown as typeof fetch;
+
+      setTimeout(() => controller.abort(), 15);
+      await expect(
+        svc.probeStream('https://slow-cdn.example.com/movie.mkv', undefined, controller.signal)
+      ).rejects.toMatchObject({ name: 'AbortError' });
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('early-accepts verified seekable PixelDrain mirror after grace timeout when another mirror hangs', async () => {
+    const origFetch = globalThis.fetch;
+    let slowAborted = false;
+
+    try {
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const reqUrl = String(input);
+        if (reqUrl.includes('/info')) {
+          return new Response(JSON.stringify({ success: true, size: 5_000_000 }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (reqUrl.includes('pixeldrain.')) {
+          return new Response(new Uint8Array([0, 1]), {
+            status: 206,
+            headers: {
+              'content-type': 'video/x-matroska',
+              'content-range': 'bytes 0-8191/5000000',
+            },
+          });
+        }
+        return new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener(
+            'abort',
+            () => {
+              slowAborted = true;
+              reject(new DOMException('Aborted', 'AbortError'));
+            },
+            { once: true }
+          );
+        });
+      }) as unknown as typeof fetch;
+
+      const t0 = Date.now();
+      const selected = await resolveMirrorsInParallel(
+        [
+          { label: 'PixelDrain', resolverUrl: 'https://pixeldrain.com/u/PdGrace1' },
+          { label: 'Hanging Mirror', resolverUrl: 'https://hblinks.lol/archives/hang' },
+        ],
+        undefined,
+        { seekableGraceMs: 60 }
+      );
+
+      expect(Date.now() - t0).toBeLessThan(1000);
+      expect(selected.isSeekable).toBe(true);
+      expect(selected.url).toBe('https://pixeldrain.dev/api/file/PdGrace1?download');
+      expect(slowAborted).toBe(true);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('aborts resolveMirrorsInParallel immediately when parentSignal aborts', async () => {
+    const origFetch = globalThis.fetch;
+    const controller = new AbortController();
+    let mirrorAborted = false;
+
+    try {
+      globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener(
+            'abort',
+            () => {
+              mirrorAborted = true;
+              reject(new DOMException('Aborted', 'AbortError'));
+            },
+            { once: true }
+          );
+        })) as unknown as typeof fetch;
+
+      setTimeout(() => controller.abort(), 15);
+      await expect(
+        resolveMirrorsInParallel(
+          [{ label: 'Slow', resolverUrl: 'https://hblinks.lol/archives/1' }],
+          controller.signal
+        )
+      ).rejects.toMatchObject({ name: 'AbortError' });
+      expect(mirrorAborted).toBe(true);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('fetchHtmlText prefers native OkHttp bridge when present and falls back to fetch()', async () => {
+    const g = globalThis as Record<string, unknown>;
+    const origNative = g.__cineBoxNativePlayer;
+    const origFetch = globalThis.fetch;
+    let fetchCalls = 0;
+
+    try {
+      globalThis.fetch = (async () => {
+        fetchCalls++;
+        return new Response('<html>from-fetch</html>', {
+          status: 200,
+          headers: { 'content-type': 'text/html' },
+        });
+      }) as unknown as typeof fetch;
+
+      g.__cineBoxNativePlayer = {
+        fetchText: async () => '<html>from-native-okhttp</html>',
+      };
+
+      const nativeHtml = await fetchHtmlText('https://example.test/page');
+      expect(nativeHtml).toBe('<html>from-native-okhttp</html>');
+      expect(fetchCalls).toBe(0);
+
+      g.__cineBoxNativePlayer = undefined;
+      const webHtml = await fetchHtmlText('https://example.test/page');
+      expect(webHtml).toBe('<html>from-fetch</html>');
+      expect(fetchCalls).toBe(1);
+    } finally {
+      g.__cineBoxNativePlayer = origNative;
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('PageHtmlCache evicts least-recently-used entries when maxEntries is exceeded', async () => {
+    const cache = new PageHtmlCache(60_000, 2);
+    const fetches: string[] = [];
+
+    const makeFetcher = (label: string) => async () => {
+      fetches.push(label);
+      return `<html>${label}</html>`;
+    };
+
+    expect(await cache.getOrFetch('https://a.test/1', makeFetcher('1'))).toBe('<html>1</html>');
+    expect(await cache.getOrFetch('https://a.test/2', makeFetcher('2'))).toBe('<html>2</html>');
+    // Touch /1 so /2 becomes least recently used
+    expect(await cache.getOrFetch('https://a.test/1', makeFetcher('1-hit'))).toBe('<html>1</html>');
+    expect(await cache.getOrFetch('https://a.test/3', makeFetcher('3'))).toBe('<html>3</html>');
+
+    expect(cache.size).toBe(2);
+    // /1 and /3 remain cached; /2 was evicted and must re-fetch
+    expect(await cache.getOrFetch('https://a.test/1', makeFetcher('1-miss'))).toBe('<html>1</html>');
+    expect(await cache.getOrFetch('https://a.test/3', makeFetcher('3-miss'))).toBe('<html>3</html>');
+    expect(await cache.getOrFetch('https://a.test/2', makeFetcher('2-refetch'))).toBe(
+      '<html>2-refetch</html>'
+    );
+    expect(fetches).toEqual(['1', '2', '3', '2-refetch']);
+  });
+
+  it('fetchHomeCuratedFeeds runs Pingora without waiting for slow browseCategory and deduplicates in-flight calls', async () => {
+    const g = globalThis as Record<string, unknown>;
+    const origNative = g.__cineBoxNativePlayer;
+    const origFetch = globalThis.fetch;
+    const origBrowse = aggregator.browseCategory.bind(aggregator);
+
+    clearHomeCuratedFeedsCache();
+
+    let browseFinished = false;
+    let pingoraStartedBeforeBrowseFinished = false;
+    let cinemetaCalls = 0;
+    let pingoraCalls = 0;
+    let capturedUserAgent = '';
+
+    try {
+      g.__cineBoxNativePlayer = {
+        fetchText: async () =>
+          JSON.stringify({ c: Buffer.from('https://hdhub4u.eco/').toString('base64') }),
+      };
+
+      aggregator.browseCategory = async (category) => {
+        await new Promise((r) => setTimeout(r, 120));
+        browseFinished = true;
+        if (category === 'series') {
+          return [
+            {
+              id: { provider: 'hdhub4u', value: 'https://hdhub4u.eco/series-1' },
+              title: 'Fallback Series',
+              mediaType: 'series',
+              availableProviders: ['hdhub4u'],
+            },
+          ];
+        }
+        return [];
+      };
+
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const u = String(input);
+        const hdrs = (init?.headers || {}) as Record<string, string>;
+        if (!capturedUserAgent && hdrs['User-Agent']) {
+          capturedUserAgent = hdrs['User-Agent'];
+        }
+        if (u.includes('v3-cinemeta.strem.io')) {
+          cinemetaCalls++;
+          if (u.includes('/catalog/movie/top.json')) {
+            return new Response(
+              JSON.stringify({
+                metas: [
+                  {
+                    id: 'tt1111111',
+                    imdb_id: 'tt1111111',
+                    type: 'movie',
+                    name: 'Parallel Movie',
+                    year: '2026',
+                  },
+                ],
+              }),
+              { status: 200 }
+            );
+          }
+          return new Response(JSON.stringify({ metas: [] }), { status: 200 });
+        }
+        if (u.includes('search.pingora.fyi')) {
+          pingoraCalls++;
+          if (!browseFinished) pingoraStartedBeforeBrowseFinished = true;
+          return new Response(
+            JSON.stringify({
+              hits: [
+                {
+                  document: {
+                    imdb_id: 'tt1111111',
+                    post_title: 'Parallel Movie (2026) WEB-DL',
+                    permalink: 'https://hdhub4u.eco/parallel-movie-2026/',
+                  },
+                },
+              ],
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response('{}', { status: 404 });
+      }) as unknown as typeof fetch;
+
+      const [feedsA, feedsB] = await Promise.all([
+        fetchHomeCuratedFeeds(false),
+        fetchHomeCuratedFeeds(false),
+      ]);
+
+      expect(feedsA).toBe(feedsB);
+      expect(feedsA.trendingMovies.map((m) => m.title)).toEqual(['Parallel Movie']);
+      expect(cinemetaCalls).toBe(5);
+      expect(pingoraCalls).toBe(1);
+      expect(pingoraStartedBeforeBrowseFinished).toBe(true);
+      expect(capturedUserAgent).toContain('CineBox/2.3');
+    } finally {
+      clearHomeCuratedFeedsCache();
+      aggregator.browseCategory = origBrowse;
+      g.__cineBoxNativePlayer = origNative;
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('fetchHomeCuratedFeeds serves stale persisted @cinebox_home_feeds_v1 immediately and revalidates in background', async () => {
+    const g = globalThis as Record<string, unknown>;
+    const origNative = g.__cineBoxNativePlayer;
+    const origFetch = globalThis.fetch;
+    const origBrowse = aggregator.browseCategory.bind(aggregator);
+    const origGetItem = AsyncStorage.getItem;
+    const origSetItem = AsyncStorage.setItem;
+
+    clearHomeCuratedFeedsCache();
+
+    const stored = new Map<string, string>();
+    const stalePayload = {
+      timestamp: Date.now() - 10 * 60_000, // 10m old (> 5m TTL, < 24h stale cap)
+      data: {
+        trendingMovies: [
+          {
+            id: { provider: 'hdhub4u', value: 'https://hdhub4u.eco/stale-movie' },
+            title: 'Stale Cached Movie',
+            mediaType: 'movie',
+            availableProviders: ['hdhub4u'],
+          },
+        ],
+        popularSeries: [],
+        latestReleases: [],
+        fourKUhd: [],
+        actionThrillers: [],
+        sciFiPicks: [],
+        bollywoodHindi: [],
+      },
+    };
+    stored.set('@cinebox_home_feeds_v1', JSON.stringify(stalePayload));
+
+    try {
+      AsyncStorage.getItem = (async (key: string) => stored.get(key) ?? null) as typeof AsyncStorage.getItem;
+      AsyncStorage.setItem = (async (key: string, val: string) => {
+        stored.set(key, val);
+      }) as typeof AsyncStorage.setItem;
+
+      g.__cineBoxNativePlayer = {
+        fetchText: async () =>
+          JSON.stringify({ c: Buffer.from('https://hdhub4u.eco/').toString('base64') }),
+      };
+      aggregator.browseCategory = async () => [];
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        const u = String(input);
+        if (u.includes('/catalog/movie/top.json')) {
+          return new Response(
+            JSON.stringify({
+              metas: [{ id: 'tt2222222', imdb_id: 'tt2222222', type: 'movie', name: 'Fresh Movie' }],
+            }),
+            { status: 200 }
+          );
+        }
+        if (u.includes('search.pingora.fyi')) {
+          return new Response(
+            JSON.stringify({
+              hits: [
+                {
+                  document: {
+                    imdb_id: 'tt2222222',
+                    post_title: 'Fresh Movie (2026)',
+                    permalink: 'https://hdhub4u.eco/fresh-movie/',
+                  },
+                },
+              ],
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response(JSON.stringify({ metas: [] }), { status: 200 });
+      }) as unknown as typeof fetch;
+
+      let revalidatedTitle = '';
+      const revalidatedPromise = new Promise<void>((resolve) => {
+        void fetchHomeCuratedFeeds(false, (fresh) => {
+          revalidatedTitle = fresh.trendingMovies[0]?.title || '';
+          resolve();
+        }).then((initial) => {
+          expect(initial.trendingMovies.map((m) => m.title)).toEqual(['Stale Cached Movie']);
+        });
+      });
+
+      await revalidatedPromise;
+      expect(revalidatedTitle).toBe('Fresh Movie');
+      const updatedPersisted = JSON.parse(stored.get('@cinebox_home_feeds_v1') || '{}');
+      expect(updatedPersisted.data?.trendingMovies?.[0]?.title).toBe('Fresh Movie');
+    } finally {
+      clearHomeCuratedFeedsCache();
+      AsyncStorage.getItem = origGetItem;
+      AsyncStorage.setItem = origSetItem;
+      aggregator.browseCategory = origBrowse;
+      g.__cineBoxNativePlayer = origNative;
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('FourKHdHubProvider uses fetchHtmlText for browse/details while working cleanly with fetch() mocks', async () => {
+    const g = globalThis as Record<string, unknown>;
+    const origNative = g.__cineBoxNativePlayer;
+    const origFetch = globalThis.fetch;
+    let fetchCalls = 0;
+
+    try {
+      g.__cineBoxNativePlayer = undefined;
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        fetchCalls++;
+        const u = String(input);
+        if (u.endsWith('/')) {
+          return new Response(
+            '<a class="movie-card" href="/test-film-2026"><div class="movie-card-title">Test Film</div><div class="movie-card-meta">2026</div><img src="https://img.test/p.jpg"/></a>',
+            { status: 200, headers: { 'content-type': 'text/html' } }
+          );
+        }
+        return new Response(
+          '<html><h1>Test Film 2026</h1><div class="content-section"><p class="mt-4">Plot</p></div></html>',
+          { status: 200, headers: { 'content-type': 'text/html' } }
+        );
+      }) as unknown as typeof fetch;
+
+      const provider = new FourKHdHubProvider();
+      const cards = await provider.browse(1);
+      expect(cards).toHaveLength(1);
+      expect(cards[0].title).toBe('Test Film');
+
+      const [d1, d2] = await Promise.all([
+        provider.details(cards[0].id.value),
+        provider.details(cards[0].id.value),
+      ]);
+      expect(d1.title).toBe('Test Film 2026');
+      expect(d2.description).toBe('Plot');
+      expect(fetchCalls).toBe(2);
+    } finally {
+      g.__cineBoxNativePlayer = origNative;
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('TrailerService negative-caches misses with 24h TTL and caps cache at 100 entries', async () => {
+    const svc = new TrailerService();
+    let youtubeCalls = 0;
+    const origDateNow = Date.now;
+    let fakeNow = 1_700_000_000_000;
+
+    (svc as unknown as { client: { get: (u: string) => Promise<{ data: string }> } }).client = {
+      get: async (url: string) => {
+        youtubeCalls++;
+        if (url.includes('Missing')) {
+          return { data: '<html><body>No video results</body></html>' };
+        }
+        return { data: '<html>"videoId":"AbCdEf12345"</html>' };
+      },
+    };
+
+    try {
+      Date.now = () => fakeNow;
+
+      // Miss is negative-cached for 24h
+      expect(await svc.getTrailerVideoId('Missing Film', '2026')).toBeNull();
+      expect(await svc.getTrailerVideoId('Missing Film', '2026')).toBeNull();
+      expect(youtubeCalls).toBe(1);
+
+      // After 24h TTL expires, YouTube is queried again
+      fakeNow += 24 * 60 * 60 * 1000 + 1;
+      expect(await svc.getTrailerVideoId('Missing Film', '2026')).toBeNull();
+      expect(youtubeCalls).toBe(2);
+
+      // Fill past 100 entries; oldest entry must be evicted
+      svc.clearCache();
+      youtubeCalls = 0;
+      for (let i = 1; i <= 101; i++) {
+        await svc.getTrailerVideoId(`Catalog Film ${i}`, '2026');
+      }
+      expect(youtubeCalls).toBe(101);
+
+      // Entry 101 is still cached; entry 1 was evicted
+      await svc.getTrailerVideoId('Catalog Film 101', '2026');
+      expect(youtubeCalls).toBe(101);
+      await svc.getTrailerVideoId('Catalog Film 1', '2026');
+      expect(youtubeCalls).toBe(102);
+    } finally {
+      Date.now = origDateNow;
+    }
   });
 });
