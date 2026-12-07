@@ -13,6 +13,7 @@ export type MediaType = 'movie' | 'series';
 
 export interface CatalogItem {
   id: ProviderMediaId;
+  providerIds?: Partial<Record<ProviderId, string>>;
   title: string;
   mediaType: MediaType;
   year?: string;

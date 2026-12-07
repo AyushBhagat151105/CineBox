@@ -1,4 +1,3 @@
-import axios from 'axios';
 import { parse } from 'node-html-parser';
 import { MediaProvider } from '../base';
 import {
@@ -7,7 +6,7 @@ import {
   PlaybackSource,
   Release,
 } from '@/types';
-import { resolveMirrorsInParallel } from '../hdhub4u/resolver';
+import { fetchHtmlText, resolveMirrorsInParallel } from '../hdhub4u/resolver';
 import { PageHtmlCache } from '../../utils/pageCache';
 import { parseSeasonEpisode } from '@/utils';
 
@@ -22,17 +21,12 @@ export class FourKHdHubProvider implements MediaProvider {
   supportsBollywood = false;
 
   private baseUrl = DEFAULT_BASE_URL;
-  private pageCache = new PageHtmlCache(60_000);
-  private client = axios.create({
-    headers: { 'User-Agent': BROWSER_UA },
-    timeout: 10000,
-  });
+  private pageCache = new PageHtmlCache(60_000, 40);
 
   private fetchPostHtml(postUrl: string): Promise<string> {
-    return this.pageCache.getOrFetch(postUrl, async () => {
-      const res = await this.client.get(postUrl);
-      return res.data;
-    });
+    return this.pageCache.getOrFetch(postUrl, () =>
+      fetchHtmlText(postUrl, { timeoutMs: 10_000 })
+    );
   }
 
   private parseMovieCards(root: any): CatalogItem[] {
@@ -71,8 +65,8 @@ export class FourKHdHubProvider implements MediaProvider {
   async browse(page = 1): Promise<CatalogItem[]> {
     const url = page > 1 ? `${this.baseUrl}/?pagex=${page}` : `${this.baseUrl}/`;
     try {
-      const res = await this.client.get(url);
-      const root = parse(res.data);
+      const html = await fetchHtmlText(url, { timeoutMs: 10_000 });
+      const root = parse(html);
       return this.parseMovieCards(root);
     } catch (err) {
       console.warn(`4KHDHub browse (page ${page}) error:`, err);
@@ -87,8 +81,8 @@ export class FourKHdHubProvider implements MediaProvider {
         : `${this.baseUrl}/?s=${encodeURIComponent(query)}`;
 
     try {
-      const res = await this.client.get(searchUrl);
-      const root = parse(res.data);
+      const html = await fetchHtmlText(searchUrl, { timeoutMs: 10_000 });
+      const root = parse(html);
       return this.parseMovieCards(root);
     } catch (err) {
       console.warn('4KHDHub search error:', err);
@@ -243,7 +237,12 @@ export class FourKHdHubProvider implements MediaProvider {
     return unique.sort((a, b) => b.resolution - a.resolution);
   }
 
-  async resolveStream(release: Release): Promise<PlaybackSource> {
+  async resolveStream(release: Release, signal?: AbortSignal): Promise<PlaybackSource> {
+    if (signal?.aborted) {
+      const err = new Error('Stream resolution cancelled');
+      err.name = 'AbortError';
+      throw err;
+    }
     if (!release.mirrors || release.mirrors.length === 0) {
       console.warn(`[4KHDHub] ❌ No mirrors available on release: "${release.filename}"`);
       throw new Error('No mirror available on release');
@@ -253,7 +252,10 @@ export class FourKHdHubProvider implements MediaProvider {
       `[4KHDHub] 🚀 Resolving "${release.filename}" across ${release.mirrors.length} mirror(s) in parallel...`
     );
 
-    const { url, label, headers, isSeekable } = await resolveMirrorsInParallel(release.mirrors);
+    const { url, label, headers, isSeekable } = await resolveMirrorsInParallel(
+      release.mirrors,
+      signal
+    );
     if (/\.(?:zip|rar|7z|tar)(?:\?|$)/i.test(url)) {
       throw new Error('Resolved mirror pointed to an archive file');
     }

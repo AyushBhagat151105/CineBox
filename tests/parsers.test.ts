@@ -116,6 +116,29 @@ describe('Aggregator Engine', () => {
     expect(deduplicated.length).toBe(1);
     expect(deduplicated[0].availableProviders).toContain('hdhub4u');
     expect(deduplicated[0].availableProviders).toContain('fourkhdhub');
+    expect(deduplicated[0].providerIds).toEqual({
+      hdhub4u: 'https://hdhub4u.eco/post1',
+      fourkhdhub: 'https://4khdhub.one/post2',
+    });
+  });
+
+  it('preserves providerIds on unmerged single-provider items in deduplicateCatalog', () => {
+    const { AggregatorService } = require('../src/providers/aggregator');
+    const service = new AggregatorService();
+    const deduplicated = service.deduplicateCatalog([
+      {
+        id: { provider: 'fourkhdhub', value: 'https://4khdhub.one/solo' },
+        title: 'Solo Title',
+        year: '2025',
+        mediaType: 'movie',
+        availableProviders: ['fourkhdhub'],
+      },
+    ]);
+
+    expect(deduplicated).toHaveLength(1);
+    expect(deduplicated[0].providerIds).toEqual({
+      fourkhdhub: 'https://4khdhub.one/solo',
+    });
   });
 
   it('preflight probe rejects intermediate shortener and webpage landing URLs', async () => {
