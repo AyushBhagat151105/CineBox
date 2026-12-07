@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit
 private const val DEFAULT_NET_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 private const val MAX_HTML_SNIPPET_BYTES = 32_768L
+private const val MAX_PROBE_DRAIN_BYTES = 65_536L
 
 class CineBoxPlayerModule : Module() {
   private fun buildNetworkRequest(
@@ -164,7 +165,7 @@ class CineBoxPlayerModule : Module() {
     AsyncFunction("probeStream") Coroutine { url: String, headers: Map<String, String>?, timeoutMs: Int? ->
       withContext(Dispatchers.IO) {
         val timeout = (timeoutMs ?: 3500).coerceIn(500, 30_000).toLong()
-        val client = CineBoxHttpDataSource.Factory.sharedClient.newBuilder()
+        val client = CineBoxHttpDataSource.Factory.streamClient.newBuilder()
           .callTimeout(timeout, TimeUnit.MILLISECONDS)
           .readTimeout(timeout, TimeUnit.MILLISECONDS)
           .build()
@@ -177,16 +178,41 @@ class CineBoxPlayerModule : Module() {
             val contentRange = res.header("Content-Range") ?: ""
             val acceptRanges = res.header("Accept-Ranges") ?: ""
             var htmlSnippet = ""
-            if (status in 200..399 && contentType.contains("text/html", ignoreCase = true)) {
-              val body = res.body
-              if (body != null) {
-                val source = body.source()
+            var shouldCancel = status >= 400
+            val body = res.body
+
+            if (body != null) {
+              val source = body.source()
+              val contentLen = body.contentLength()
+              if (status in 200..399 && contentType.contains("text/html", ignoreCase = true)) {
                 source.request(MAX_HTML_SNIPPET_BYTES)
                 val peekBytes = minOf(source.buffer.size, MAX_HTML_SNIPPET_BYTES)
                 htmlSnippet = source.buffer.clone().readByteString(peekBytes).utf8()
+                if (contentLen > MAX_HTML_SNIPPET_BYTES || source.request(MAX_HTML_SNIPPET_BYTES + 1)) {
+                  shouldCancel = true
+                } else {
+                  source.buffer.clear()
+                }
+              } else if (status == 206) {
+                if (contentLen > MAX_PROBE_DRAIN_BYTES || source.request(MAX_PROBE_DRAIN_BYTES + 1)) {
+                  shouldCancel = true
+                } else {
+                  source.buffer.clear()
+                }
+              } else if (status in 200..299 && contentLen in 0L..MAX_PROBE_DRAIN_BYTES) {
+                if (source.request(MAX_PROBE_DRAIN_BYTES + 1)) {
+                  shouldCancel = true
+                } else {
+                  source.buffer.clear()
+                }
+              } else {
+                shouldCancel = true
               }
             }
-            call.cancel()
+
+            if (shouldCancel) {
+              call.cancel()
+            }
             mapOf(
               "status" to status,
               "finalUrl" to finalUrl,
@@ -197,6 +223,7 @@ class CineBoxPlayerModule : Module() {
             )
           }
         } catch (e: IOException) {
+          call.cancel()
           val timedOut =
             e is java.net.SocketTimeoutException || e is java.io.InterruptedIOException
           mapOf(
