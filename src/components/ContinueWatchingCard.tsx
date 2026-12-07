@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -12,7 +12,7 @@ import {
   ViewStyle,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { THEME } from '@/constants/theme';
 import { aggregator } from '@/providers';
 import { downloaderService, vlcService } from '@/services';
@@ -112,6 +112,7 @@ interface ContinueWatchingCardProps {
   width?: number;
   preferredFocus?: boolean;
   onFocus?: () => void;
+  onFocusItem?: (item: WatchHistoryItem) => void;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -127,19 +128,34 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
     width = DEFAULT_CARD_WIDTH,
     preferredFocus = false,
     onFocus,
+    onFocusItem,
     style,
   }) {
     const router = useRouter();
-    const navigation = useNavigation();
-    const downloads = useAppStore((s) => s.downloads);
     const preferredQuality = useAppStore((s) => s.preferredQuality);
     const preferredLanguage = useAppStore((s) => s.preferredLanguage);
     const removeFromHistory = useAppStore((s) => s.removeFromHistory);
+    const isSeries = item.season !== undefined && item.episode !== undefined;
+    const offlineDownload = useAppStore(
+      useCallback(
+        (s) =>
+          s.downloads.length > 0
+            ? findMatchingOfflineDownload(s.downloads, {
+                mediaId: item.mediaId,
+                title: item.title,
+                mediaType: isSeries ? 'series' : 'movie',
+                season: item.season,
+                episode: item.episode,
+                releaseName: item.releaseName,
+              })
+            : undefined,
+        [item.mediaId, item.title, isSeries, item.season, item.episode, item.releaseName]
+      )
+    );
 
     const [isFocused, setIsFocused] = useState(false);
+    const [isRemoveFocused, setIsRemoveFocused] = useState(false);
     const [isResuming, setIsResuming] = useState(false);
-    const [restoreFocus, setRestoreFocus] = useState(false);
-    const lastOpenedRef = useRef(false);
     const mountedRef = useRef(true);
 
     useEffect(() => {
@@ -149,32 +165,6 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
       };
     }, []);
 
-    useEffect(() => {
-      const unsubscribe = navigation.addListener('focus', () => {
-        if (lastOpenedRef.current) {
-          lastOpenedRef.current = false;
-          setRestoreFocus(true);
-        }
-      });
-      return unsubscribe;
-    }, [navigation]);
-
-    const offlineDownload = useMemo(
-      () =>
-        downloads.length > 0
-          ? findMatchingOfflineDownload(downloads, {
-              mediaId: item.mediaId,
-              title: item.title,
-              mediaType:
-                item.season !== undefined || item.episode !== undefined ? 'series' : 'movie',
-              season: item.season,
-              episode: item.episode,
-              releaseName: item.releaseName,
-            })
-          : undefined,
-      [downloads, item.mediaId, item.title, item.season, item.episode, item.releaseName]
-    );
-
     const progressRatio = useMemo(() => {
       if (!item.durationSeconds || item.durationSeconds <= 0) return 0.08;
       const ratio = item.positionSeconds / item.durationSeconds;
@@ -183,7 +173,6 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
 
     const remainingLabel = useMemo(() => formatRemainingLabel(item), [item]);
     const displayTitle = useMemo(() => cleanDisplayTitle(item.title), [item.title]);
-    const isSeries = item.season !== undefined && item.episode !== undefined;
     const typeTag = isSeries
       ? `S${item.season} · E${item.episode && item.episode < 10 ? `0${item.episode}` : item.episode}`
       : 'Film';
@@ -194,7 +183,7 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
       width > 300 ? 'w780' : 'w342'
     );
 
-    const openDetailsFallback = () => {
+    const openDetailsFallback = useCallback(() => {
       router.push({
         pathname: '/details',
         params: {
@@ -206,11 +195,10 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
           ...(isSeries ? { mediaType: 'series' } : {}),
         },
       });
-    };
+    }, [router, item.provider, item.mediaId, item.title, item.posterUrl, item.positionSeconds, isSeries]);
 
-    const handleResume = async () => {
+    const handleResume = useCallback(async () => {
       if (isResuming) return;
-      lastOpenedRef.current = true;
       setIsResuming(true);
       await resumeHistoryItem(item, {
         offlineDownload,
@@ -221,9 +209,9 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
       if (mountedRef.current) {
         setIsResuming(false);
       }
-    };
+    }, [isResuming, item, offlineDownload, preferredQuality, preferredLanguage, openDetailsFallback]);
 
-    const handleLongPress = () => {
+    const confirmRemove = useCallback(() => {
       Alert.alert(
         'Remove from Continue Watching',
         `Remove "${displayTitle}" from your watch history?`,
@@ -236,110 +224,157 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
           },
         ]
       );
-    };
+    }, [displayTitle, removeFromHistory, item.mediaId, item.season, item.episode]);
+
+    const handleCardFocus = useCallback(() => {
+      setIsFocused(true);
+      onFocus?.();
+      onFocusItem?.(item);
+    }, [onFocus, onFocusItem, item]);
+
+    const handleCardBlur = useCallback(() => {
+      setIsFocused(false);
+    }, []);
+
+    const handleRemoveFocus = useCallback(() => {
+      setIsRemoveFocused(true);
+      onFocus?.();
+      onFocusItem?.(item);
+    }, [onFocus, onFocusItem, item]);
+
+    const handleRemoveBlur = useCallback(() => {
+      setIsRemoveFocused(false);
+    }, []);
+
+    const cardActive = isFocused || isRemoveFocused;
 
     return (
       <View style={[{ width }, style]}>
-        <Pressable
-          focusable
-          hasTVPreferredFocus={restoreFocus || preferredFocus}
-          accessibilityRole="button"
-          accessibilityLabel={`Resume ${displayTitle}, ${typeTag}, ${remainingLabel}`}
-          onPress={handleResume}
-          onLongPress={handleLongPress}
-          onFocus={() => {
-            setRestoreFocus(false);
-            setIsFocused(true);
-            onFocus?.();
-          }}
-          onBlur={() => {
-            setIsFocused(false);
-          }}
-          style={({ pressed }) => [
+        <View
+          style={[
             styles.card,
             {
-              borderColor: isFocused ? THEME.colors.primary : THEME.colors.borderSubtle,
-              backgroundColor: isFocused
+              borderColor: cardActive ? THEME.colors.primary : THEME.colors.borderSubtle,
+              backgroundColor: cardActive
                 ? THEME.colors.surfaceElevated
                 : THEME.colors.surface,
             },
-            pressed && !Platform.isTV && { opacity: 0.9, transform: [{ scale: 0.98 }] },
           ]}>
-          <View style={[styles.mediaFrame, { height: mediaHeight }]}>
-            {artworkUri ? (
-              <Image
-                source={{ uri: artworkUri }}
-                style={styles.artwork}
-                resizeMode="cover"
-                resizeMethod="resize"
-                fadeDuration={ANDROID_FADE_DURATION}
-              />
-            ) : (
-              <View style={styles.fallbackFrame}>
-                <Ionicons name="film-outline" size={26} color={THEME.colors.textMuted} />
-              </View>
-            )}
-
-            <View pointerEvents="none" style={styles.scrimFull} />
-            <View pointerEvents="none" style={styles.scrimBottom} />
-
-            <View style={styles.topRow}>
-              <View style={styles.tagPill}>
-                <Text style={styles.tagText}>{typeTag}</Text>
-              </View>
-              {offlineDownload ? (
-                <View style={[styles.tagPill, styles.offlinePill]}>
-                  <Ionicons name="download-outline" size={10} color={THEME.colors.success} />
-                  <Text style={styles.offlineText}>Offline</Text>
+          <Pressable
+            focusable
+            hasTVPreferredFocus={preferredFocus}
+            accessibilityRole="button"
+            accessibilityLabel={`Resume ${displayTitle}, ${typeTag}, ${remainingLabel}`}
+            onPress={handleResume}
+            onLongPress={confirmRemove}
+            onFocus={handleCardFocus}
+            onBlur={handleCardBlur}
+            style={({ pressed }) => [
+              pressed && !Platform.isTV && { opacity: 0.9, transform: [{ scale: 0.98 }] },
+            ]}>
+            <View style={[styles.mediaFrame, { height: mediaHeight }]}>
+              {artworkUri ? (
+                <Image
+                  source={{ uri: artworkUri }}
+                  style={styles.artwork}
+                  resizeMode="cover"
+                  resizeMethod="resize"
+                  fadeDuration={ANDROID_FADE_DURATION}
+                />
+              ) : (
+                <View style={styles.fallbackFrame}>
+                  <Ionicons name="film-outline" size={26} color={THEME.colors.textMuted} />
                 </View>
-              ) : null}
-            </View>
+              )}
 
-            <View style={styles.bottomRow}>
-              <View style={[styles.playCircle, isFocused && styles.playCircleFocused]}>
-                {isResuming ? (
-                  <ActivityIndicator
-                    size="small"
-                    color={isFocused ? THEME.colors.background : THEME.colors.primary}
-                  />
-                ) : (
-                  <Ionicons
-                    name="play"
-                    size={13}
-                    color={isFocused ? THEME.colors.background : THEME.colors.text}
-                    style={{ marginLeft: 1.5 }}
-                  />
-                )}
+              <View pointerEvents="none" style={styles.scrimFull} />
+              <View pointerEvents="none" style={styles.scrimBottom} />
+
+              <View style={styles.topRow}>
+                <View style={styles.tagPill}>
+                  <Text style={styles.tagText}>{typeTag}</Text>
+                </View>
+                {offlineDownload ? (
+                  <View style={[styles.tagPill, styles.offlinePill]}>
+                    <Ionicons name="download-outline" size={10} color={THEME.colors.success} />
+                    <Text style={styles.offlineText}>Offline</Text>
+                  </View>
+                ) : null}
               </View>
-              <Text style={styles.remainingOverlay}>{remainingLabel}</Text>
-            </View>
 
-            <View style={styles.progressTrackWrap}>
-              <ScaleProgressBar
-                progress={progressRatio}
-                height={3.5}
-                fillColor={THEME.colors.primary}
-                trackColor="rgba(237, 233, 223, 0.2)"
-                animated={false}
-              />
+              <View style={styles.bottomRow}>
+                <View style={[styles.playCircle, isFocused && styles.playCircleFocused]}>
+                  {isResuming ? (
+                    <ActivityIndicator
+                      size="small"
+                      color={isFocused ? THEME.colors.background : THEME.colors.primary}
+                    />
+                  ) : (
+                    <Ionicons
+                      name="play"
+                      size={13}
+                      color={isFocused ? THEME.colors.background : THEME.colors.text}
+                      style={{ marginLeft: 1.5 }}
+                    />
+                  )}
+                </View>
+                <Text style={styles.remainingOverlay}>{remainingLabel}</Text>
+              </View>
+
+              <View style={styles.progressTrackWrap}>
+                <ScaleProgressBar
+                  progress={progressRatio}
+                  height={3.5}
+                  fillColor={THEME.colors.primary}
+                  trackColor="rgba(237, 233, 223, 0.2)"
+                  animated={false}
+                />
+              </View>
             </View>
-          </View>
+          </Pressable>
 
           <View style={styles.footer}>
-            <Text style={styles.title} numberOfLines={1}>
-              {displayTitle}
-            </Text>
-            <Text style={styles.meta} numberOfLines={1}>
-              {isResuming
-                ? 'Preparing stream...'
-                : item.episodeTitle
-                  ? item.episodeTitle
-                  : item.provider === 'fourkhdhub'
-                    ? '4KHDHub'
-                    : 'HDHub4u'}
-            </Text>
+            <Pressable
+              focusable={false}
+              accessible={false}
+              onPress={handleResume}
+              onLongPress={confirmRemove}
+              style={styles.footerCopy}>
+              <Text style={styles.title} numberOfLines={1}>
+                {displayTitle}
+              </Text>
+              <Text style={styles.meta} numberOfLines={1}>
+                {isResuming
+                  ? 'Preparing stream...'
+                  : item.episodeTitle
+                    ? item.episodeTitle
+                    : item.provider === 'fourkhdhub'
+                      ? '4KHDHub'
+                      : 'HDHub4u'}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              focusable
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={`Remove ${displayTitle} from Continue Watching`}
+              onFocus={handleRemoveFocus}
+              onBlur={handleRemoveBlur}
+              onPress={confirmRemove}
+              style={({ pressed }) => [
+                styles.removeBtn,
+                isRemoveFocused && styles.removeBtnFocused,
+                pressed && { opacity: 0.7 },
+              ]}>
+              <Ionicons
+                name="close"
+                size={14}
+                color={isRemoveFocused ? THEME.colors.primary : THEME.colors.textMuted}
+              />
+            </Pressable>
           </View>
-        </Pressable>
+        </View>
       </View>
     );
   }
@@ -459,9 +494,30 @@ const styles = StyleSheet.create({
     bottom: 0,
   },
   footer: {
-    paddingHorizontal: 10,
-    paddingVertical: 9,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 10,
+    paddingRight: 6,
+    paddingVertical: 8,
+    gap: 6,
+  },
+  footerCopy: {
+    flex: 1,
     gap: 2,
+  },
+  removeBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+    backgroundColor: 'rgba(23, 26, 32, 0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  removeBtnFocused: {
+    borderColor: THEME.colors.primary,
+    backgroundColor: THEME.colors.surface,
   },
   title: {
     color: THEME.colors.text,

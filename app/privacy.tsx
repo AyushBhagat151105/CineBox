@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import { THEME } from '@/constants/theme';
 import {
-  CircuitBackdrop,
   FrostHeading,
   GlowingCapsule,
   LuminousGlassCard,
@@ -71,9 +70,7 @@ export default function PrivacyScreen() {
         <LuminousGlassCard
           tone="glass"
           radius={THEME.borderRadius.sheet}
-          cornerDots
           style={styles.heroCard}>
-          <CircuitBackdrop variant="lattice" />
           <View style={styles.statusPill}>
             <Ionicons name="shield-checkmark" size={13} color={THEME.colors.success} />
             <Text style={styles.statusPillText}>Client-side architecture</Text>
@@ -86,7 +83,7 @@ export default function PrivacyScreen() {
 
         <RuledEyebrow label="Data sovereignty" style={styles.eyebrowGap} />
 
-        <LuminousGlassCard tone="tile" cornerDots style={styles.sectionCard}>
+        <LuminousGlassCard tone="tile" style={styles.sectionCard}>
           <View style={styles.rowHeader}>
             <Ionicons name="eye-off-outline" size={16} color={THEME.colors.headingBlue} />
             <Text style={styles.cardTitle}>Zero tracking & telemetry</Text>
@@ -136,7 +133,7 @@ export default function PrivacyScreen() {
 
         <View style={styles.footerWrap}>
           <Text style={styles.footerVersion}>
-            CineBox v{Constants.expoConfig?.version || '2.2.1'}
+            CineBox v{Constants.expoConfig?.version || '2.3.0'}
           </Text>
           <Text style={styles.footerTagline}>Screening Room · On-device playback</Text>
         </View>

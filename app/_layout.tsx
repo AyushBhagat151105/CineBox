@@ -1,8 +1,7 @@
 import { SHOW_SPONSOR_OFFERS } from '@/services/ads';
-import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import 'react-native-reanimated';
 import { configureReanimatedLogger, ReanimatedLogLevel } from 'react-native-reanimated';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -21,17 +20,10 @@ configureReanimatedLogger({
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
-  const [loaded, error] = useFonts({
-    SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
-  });
-
   const loadStorage = useAppStore((s) => s.loadStorage);
+  const isLoaded = useAppStore((s) => s.isLoaded);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [splashDone, setSplashDone] = useState(false);
-
-  useEffect(() => {
-    if (error) throw error;
-  }, [error]);
 
   useEffect(() => {
     loadStorage()
@@ -42,9 +34,8 @@ export default function RootLayout() {
   }, [loadStorage]);
 
   useEffect(() => {
-    if (!loaded) return;
     let active = true;
-    SplashScreen.hideAsync();
+    SplashScreen.hideAsync().catch(() => {});
     // Silently check for GitHub OTA updates on app mount
     updaterService.checkForUpdates().then((info) => {
       if (active && info) setUpdateInfo(info);
@@ -52,11 +43,11 @@ export default function RootLayout() {
     return () => {
       active = false;
     };
-  }, [loaded]);
+  }, []);
 
-  if (!loaded) {
-    return null;
-  }
+  const handleSplashFinish = useCallback(() => {
+    setSplashDone(true);
+  }, []);
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -100,7 +91,7 @@ export default function RootLayout() {
         onClose={() => setUpdateInfo(null)}
       />
       {!splashDone ? (
-        <AnimatedSplashOverlay ready={loaded} onFinish={() => setSplashDone(true)} />
+        <AnimatedSplashOverlay ready={isLoaded} onFinish={handleSplashFinish} />
       ) : null}
     </GestureHandlerRootView>
   );

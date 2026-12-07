@@ -6,7 +6,6 @@ interface LuminousGlassCardProps {
   children: React.ReactNode;
   tone?: 'tile' | 'glass' | 'surface' | 'wash';
   radius?: number;
-  cornerDots?: boolean;
   glintBorder?: boolean;
   style?: StyleProp<ViewStyle>;
 }

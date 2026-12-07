@@ -1,6 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
-  Dimensions,
   Image,
   Platform,
   Pressable,
@@ -9,8 +8,9 @@ import {
   Text,
   View,
   ViewStyle,
+  useWindowDimensions,
 } from 'react-native';
-import { useNavigation, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { CatalogItem } from '@/types';
 import { useAppStore } from '@/store';
@@ -23,31 +23,32 @@ interface MovieCardProps {
   height?: number;
   showProviders?: boolean;
   preferredFocus?: boolean;
+  focusTag?: string;
   onFocus?: () => void;
+  onFocusItem?: (item: CatalogItem, focusTag?: string) => void;
   onOpen?: () => void;
   style?: StyleProp<ViewStyle>;
 }
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const isTV = Platform.isTV || SCREEN_WIDTH > 800;
-const DEFAULT_WIDTH = isTV ? 150 : Math.floor((SCREEN_WIDTH - 48) / 3);
 const ANDROID_FADE_DURATION = Platform.OS === 'android' ? 0 : undefined;
 
 export const MovieCard: React.FC<MovieCardProps> = React.memo(function MovieCard({
   item,
-  width = DEFAULT_WIDTH,
+  width,
   height,
   showProviders = true,
   preferredFocus = false,
+  focusTag,
   onFocus,
+  onFocusItem,
   onOpen,
   style,
 }) {
   const router = useRouter();
-  const navigation = useNavigation();
-  const returnListener = useRef<(() => void) | undefined>(undefined);
-  const [restoreFocus, setRestoreFocus] = useState(false);
-  useEffect(() => () => returnListener.current?.(), []);
+  const { width: windowWidth } = useWindowDimensions();
+  const resolvedWidth =
+    width ?? (Platform.isTV || windowWidth > 800 ? 150 : Math.floor((windowWidth - 48) / 3));
+
   const [isFocused, setIsFocused] = useState(false);
   const [failedPrimaryUri, setFailedPrimaryUri] = useState<string | undefined>(undefined);
   const [failedFallbackUri, setFailedFallbackUri] = useState<string | undefined>(undefined);
@@ -57,19 +58,23 @@ export const MovieCard: React.FC<MovieCardProps> = React.memo(function MovieCard
       : item.fallbackPosterUrl && failedFallbackUri !== item.fallbackPosterUrl
         ? item.fallbackPosterUrl
         : undefined;
-  const displayPosterUri = optimizeImageUrl(activePosterUri, width > 260 ? 'w780' : 'w342');
-  const isOffline = useAppStore((s) =>
-    s.downloads.length > 0 &&
-    Boolean(
-      findMatchingOfflineDownload(s.downloads, {
-        mediaId: item.id.value,
-        title: item.title,
-        mediaType: item.mediaType,
-      })
+  const displayPosterUri = optimizeImageUrl(activePosterUri, resolvedWidth > 260 ? 'w780' : 'w342');
+  const isOffline = useAppStore(
+    useCallback(
+      (s) =>
+        s.downloads.length > 0 &&
+        Boolean(
+          findMatchingOfflineDownload(s.downloads, {
+            mediaId: item.id.value,
+            title: item.title,
+            mediaType: item.mediaType,
+          })
+        ),
+      [item.id.value, item.title, item.mediaType]
     )
   );
 
-  const cardHeight = height || Math.round(width * 1.48);
+  const cardHeight = height || Math.round(resolvedWidth * 1.48);
   const cleanedTitle = cleanDisplayTitle(item.title);
 
   const topRightBadge = isOffline
@@ -90,16 +95,8 @@ export const MovieCard: React.FC<MovieCardProps> = React.memo(function MovieCard
   const typeLabel = item.mediaType === 'series' ? 'Series' : 'Movie';
   const metaParts = [item.year, typeLabel, providerLabel].filter(Boolean).join(' · ');
 
-  const handlePress = () => {
+  const handlePress = useCallback(() => {
     onOpen?.();
-    if (Platform.isTV) {
-      returnListener.current?.();
-      returnListener.current = navigation.addListener('focus', () => {
-        returnListener.current?.();
-        returnListener.current = undefined;
-        setRestoreFocus(true);
-      });
-    }
     router.push({
       pathname: '/details',
       params: {
@@ -111,26 +108,30 @@ export const MovieCard: React.FC<MovieCardProps> = React.memo(function MovieCard
         mediaType: item.mediaType,
       },
     });
-  };
+  }, [onOpen, router, item.id.provider, item.id.value, cleanedTitle, item.year, item.posterUrl, item.mediaType]);
+
+  const handleFocus = useCallback(() => {
+    setIsFocused(true);
+    onFocus?.();
+    onFocusItem?.(item, focusTag);
+  }, [onFocus, onFocusItem, item, focusTag]);
+
+  const handleBlur = useCallback(() => {
+    setIsFocused(false);
+  }, []);
 
   return (
     <Pressable
       focusable
       accessibilityRole="button"
       accessibilityLabel={`${cleanedTitle}${metaParts ? `, ${metaParts}` : ''}`}
-      hasTVPreferredFocus={restoreFocus || preferredFocus}
-      onFocus={() => {
-        setRestoreFocus(false);
-        setIsFocused(true);
-        onFocus?.();
-      }}
-      onBlur={() => {
-        setIsFocused(false);
-      }}
+      hasTVPreferredFocus={preferredFocus}
+      onFocus={handleFocus}
+      onBlur={handleBlur}
       onPress={handlePress}
       style={({ pressed }) => [
         styles.container,
-        { width },
+        { width: resolvedWidth },
         isFocused && styles.containerFocused,
         pressed && !Platform.isTV && styles.containerPressed,
         style,
@@ -143,7 +144,6 @@ export const MovieCard: React.FC<MovieCardProps> = React.memo(function MovieCard
         ]}>
         {displayPosterUri ? (
           <Image
-            key={displayPosterUri}
             source={{ uri: displayPosterUri }}
             style={styles.poster}
             resizeMode="cover"

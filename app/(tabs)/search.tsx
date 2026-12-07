@@ -1,4 +1,4 @@
-import React, { ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
+import React, { ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -34,6 +34,7 @@ export default function SearchScreen() {
   const [focusedRemoveId, setFocusedRemoveId] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [isDebouncing, setIsDebouncing] = useState(false);
   const [results, setResults] = useState<CatalogItem[]>([]);
   const [selectedProvider, setSelectedProvider] = useState<FilterProvider>('all');
   const [selectedType, setSelectedType] = useState<'all' | MediaType>('all');
@@ -57,6 +58,7 @@ export default function SearchScreen() {
   const performSearch = useCallback(
     async (searchQuery: string, recordHistory = false) => {
       if (debounceTimer.current) clearTimeout(debounceTimer.current);
+      setIsDebouncing(false);
       const id = ++requestId.current;
       const trimmed = searchQuery.trim();
       if (!trimmed) {
@@ -95,27 +97,58 @@ export default function SearchScreen() {
     }
     const trimmed = text.trim();
     if (!trimmed) {
+      setIsDebouncing(false);
       setResults([]);
       setLoading(false);
       return;
     }
     if (trimmed.length < 2) {
+      setIsDebouncing(false);
       setLoading(false);
       return;
     }
+    setIsDebouncing(true);
     debounceTimer.current = setTimeout(() => {
-      performSearch(trimmed, false);
+      void performSearch(trimmed, false);
     }, 450);
   };
 
-  const filteredResults = results.filter((item) => {
-    const providerMatches =
-      selectedProvider === 'all' ||
-      item.id.provider === selectedProvider ||
-      item.availableProviders?.includes(selectedProvider as ProviderId);
-    const typeMatches = selectedType === 'all' || item.mediaType === selectedType;
-    return providerMatches && typeMatches;
-  });
+  const filteredResults = useMemo(
+    () =>
+      results.filter((item) => {
+        const providerMatches =
+          selectedProvider === 'all' ||
+          item.id.provider === selectedProvider ||
+          item.availableProviders?.includes(selectedProvider as ProviderId);
+        const typeMatches = selectedType === 'all' || item.mediaType === selectedType;
+        return providerMatches && typeMatches;
+      }),
+    [results, selectedProvider, selectedType]
+  );
+
+  const keyExtractor = useCallback(
+    (item: CatalogItem) => `${item.id.provider}_${item.id.value}`,
+    []
+  );
+
+  const handleOpenResult = useCallback(() => {
+    const trimmed = query.trim();
+    if (trimmed.length >= 2) {
+      addSearchQuery(trimmed);
+    }
+  }, [query, addSearchQuery]);
+
+  const renderSearchItem = useCallback(
+    ({ item }: { item: CatalogItem }) => (
+      <MovieCard
+        item={item}
+        width={cardWidth}
+        height={cardHeight}
+        onOpen={handleOpenResult}
+      />
+    ),
+    [cardWidth, cardHeight, handleOpenResult]
+  );
 
   return (
     <View style={[styles.container, { paddingTop: isWide ? 8 : insets.top }]}>
@@ -141,8 +174,12 @@ export default function SearchScreen() {
             returnKeyType="search"
             onSubmitEditing={() => performSearch(query, true)}
           />
-          {loading ? (
-            <ActivityIndicator size="small" color={THEME.colors.primary} style={styles.inlineSpinner} />
+          {loading || isDebouncing ? (
+            <ActivityIndicator
+              size="small"
+              color={loading ? THEME.colors.primary : THEME.colors.textMuted}
+              style={styles.inlineSpinner}
+            />
           ) : null}
           {query.length > 0 ? (
             <Pressable
@@ -206,16 +243,21 @@ export default function SearchScreen() {
         </ScrollView>
       </View>
 
-      {loading && filteredResults.length === 0 ? (
+      {(loading || isDebouncing) && filteredResults.length === 0 ? (
         <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color={THEME.colors.primary} />
-          <Text style={styles.centerText}>Querying HDHub4u & 4KHDHub...</Text>
+          <ActivityIndicator
+            size={loading ? 'large' : 'small'}
+            color={loading ? THEME.colors.primary : THEME.colors.textMuted}
+          />
+          <Text style={styles.centerText}>
+            {loading ? 'Querying HDHub4u & 4KHDHub...' : 'Waiting to search...'}
+          </Text>
         </View>
       ) : filteredResults.length > 0 ? (
         <FlatList
           key={`search-grid-${numColumns}`}
           data={filteredResults}
-          keyExtractor={(item, index) => `${item.id.provider}_${item.id.value}_${index}`}
+          keyExtractor={keyExtractor}
           numColumns={numColumns}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
@@ -230,19 +272,7 @@ export default function SearchScreen() {
           maxToRenderPerBatch={numColumns}
           windowSize={isWide ? 3 : 5}
           removeClippedSubviews={false}
-          renderItem={({ item }) => (
-            <MovieCard
-              item={item}
-              width={cardWidth}
-              height={cardHeight}
-              onOpen={() => {
-                const trimmed = query.trim();
-                if (trimmed.length >= 2) {
-                  addSearchQuery(trimmed);
-                }
-              }}
-            />
-          )}
+          renderItem={renderSearchItem}
         />
       ) : query.trim().length > 0 ? (
         <View style={styles.centerContainer}>

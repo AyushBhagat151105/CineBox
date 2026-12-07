@@ -13,10 +13,13 @@ export const ReleaseBadgeRow: React.FC<ReleaseBadgeRowProps> = React.memo(
   function ReleaseBadgeRow({ releaseName, maxTags = 3, excludeResolutions = false }) {
     if (!releaseName) return null;
 
-    const { tags } = parseReleaseTags(releaseName);
-    const candidateTags = excludeResolutions
-      ? tags.filter((t) => t.type !== 'resolution')
-      : tags;
+    const { tags, resolution } = parseReleaseTags(releaseName);
+    const isLowRes = resolution === '480p' || resolution === '720p';
+    const candidateTags = tags.filter((t) => {
+      if (excludeResolutions && t.type === 'resolution') return false;
+      if (isLowRes && t.type === 'imax') return false;
+      return true;
+    });
     const visibleTags = candidateTags.slice(0, maxTags);
 
     if (visibleTags.length === 0) return null;

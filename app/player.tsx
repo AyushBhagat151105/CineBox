@@ -35,9 +35,10 @@ import {
   type ResizeMode,
 } from '../modules/cinebox-player/src';
 import {
+  GestureFeedbackOverlay,
   PlayerHudOverlay,
   TrackSelectorModal,
-  type GestureFeedbackState,
+  type GestureFeedbackOverlayRef,
   type TrackDrawerTab,
 } from '@/components/player';
 import { timelineTargetMs } from '@/utils/timeline';
@@ -112,8 +113,9 @@ export default function PlayerScreen() {
   const scrubMsSV = useSharedValue(0);
   const isScrubbingSV = useSharedValue(false);
   const hudOpacitySV = useSharedValue(1);
+  const resizeModeSV = useSharedValue<ResizeMode>('contain');
 
-  // Coarse UI State (updated only on meaningful changes / 1Hz clock tick)
+  // Coarse UI State (updated only on meaningful changes / 1Hz clock tick when HUD visible)
   const [isPlaying, setIsPlaying] = useState(true);
   const [isBuffering, setIsBuffering] = useState(true);
   const [isSeekable, setIsSeekable] = useState(initialSession?.isSeekable ?? true);
@@ -130,7 +132,6 @@ export default function PlayerScreen() {
   const [switchingRelease, setSwitchingRelease] = useState<string | null>(null);
   const [displayPositionSec, setDisplayPositionSec] = useState(initialSession?.resumeSeconds || 0);
   const [displayDurationSec, setDisplayDurationSec] = useState(initialSession?.durationSeconds || 0);
-  const [gestureFeedback, setGestureFeedback] = useState<GestureFeedbackState | null>(null);
   const [errorState, setErrorState] = useState<{ message: string; isCodecError: boolean } | null>(
     null
   );
@@ -141,13 +142,24 @@ export default function PlayerScreen() {
   const latestPosMsRef = useRef((initialSession?.resumeSeconds || 0) * 1000);
   const latestDurMsRef = useRef((initialSession?.durationSeconds || 0) * 1000);
   const lastDisplaySecRef = useRef(-1);
+  const lastDisplayDurSecRef = useRef(initialSession?.durationSeconds || 0);
   const lastSaveTimeRef = useRef(0);
   const failedCandidateIndexRef = useRef(0);
   const failoverAttemptsRef = useRef(0);
   const triedUrlsRef = useRef<Set<string>>(new Set());
   const hudTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const feedbackRef = useRef<GestureFeedbackOverlayRef | null>(null);
   const isInPipRef = useRef(false);
+  const enteringPipRef = useRef(false);
+  const enteringPipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hudVisibleRef = useRef(hudVisible);
+  hudVisibleRef.current = hudVisible;
+  const drawerVisibleRef = useRef(drawerVisible);
+  drawerVisibleRef.current = drawerVisible;
+  const resizeModeRef = useRef<ResizeMode>(resizeMode);
+  resizeModeRef.current = resizeMode;
+  const skipSecondsRef = useRef(skipSeconds);
+  skipSecondsRef.current = skipSeconds;
   const isSeekableRef = useRef(initialSession?.isSeekable ?? true);
   isSeekableRef.current = isSeekable;
   const upNextDismissedRef = useRef(false);
@@ -160,6 +172,7 @@ export default function PlayerScreen() {
   // Brightness / Volume gesture baseline refs
   const verticalBaseValueRef = useRef(0.5);
   const lastVerticalApplyRef = useRef(0);
+  const lastVerticalFeedbackPctRef = useRef(-1);
 
   // Next Episode discovery (for series)
   const nextEpisodeRelease = useMemo(() => {
@@ -227,13 +240,16 @@ export default function PlayerScreen() {
     }
   }, []);
 
-  // Orientation, Immersive Nav Bar, KeepScreenOn, and PiP setup
+  const flushWatchProgressRef = useRef(flushWatchProgress);
+  flushWatchProgressRef.current = flushWatchProgress;
+
+  // Orientation, Immersive Nav Bar, KeepScreenOn, and PiP setup (runs once per mount)
   useEffect(() => {
     if (!isBuiltinPlayerAvailable()) return;
 
     let mounted = true;
     CineBoxPlayerNative?.setKeepScreenOn(true);
-    CineBoxPlayerNative?.setPlayerActiveForPip(true, 16, 9, skipSeconds);
+    CineBoxPlayerNative?.setPlayerActiveForPip(true, 16, 9, skipSecondsRef.current);
     CineBoxPlayerNative?.isPictureInPictureSupported().then((ok) => {
       if (mounted) setPipSupported(ok);
     });
@@ -247,7 +263,10 @@ export default function PlayerScreen() {
 
     return () => {
       mounted = false;
-      flushWatchProgress();
+      if (enteringPipTimerRef.current) clearTimeout(enteringPipTimerRef.current);
+      flushWatchProgressRef.current();
+      playerRef.current?.pause().catch(() => {});
+      playerRef.current?.releasePlayer().catch(() => {});
       CineBoxPlayerNative?.setPlayerActiveForPip(false);
       CineBoxPlayerNative?.setKeepScreenOn(false);
       CineBoxPlayerNative?.setWindowBrightness(-1);
@@ -258,7 +277,12 @@ export default function PlayerScreen() {
         ScreenOrientation.unlockAsync().catch(() => {});
       }
     };
-  }, [isTV, skipSeconds, flushWatchProgress]);
+  }, [isTV]);
+
+  useEffect(() => {
+    if (!isBuiltinPlayerAvailable()) return;
+    CineBoxPlayerNative?.setPlayerActiveForPip(true, 16, 9, skipSeconds);
+  }, [skipSeconds]);
 
   // Load current session into Media3 view (retries briefly until Fabric view ref & nativeTag mount)
   useEffect(() => {
@@ -342,23 +366,39 @@ export default function PlayerScreen() {
 
   useEffect(() => cancelPreview(), [session?.streamUrl, cancelPreview]);
 
+  const syncDisplayClock = useCallback(() => {
+    const posSec = Math.floor(latestPosMsRef.current / 1000);
+    const durSec = Math.floor(latestDurMsRef.current / 1000);
+    if (posSec !== lastDisplaySecRef.current) {
+      lastDisplaySecRef.current = posSec;
+      setDisplayPositionSec(posSec);
+    }
+    if (durSec > 0 && durSec !== lastDisplayDurSecRef.current) {
+      lastDisplayDurSecRef.current = durSec;
+      setDisplayDurationSec(durSec);
+    }
+  }, []);
+
   // HUD Auto-Hide timer
   const resetHudTimer = useCallback(
     (forceShow = false) => {
       if (hudTimerRef.current) clearTimeout(hudTimerRef.current);
       if (forceShow) {
+        hudVisibleRef.current = true;
+        syncDisplayClock();
         setHudVisible(true);
         hudOpacitySV.value = withTiming(1, { duration: 180 });
       }
       if (isPlaying && !drawerVisible) {
         hudTimerRef.current = setTimeout(() => {
           if (timelinePreview.current !== null) return;
+          hudVisibleRef.current = false;
           setHudVisible(false);
           hudOpacitySV.value = withTiming(0, { duration: 220 });
         }, 4000);
       }
     },
-    [isPlaying, drawerVisible, hudOpacitySV]
+    [isPlaying, drawerVisible, hudOpacitySV, syncDisplayClock]
   );
 
   useEffect(() => {
@@ -368,12 +408,8 @@ export default function PlayerScreen() {
     };
   }, [isPlaying, drawerVisible, resetHudTimer]);
 
-  const showFeedback = useCallback((fb: GestureFeedbackState) => {
-    setGestureFeedback(fb);
-    if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
-    feedbackTimerRef.current = setTimeout(() => {
-      setGestureFeedback(null);
-    }, 900);
+  const showFeedback = useCallback((fb: { type: 'brightness' | 'volume' | 'seek_back' | 'seek_forward'; label: string }) => {
+    feedbackRef.current?.show(fb);
   }, []);
 
   const handleTogglePlay = useCallback(() => {
@@ -417,10 +453,18 @@ export default function PlayerScreen() {
   handleTogglePlayRef.current = handleTogglePlay;
   const handleSeekRelativeRef = useRef(handleSeekRelative);
   handleSeekRelativeRef.current = handleSeekRelative;
-  const flushWatchProgressRef = useRef(flushWatchProgress);
-  flushWatchProgressRef.current = flushWatchProgress;
   const resetHudTimerRef = useRef(resetHudTimer);
   resetHudTimerRef.current = resetHudTimer;
+  const cancelPreviewRef = useRef(cancelPreview);
+  cancelPreviewRef.current = cancelPreview;
+
+  const stopAndReleasePlayer = useCallback(() => {
+    playerRef.current?.pause().catch(() => {});
+    playerRef.current?.releasePlayer().catch(() => {});
+    CineBoxPlayerNative?.setKeepScreenOn(false);
+    CineBoxPlayerNative?.setPlayerActiveForPip(false);
+    flushWatchProgressRef.current();
+  }, []);
 
   // Listen to PiP & hardware media keys + AppState lifecycle once per mount
   useEffect(() => {
@@ -429,9 +473,15 @@ export default function PlayerScreen() {
     const pipSub = CineBoxPlayerNative.addListener('onPipModeChanged', (e) => {
       const inPip = Boolean(e?.isInPictureInPicture);
       isInPipRef.current = inPip;
+      enteringPipRef.current = false;
+      if (enteringPipTimerRef.current) {
+        clearTimeout(enteringPipTimerRef.current);
+        enteringPipTimerRef.current = null;
+      }
       setIsInPipMode(inPip);
       if (inPip) {
         setDrawerVisible(false);
+        hudVisibleRef.current = false;
         setHudVisible(false);
         hudOpacitySV.value = 0;
       } else {
@@ -442,8 +492,8 @@ export default function PlayerScreen() {
     const pipActionSub = CineBoxPlayerNative.addListener('onPipAction', (e) => {
       const action = e?.action;
       if (action === 'toggle_play') handleTogglePlayRef.current();
-      else if (action === 'rewind') handleSeekRelativeRef.current(-skipSeconds);
-      else if (action === 'forward') handleSeekRelativeRef.current(skipSeconds);
+      else if (action === 'rewind') handleSeekRelativeRef.current(-skipSecondsRef.current);
+      else if (action === 'forward') handleSeekRelativeRef.current(skipSecondsRef.current);
     });
 
     const mediaKeySub = CineBoxPlayerNative.addListener('onMediaKey', (e) => {
@@ -462,17 +512,19 @@ export default function PlayerScreen() {
       if (action === 'play_pause') handleTogglePlayRef.current();
       else if (action === 'play') playerRef.current?.play();
       else if (action === 'pause') playerRef.current?.pause();
-      else if (action === 'rewind') handleSeekRelativeRef.current(-skipSeconds);
-      else if (action === 'forward') handleSeekRelativeRef.current(skipSeconds);
+      else if (action === 'rewind') handleSeekRelativeRef.current(-skipSecondsRef.current);
+      else if (action === 'forward') handleSeekRelativeRef.current(skipSecondsRef.current);
       resetHudTimerRef.current(true);
     });
 
     const appSub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'background' || nextState === 'inactive') {
         flushWatchProgressRef.current();
-        if (!isInPipRef.current) {
-          playerRef.current?.pause();
+        if (!isInPipRef.current && !enteringPipRef.current) {
+          playerRef.current?.pause().catch(() => {});
         }
+      } else if (nextState === 'active') {
+        enteringPipRef.current = false;
       }
     });
 
@@ -482,30 +534,31 @@ export default function PlayerScreen() {
       mediaKeySub.remove();
       appSub.remove();
     };
-  }, [skipSeconds, hudOpacitySV, isScrubbingSV, scrubMsSV]);
+  }, [hudOpacitySV, isScrubbingSV, scrubMsSV]);
 
-  // Android Hardware Back handler
+  // Android Hardware Back handler (deps stabilized via refs)
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (drawerVisible) {
+      if (drawerVisibleRef.current) {
         setDrawerVisible(false);
         return true;
       }
       if (timelinePreview.current !== null) {
-        cancelPreview();
+        cancelPreviewRef.current();
         resetHudTimerRef.current(true);
         return true;
       }
-      if (isTV && hudVisible) {
+      if (isTV && hudVisibleRef.current) {
+        hudVisibleRef.current = false;
         setHudVisible(false);
         hudOpacitySV.value = withTiming(0, { duration: 180 });
         return true;
       }
-      flushWatchProgress();
+      stopAndReleasePlayer();
       return false;
     });
     return () => sub.remove();
-  }, [drawerVisible, isTV, hudVisible, flushWatchProgress, hudOpacitySV, cancelPreview]);
+  }, [isTV, hudOpacitySV, stopAndReleasePlayer]);
 
   // Next Episode playback
   const handlePlayNextEpisode = useCallback(async () => {
@@ -598,10 +651,15 @@ export default function PlayerScreen() {
 
       const posSec = Math.floor(positionMs / 1000);
       const durSec = Math.floor((durationMs || latestDurMsRef.current) / 1000);
-      if (posSec !== lastDisplaySecRef.current) {
-        lastDisplaySecRef.current = posSec;
-        setDisplayPositionSec(posSec);
-        if (durSec > 0) setDisplayDurationSec(durSec);
+      if (hudVisibleRef.current) {
+        if (posSec !== lastDisplaySecRef.current) {
+          lastDisplaySecRef.current = posSec;
+          setDisplayPositionSec(posSec);
+        }
+        if (durSec > 0 && durSec !== lastDisplayDurSecRef.current) {
+          lastDisplayDurSecRef.current = durSec;
+          setDisplayDurationSec(durSec);
+        }
       }
 
       if (typeof seekOk === 'boolean' && seekOk !== isSeekableRef.current) {
@@ -647,7 +705,11 @@ export default function PlayerScreen() {
       if (durationMs > 0) {
         latestDurMsRef.current = durationMs;
         durationMsSV.value = durationMs;
-        setDisplayDurationSec(Math.floor(durationMs / 1000));
+        const durSec = Math.floor(durationMs / 1000);
+        if (hudVisibleRef.current && durSec !== lastDisplayDurSecRef.current) {
+          lastDisplayDurSecRef.current = durSec;
+          setDisplayDurationSec(durSec);
+        }
       }
       if (positionMs >= 0 && !isScrubbingSV.value) {
         latestPosMsRef.current = positionMs;
@@ -672,9 +734,8 @@ export default function PlayerScreen() {
 
   const handleOpenExternalPlayer = useCallback(async () => {
     if (!session) return;
-    playerRef.current?.pause();
-    flushWatchProgress();
     const resumeSec = Math.floor(latestPosMsRef.current / 1000);
+    stopAndReleasePlayer();
     await vlcService.launch({
       streamUrl: session.streamUrl,
       title: session.title,
@@ -691,7 +752,7 @@ export default function PlayerScreen() {
       skipAdGate: true,
     });
     router.back();
-  }, [session, flushWatchProgress, router]);
+  }, [session, stopAndReleasePlayer, router]);
 
   const handleNativeError = useCallback(
     async (e: { nativeEvent: NativeErrorEvent }) => {
@@ -787,6 +848,7 @@ export default function PlayerScreen() {
 
   // Touch Gesture Helpers (called via scheduleOnRN)
   const beginVerticalGesture = useCallback(async (mode: 'brightness' | 'volume') => {
+    lastVerticalFeedbackPctRef.current = -1;
     if (mode === 'brightness') {
       const cur = (await CineBoxPlayerNative?.getWindowBrightness()) ?? -1;
       verticalBaseValueRef.current = cur >= 0 ? cur : 0.5;
@@ -799,28 +861,38 @@ export default function PlayerScreen() {
   const updateVerticalGesture = useCallback(
     (mode: 'brightness' | 'volume', deltaRatio: number) => {
       const now = Date.now();
-      if (now - lastVerticalApplyRef.current < 32) return;
+      if (now - lastVerticalApplyRef.current < 48) return;
       lastVerticalApplyRef.current = now;
 
       const nextVal = Math.max(0.01, Math.min(1.0, verticalBaseValueRef.current + deltaRatio));
+      const pct = Math.round(nextVal * 100);
       if (mode === 'brightness') {
         CineBoxPlayerNative?.setWindowBrightness(nextVal);
-        showFeedback({ type: 'brightness', label: `Brightness ${Math.round(nextVal * 100)}%` });
+        if (pct !== lastVerticalFeedbackPctRef.current) {
+          lastVerticalFeedbackPctRef.current = pct;
+          feedbackRef.current?.show({ type: 'brightness', label: `Brightness ${pct}%` });
+        }
       } else {
         CineBoxPlayerNative?.setStreamVolume(nextVal);
-        showFeedback({ type: 'volume', label: `Volume ${Math.round(nextVal * 100)}%` });
+        if (pct !== lastVerticalFeedbackPctRef.current) {
+          lastVerticalFeedbackPctRef.current = pct;
+          feedbackRef.current?.show({ type: 'volume', label: `Volume ${pct}%` });
+        }
       }
     },
-    [showFeedback]
+    []
   );
 
   const toggleHudFromTap = useCallback(() => {
-    setHudVisible((prev) => {
-      const next = !prev;
-      hudOpacitySV.value = withTiming(next ? 1 : 0, { duration: 180 });
-      if (next) resetHudTimer(true);
-      return next;
-    });
+    const next = !hudVisibleRef.current;
+    hudVisibleRef.current = next;
+    if (next) {
+      resetHudTimer(true);
+    } else {
+      if (hudTimerRef.current) clearTimeout(hudTimerRef.current);
+      setHudVisible(false);
+      hudOpacitySV.value = withTiming(0, { duration: 180 });
+    }
   }, [hudOpacitySV, resetHudTimer]);
 
   const handleDoubleTapZone = useCallback(
@@ -837,10 +909,16 @@ export default function PlayerScreen() {
     [screenWidth, skipSeconds, handleSeekRelative, handleTogglePlay, resetHudTimer]
   );
 
-  const applyPinchResize = useCallback((mode: ResizeMode) => {
-    setResizeMode(mode);
-    playerRef.current?.setResizeMode(mode);
-  }, []);
+  const applyPinchResize = useCallback(
+    (mode: ResizeMode) => {
+      if (resizeModeRef.current === mode) return;
+      resizeModeRef.current = mode;
+      resizeModeSV.value = mode;
+      setResizeMode(mode);
+      playerRef.current?.setResizeMode(mode);
+    },
+    [resizeModeSV]
+  );
 
   const touchActive = !isTV && gesturesEnabled && !isInPipMode;
 
@@ -885,9 +963,11 @@ export default function PlayerScreen() {
     enabled: touchActive && !isLocked,
     onUpdate: (e) => {
       'worklet';
-      if (e.scale > 1.15) {
+      if (e.scale > 1.15 && resizeModeSV.value !== 'cover') {
+        resizeModeSV.value = 'cover';
         scheduleOnRN(applyPinchResize, 'cover');
-      } else if (e.scale < 0.88) {
+      } else if (e.scale < 0.88 && resizeModeSV.value !== 'contain') {
+        resizeModeSV.value = 'contain';
         scheduleOnRN(applyPinchResize, 'contain');
       }
     },
@@ -901,23 +981,38 @@ export default function PlayerScreen() {
   }, [resetHudTimer]);
 
   const handleBackPress = useCallback(() => {
-    flushWatchProgress();
+    stopAndReleasePlayer();
     router.back();
-  }, [flushWatchProgress, router]);
+  }, [stopAndReleasePlayer, router]);
 
   const handleToggleLock = useCallback(() => setIsLocked((p) => !p), []);
 
   const handleCycleResizeMode = useCallback(() => {
-    setResizeMode((prev) => {
-      const next: ResizeMode =
-        prev === 'contain' ? 'cover' : prev === 'cover' ? 'stretch' : 'contain';
-      playerRef.current?.setResizeMode(next);
-      return next;
-    });
-  }, []);
+    const prev = resizeModeRef.current;
+    const next: ResizeMode =
+      prev === 'contain' ? 'cover' : prev === 'cover' ? 'stretch' : 'contain';
+    resizeModeRef.current = next;
+    resizeModeSV.value = next;
+    setResizeMode(next);
+    playerRef.current?.setResizeMode(next);
+  }, [resizeModeSV]);
 
-  const handleEnterPip = useCallback(() => {
-    CineBoxPlayerNative?.enterPictureInPicture();
+  const handleEnterPip = useCallback(async () => {
+    enteringPipRef.current = true;
+    try {
+      const entered = await CineBoxPlayerNative?.enterPictureInPicture();
+      if (!entered) {
+        enteringPipRef.current = false;
+      } else {
+        if (enteringPipTimerRef.current) clearTimeout(enteringPipTimerRef.current);
+        enteringPipTimerRef.current = setTimeout(() => {
+          enteringPipRef.current = false;
+          enteringPipTimerRef.current = null;
+        }, 2000);
+      }
+    } catch {
+      enteringPipRef.current = false;
+    }
   }, []);
 
   const handleOpenDrawer = useCallback((tab: TrackDrawerTab) => {
@@ -968,62 +1063,64 @@ export default function PlayerScreen() {
       </GestureDetector>
 
       {!isInPipMode && (
-        <PlayerHudOverlay
-          title={session.title}
-          season={session.season}
-          episode={session.episode}
-          isPlaying={isPlaying}
-          isBuffering={isBuffering}
-          isSeekable={isSeekable}
-          isLocked={isLocked}
-          hudVisible={hudVisible}
-          isTV={isTV}
-          pipSupported={pipSupported}
-          resizeMode={resizeMode}
-          playbackSpeed={playbackSpeed}
-          skipSeconds={skipSeconds}
-          audioCount={audioTracks.length}
-          subtitleCount={subtitleTracks.length}
-          hasNextEpisode={Boolean(nextEpisodeRelease)}
-          nextEpisodeLabel={
-            nextEpisodeRelease ? `S${session.season} · Episode ${(session.episode || 0) + 1}` : undefined
-          }
-          upNextSecondsLeft={upNextSecondsLeft}
-          errorState={errorState}
-          gestureFeedback={gestureFeedback}
-          displayPositionSec={previewMs === null ? displayPositionSec : Math.floor(previewMs / 1000)}
-          previewMs={previewMs}
-          onTimelineBlur={() => {
-            cancelPreview();
-            resetHudTimer(false);
-          }}
-          onTimelineSelect={() => {
-            const target = timelinePreview.current;
-            cancelPreview();
-            if (target !== null) handleSeekCommit(target);
-            resetHudTimer(true);
-          }}
-          displayDurationSec={displayDurationSec}
-          hudOpacitySV={hudOpacitySV}
-          positionMsSV={positionMsSV}
-          durationMsSV={durationMsSV}
-          bufferedMsSV={bufferedMsSV}
-          scrubMsSV={scrubMsSV}
-          isScrubbingSV={isScrubbingSV}
-          onInteraction={handleHudInteraction}
-          onBack={handleBackPress}
-          onTogglePlay={handleTogglePlay}
-          onSeekRelative={handleSeekRelative}
-          onSeekCommit={handleSeekCommit}
-          onToggleLock={handleToggleLock}
-          onCycleResizeMode={handleCycleResizeMode}
-          onEnterPip={handleEnterPip}
-          onOpenDrawer={handleOpenDrawer}
-          onOpenExternalPlayer={handleOpenExternalPlayer}
-          onPlayNextEpisode={handlePlayNextEpisode}
-          onCancelUpNext={handleCancelUpNext}
-          onRetryStream={handleRetryStream}
-        />
+        <>
+          <GestureFeedbackOverlay ref={feedbackRef} />
+          <PlayerHudOverlay
+            title={session.title}
+            season={session.season}
+            episode={session.episode}
+            isPlaying={isPlaying}
+            isBuffering={isBuffering}
+            isSeekable={isSeekable}
+            isLocked={isLocked}
+            hudVisible={hudVisible}
+            isTV={isTV}
+            pipSupported={pipSupported}
+            resizeMode={resizeMode}
+            playbackSpeed={playbackSpeed}
+            skipSeconds={skipSeconds}
+            audioCount={audioTracks.length}
+            subtitleCount={subtitleTracks.length}
+            hasNextEpisode={Boolean(nextEpisodeRelease)}
+            nextEpisodeLabel={
+              nextEpisodeRelease ? `S${session.season} · Episode ${(session.episode || 0) + 1}` : undefined
+            }
+            upNextSecondsLeft={upNextSecondsLeft}
+            errorState={errorState}
+            displayPositionSec={previewMs === null ? displayPositionSec : Math.floor(previewMs / 1000)}
+            previewMs={previewMs}
+            onTimelineBlur={() => {
+              cancelPreview();
+              resetHudTimer(false);
+            }}
+            onTimelineSelect={() => {
+              const target = timelinePreview.current;
+              cancelPreview();
+              if (target !== null) handleSeekCommit(target);
+              resetHudTimer(true);
+            }}
+            displayDurationSec={displayDurationSec}
+            hudOpacitySV={hudOpacitySV}
+            positionMsSV={positionMsSV}
+            durationMsSV={durationMsSV}
+            bufferedMsSV={bufferedMsSV}
+            scrubMsSV={scrubMsSV}
+            isScrubbingSV={isScrubbingSV}
+            onInteraction={handleHudInteraction}
+            onBack={handleBackPress}
+            onTogglePlay={handleTogglePlay}
+            onSeekRelative={handleSeekRelative}
+            onSeekCommit={handleSeekCommit}
+            onToggleLock={handleToggleLock}
+            onCycleResizeMode={handleCycleResizeMode}
+            onEnterPip={handleEnterPip}
+            onOpenDrawer={handleOpenDrawer}
+            onOpenExternalPlayer={handleOpenExternalPlayer}
+            onPlayNextEpisode={handlePlayNextEpisode}
+            onCancelUpNext={handleCancelUpNext}
+            onRetryStream={handleRetryStream}
+          />
+        </>
       )}
 
       <TrackSelectorModal
@@ -1056,6 +1153,8 @@ export default function PlayerScreen() {
           playerRef.current?.setPlaybackSpeed(spd);
         }}
         onSelectResizeMode={(mode) => {
+          resizeModeRef.current = mode;
+          resizeModeSV.value = mode;
           setResizeMode(mode);
           playerRef.current?.setResizeMode(mode);
         }}

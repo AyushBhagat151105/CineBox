@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
@@ -10,37 +10,47 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '@/constants/theme';
+import { useAppStore } from '@/store';
 import { FrostHeading } from './FrostHeading';
 import { ScaleProgressBar } from './ScaleProgressBar';
 
 interface AnimatedSplashOverlayProps {
-  ready: boolean;
+  ready?: boolean;
   onFinish: () => void;
 }
 
 export function AnimatedSplashOverlay({ ready, onFinish }: AnimatedSplashOverlayProps) {
+  const storeLoaded = useAppStore((s) => s.isLoaded);
+  const isReady = ready ?? storeLoaded;
   const reducedMotion = useReducedMotion();
   const markOpacity = useSharedValue(reducedMotion ? 1 : 0);
-  const progressSV = useSharedValue(ready ? 1 : 0.35);
+  const progressSV = useSharedValue(isReady ? 1 : 0.35);
+  const onFinishRef = useRef(onFinish);
+  onFinishRef.current = onFinish;
+  const finishedRef = useRef(false);
 
   useEffect(() => {
     if (!reducedMotion) {
-      markOpacity.set(withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) }));
+      markOpacity.set(withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) }));
       progressSV.set(
-        withTiming(ready ? 1 : 0.72, {
-          duration: ready ? 420 : 800,
+        withTiming(isReady ? 1 : 0.72, {
+          duration: isReady ? 120 : 600,
           easing: Easing.out(Easing.cubic),
         })
       );
     } else {
       markOpacity.set(1);
-      progressSV.set(ready ? 1 : 0.72);
+      progressSV.set(isReady ? 1 : 0.72);
     }
 
-    if (!ready) return;
-    const t = setTimeout(onFinish, reducedMotion ? 180 : 620);
-    return () => clearTimeout(t);
-  }, [ready, reducedMotion, onFinish, markOpacity, progressSV]);
+    if (!isReady || finishedRef.current) return;
+    const rafId = requestAnimationFrame(() => {
+      if (finishedRef.current) return;
+      finishedRef.current = true;
+      onFinishRef.current();
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [isReady, reducedMotion, markOpacity, progressSV]);
 
   const markStyle = useAnimatedStyle(() => ({
     opacity: markOpacity.value,

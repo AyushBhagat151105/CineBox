@@ -64,8 +64,8 @@ export function extractSeasonEditions(releases: Release[], seasonNumber: number)
       !is480p &&
       (f.includes('2160P') || f.includes('4K') || f.includes('UHD') || r.quality === '4K');
 
-    const isRemux = f.includes('REMUX');
-    const isHdr = f.includes('HDR') || f.includes('DV') || f.includes('DOLBY VISION');
+    const isRemux = /\bREMUX\b/i.test(f);
+    const isHdr = /\b(HDR10\+|HDR10|HDR|DOVI|DV|DOLBY[\s._-]?VISION)\b/i.test(f);
     const isHevc = f.includes('HEVC') || f.includes('X265') || f.includes('10BIT');
     const isDual = /dual|hindi|multi/i.test(r.filename);
 
@@ -188,12 +188,15 @@ export const SeasonDownloadModal: React.FC<SeasonDownloadModalProps> = ({
   const [isEnqueuing, setIsEnqueuing] = useState(false);
 
   React.useEffect(() => {
-    if (initialSeason) {
+    if (!visible) return;
+    if (initialSeason !== undefined) {
       setSelectedSeason(initialSeason);
-    } else if (availableSeasons.length > 0 && !availableSeasons.includes(selectedSeason)) {
-      setSelectedSeason(availableSeasons[0]);
+    } else if (availableSeasons.length > 0) {
+      setSelectedSeason((prev) =>
+        availableSeasons.includes(prev) ? prev : availableSeasons[0]
+      );
     }
-  }, [initialSeason, availableSeasons, selectedSeason]);
+  }, [visible, initialSeason, availableSeasons]);
 
   const editions = useMemo(
     () => extractSeasonEditions(releases, selectedSeason),

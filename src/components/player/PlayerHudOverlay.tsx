@@ -40,7 +40,7 @@ interface PlayerHudOverlayProps {
   nextEpisodeLabel?: string;
   upNextSecondsLeft: number | null;
   errorState: { message: string; isCodecError: boolean } | null;
-  gestureFeedback: GestureFeedbackState | null;
+  gestureFeedback?: GestureFeedbackState | null;
   displayPositionSec: number;
   displayDurationSec: number;
   previewMs?: number | null;
@@ -87,7 +87,7 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
   nextEpisodeLabel,
   upNextSecondsLeft,
   errorState,
-  gestureFeedback,
+  gestureFeedback = null,
   displayPositionSec,
   displayDurationSec,
   previewMs = null,

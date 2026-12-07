@@ -55,7 +55,7 @@ export const DownloadConfirmModal: React.FC<DownloadConfirmModalProps> = ({
       : 0.14;
 
   return (
-    <SheetModalShell visible={visible} onClose={onClose} dismissible={!isStarting}>
+    <SheetModalShell visible={visible} onClose={onClose}>
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <FrostHeading size={19} lineHeight={24}>
@@ -66,7 +66,6 @@ export const DownloadConfirmModal: React.FC<DownloadConfirmModalProps> = ({
         <GlowingCapsule
           size="sm"
           icon="close"
-          disabled={isStarting}
           onPress={onClose}
           accessibilityLabel="Close"
         />
@@ -132,7 +131,6 @@ export const DownloadConfirmModal: React.FC<DownloadConfirmModalProps> = ({
           variant="ghost"
           size="lg"
           label="Cancel"
-          disabled={isStarting}
           onPress={onClose}
           style={{ flex: 1 }}
         />

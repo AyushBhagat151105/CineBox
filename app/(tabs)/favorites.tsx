@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -8,7 +8,6 @@ import { CatalogItem } from '@/types';
 import { THEME } from '@/constants/theme';
 import { useResponsiveLayout } from '@/utils/responsive';
 import {
-  CircuitBackdrop,
   FrostHeading,
   GlowingCapsule,
   MovieCard,
@@ -23,24 +22,55 @@ export default function FavoritesScreen() {
   const favorites = useAppStore((s) => s.favorites);
   const [filter, setFilter] = useState<'all' | 'movie' | 'series'>('all');
 
-  const catalogItems: CatalogItem[] = favorites
-    .filter((f) => filter === 'all' || f.mediaType === filter)
-    .map((f) => ({
-      id: {
-        provider: f.provider,
-        value: f.mediaId,
-      },
-      title: f.title,
-      mediaType: f.mediaType,
-      year: f.year,
-      posterUrl: f.posterUrl,
-      availableProviders: [f.provider],
-    }));
+  const catalogItems: CatalogItem[] = useMemo(
+    () =>
+      favorites
+        .filter((f) => filter === 'all' || f.mediaType === filter)
+        .map((f) => ({
+          id: {
+            provider: f.provider,
+            value: f.mediaId,
+          },
+          title: f.title,
+          mediaType: f.mediaType,
+          year: f.year,
+          posterUrl: f.posterUrl,
+          availableProviders: [f.provider],
+        })),
+    [favorites, filter]
+  );
+
+  const keyExtractor = useCallback(
+    (item: CatalogItem) => `${item.id.provider}_${item.id.value}`,
+    []
+  );
+
+  const renderItem = useCallback(
+    ({ item }: { item: CatalogItem }) => (
+      <MovieCard item={item} width={cardWidth} height={cardHeight} />
+    ),
+    [cardWidth, cardHeight]
+  );
+
+  const handleBack = useCallback(() => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(tabs)/downloads');
+    }
+  }, [router]);
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
+    <View style={[styles.container, { paddingTop: isWide ? 8 : insets.top }]}>
       <View style={[styles.header, { paddingHorizontal: horizontalPadding }]}>
         <View style={styles.titleRow}>
+          <GlowingCapsule
+            size="sm"
+            icon="arrow-back"
+            label={isWide ? 'Back' : undefined}
+            onPress={handleBack}
+            accessibilityLabel="Go back"
+          />
           <FrostHeading size={22} lineHeight={26}>
             Saved Watchlist
           </FrostHeading>
@@ -72,7 +102,7 @@ export default function FavoritesScreen() {
         <FlatList
           key={`watchlist-grid-${numColumns}`}
           data={catalogItems}
-          keyExtractor={(item) => `${item.id.provider}_${item.id.value}`}
+          keyExtractor={keyExtractor}
           numColumns={numColumns}
           ListHeaderComponent={
             <View style={styles.eyebrowWrap}>
@@ -85,13 +115,10 @@ export default function FavoritesScreen() {
           maxToRenderPerBatch={numColumns * 2}
           windowSize={5}
           removeClippedSubviews={!isWide}
-          renderItem={({ item }) => (
-            <MovieCard item={item} width={cardWidth} height={cardHeight} />
-          )}
+          renderItem={renderItem}
         />
       ) : (
         <View style={styles.centerContainer}>
-          <CircuitBackdrop variant="lattice" />
           <Ionicons name="bookmark-outline" size={44} color={THEME.colors.textMuted} />
           <Text style={styles.emptyTitle}>Watchlist is empty</Text>
           <Text style={styles.emptySubtitle}>

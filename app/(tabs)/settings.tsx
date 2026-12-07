@@ -95,7 +95,7 @@ export default function SettingsScreen() {
     };
   }, []);
 
-  const appVersion = Constants.expoConfig?.version || '2.2.1';
+  const appVersion = Constants.expoConfig?.version || '2.3.0';
 
   const handleCheckUpdateManual = async () => {
     if (!ADS_ENABLED) {

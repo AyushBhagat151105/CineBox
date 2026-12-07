@@ -65,6 +65,7 @@ export default function DiscoverScreen() {
   const flatListRef = useRef<FlatList>(null);
   const requestIdRef = useRef(0);
   const pageRef = useRef(1);
+  const catalogItemsRef = useRef<CatalogItem[]>([]);
 
   const [selectedCategory, setSelectedCategory] = useState<HomeCategory>('all');
   const [selectedGenre, setSelectedGenre] = useState<GenreFilter>('all');
@@ -85,7 +86,6 @@ export default function DiscoverScreen() {
         setLoading(true);
         setLoadFailed(false);
         setHasMore(true);
-        setCatalogItems([]);
       } else {
         setLoadingMore(true);
       }
@@ -96,8 +96,10 @@ export default function DiscoverScreen() {
         if (reqId !== requestIdRef.current) return;
 
         if (pageNum === 1) {
+          catalogItemsRef.current = newItems;
           setCatalogItems(newItems);
           setHasMore(newItems.length >= 6);
+          flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
 
           if (category === 'all' && genre === 'all') {
             const fourkProvider = aggregator.getProvider('fourkhdhub');
@@ -111,19 +113,29 @@ export default function DiscoverScreen() {
             }
           }
         } else {
-          setCatalogItems((prev) => {
-            const existingIds = new Set(prev.map((i) => `${i.id.provider}_${i.id.value}`));
-            const filteredNew = newItems.filter(
-              (i) => !existingIds.has(`${i.id.provider}_${i.id.value}`)
-            );
-            return [...prev, ...filteredNew];
-          });
-          setHasMore(newItems.length > 0);
+          const prev = catalogItemsRef.current;
+          const existingIds = new Set(prev.map((i) => `${i.id.provider}_${i.id.value}`));
+          const filteredNew = newItems.filter(
+            (i) => !existingIds.has(`${i.id.provider}_${i.id.value}`)
+          );
+          if (filteredNew.length > 0) {
+            const merged = [...prev, ...filteredNew];
+            catalogItemsRef.current = merged;
+            setCatalogItems(merged);
+          }
+          setHasMore(filteredNew.length > 0 && newItems.length > 0);
         }
       } catch (err) {
         console.warn(`[DiscoverScreen] Failed loading feed for ${category}/${genre}:`, err);
         if (reqId === requestIdRef.current && pageNum === 1) {
-          setLoadFailed(true);
+          if (catalogItemsRef.current.length === 0) {
+            setLoadFailed(true);
+          } else {
+            // Preserve existing grid only on refresh, clear on filter switch failure
+            catalogItemsRef.current = [];
+            setCatalogItems([]);
+            setLoadFailed(true);
+          }
         }
       } finally {
         if (reqId === requestIdRef.current) {
@@ -137,76 +149,42 @@ export default function DiscoverScreen() {
   );
 
   useEffect(() => {
-    let active = true;
-    const reqId = ++requestIdRef.current;
-    pageRef.current = 1;
-    const targetGenre = selectedGenre === 'all' ? undefined : selectedGenre;
+    void loadCategoryFeed(selectedCategory, selectedGenre, 1);
+  }, [selectedCategory, selectedGenre, loadCategoryFeed]);
 
-    aggregator
-      .browseCategory(selectedCategory, 1, targetGenre)
-      .then((newItems) => {
-        if (!active || reqId !== requestIdRef.current) return;
-        setCatalogItems(newItems);
-        setHasMore(newItems.length >= 6);
-        setLoadFailed(false);
+  const selectCategory = useCallback(
+    (cat: HomeCategory) => {
+      if (cat === selectedCategory) return;
+      setLoadFailed(false);
+      setHasMore(true);
+      setLoading(true);
+      setSelectedCategory(cat);
+    },
+    [selectedCategory]
+  );
 
-        if (selectedCategory === 'all' && selectedGenre === 'all') {
-          const fourkProvider = aggregator.getProvider('fourkhdhub');
-          if (fourkProvider) {
-            fourkProvider
-              .search('4k', 1)
-              .then((res) => {
-                if (active && reqId === requestIdRef.current) setCurated4k(res.slice(0, 8));
-              })
-              .catch(() => {});
-          }
-        }
-      })
-      .catch((err) => {
-        console.warn(`[DiscoverScreen] Failed loading feed for ${selectedCategory}/${selectedGenre}:`, err);
-        if (active && reqId === requestIdRef.current) {
-          setCatalogItems([]);
-          setLoadFailed(true);
-        }
-      })
-      .finally(() => {
-        if (active && reqId === requestIdRef.current) {
-          setLoading(false);
-          setLoadingMore(false);
-          setRefreshing(false);
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [selectedCategory, selectedGenre]);
-
-  const selectCategory = useCallback((cat: HomeCategory) => {
-    setLoading(true);
-    setLoadFailed(false);
-    setHasMore(true);
-    setCatalogItems([]);
-    setSelectedCategory(cat);
-  }, []);
-
-  const selectGenre = useCallback((genre: GenreFilter) => {
-    setLoading(true);
-    setLoadFailed(false);
-    setHasMore(true);
-    setCatalogItems([]);
-    setSelectedGenre(genre);
-  }, []);
+  const selectGenre = useCallback(
+    (genre: GenreFilter) => {
+      if (genre === selectedGenre) return;
+      setLoadFailed(false);
+      setHasMore(true);
+      setLoading(true);
+      setSelectedGenre(genre);
+    },
+    [selectedGenre]
+  );
 
   const handleEndReached = useCallback(() => {
-    if (loading || loadingMore || !hasMore) return;
+    if (loading || loadingMore || refreshing || !hasMore || catalogItemsRef.current.length === 0) {
+      return;
+    }
     const nextPage = pageRef.current + 1;
-    loadCategoryFeed(selectedCategory, selectedGenre, nextPage);
-  }, [loading, loadingMore, hasMore, selectedCategory, selectedGenre, loadCategoryFeed]);
+    void loadCategoryFeed(selectedCategory, selectedGenre, nextPage);
+  }, [loading, loadingMore, refreshing, hasMore, selectedCategory, selectedGenre, loadCategoryFeed]);
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
-    loadCategoryFeed(selectedCategory, selectedGenre, 1);
+    void loadCategoryFeed(selectedCategory, selectedGenre, 1);
   }, [selectedCategory, selectedGenre, loadCategoryFeed]);
 
   const keyExtractor = useCallback(
@@ -364,7 +342,7 @@ export default function DiscoverScreen() {
       </View>
       {filterBarHeader}
 
-      {loading ? (
+      {loading && catalogItems.length === 0 ? (
         <View style={styles.mainLoader}>
           <ActivityIndicator size="large" color={THEME.colors.primary} />
           <Text style={styles.loaderText}>
@@ -395,12 +373,11 @@ export default function DiscoverScreen() {
             hasTVPreferredFocus={isWide}
             onPress={() => {
               if (loadFailed) {
-                loadCategoryFeed(selectedCategory, selectedGenre, 1);
+                void loadCategoryFeed(selectedCategory, selectedGenre, 1);
               } else {
-                setLoading(true);
                 setLoadFailed(false);
                 setHasMore(true);
-                setCatalogItems([]);
+                setLoading(true);
                 setSelectedCategory('all');
                 setSelectedGenre('all');
               }
@@ -408,36 +385,50 @@ export default function DiscoverScreen() {
           />
         </View>
       ) : (
-        <FlatList
-          ref={flatListRef}
-          key={`grid_${numColumns}`}
-          data={catalogItems}
-          keyExtractor={keyExtractor}
-          renderItem={renderGridItem}
-          numColumns={numColumns}
-          columnWrapperStyle={[
-            styles.columnWrapper,
-            { paddingHorizontal: horizontalPadding, gap: cardSpacing },
-          ]}
-          contentContainerStyle={styles.listContent}
-          showsVerticalScrollIndicator={false}
-          ListHeaderComponent={renderListHeader}
-          ListFooterComponent={renderFooter}
-          onEndReached={handleEndReached}
-          onEndReachedThreshold={0.5}
-          initialNumToRender={isWide ? 6 : 9}
-          maxToRenderPerBatch={isWide ? 6 : 9}
-          windowSize={isWide ? 3 : 5}
-          removeClippedSubviews={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              tintColor={THEME.colors.primary}
-              colors={[THEME.colors.primary]}
-            />
-          }
-        />
+        <View style={styles.listStage}>
+          <FlatList
+            ref={flatListRef}
+            key={`grid_${numColumns}`}
+            data={catalogItems}
+            keyExtractor={keyExtractor}
+            renderItem={renderGridItem}
+            numColumns={numColumns}
+            columnWrapperStyle={[
+              styles.columnWrapper,
+              { paddingHorizontal: horizontalPadding, gap: cardSpacing },
+            ]}
+            contentContainerStyle={styles.listContent}
+            showsVerticalScrollIndicator={false}
+            ListHeaderComponent={renderListHeader}
+            ListFooterComponent={renderFooter}
+            onEndReached={handleEndReached}
+            onEndReachedThreshold={0.5}
+            initialNumToRender={isWide ? 6 : 9}
+            maxToRenderPerBatch={isWide ? 6 : 9}
+            windowSize={isWide ? 3 : 5}
+            removeClippedSubviews={false}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                tintColor={THEME.colors.primary}
+                colors={[THEME.colors.primary]}
+              />
+            }
+          />
+          {loading && !refreshing ? (
+            <View pointerEvents="none" style={styles.filterOverlay}>
+              <View style={styles.filterOverlayPill}>
+                <ActivityIndicator size="small" color={THEME.colors.primary} />
+                <Text style={styles.filterOverlayText}>
+                  {selectedGenre !== 'all'
+                    ? `Updating ${activeGenreLabel}...`
+                    : `Updating ${activeCategoryLabel}...`}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+        </View>
       )}
     </View>
   );
@@ -494,6 +485,32 @@ const styles = StyleSheet.create({
   },
   columnWrapper: {
     justifyContent: 'flex-start',
+  },
+  listStage: {
+    flex: 1,
+    position: 'relative',
+  },
+  filterOverlay: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(23, 26, 32, 0.45)',
+    alignItems: 'center',
+    paddingTop: 28,
+  },
+  filterOverlayPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: THEME.borderRadius.full,
+    backgroundColor: THEME.colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
+  },
+  filterOverlayText: {
+    color: THEME.colors.text,
+    fontSize: 13,
+    fontWeight: '600',
   },
   listContent: {
     paddingBottom: 28,

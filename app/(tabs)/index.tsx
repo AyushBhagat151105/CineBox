@@ -1,4 +1,13 @@
-import React, { ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  ComponentRef,
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   FlatList,
   Image,
@@ -109,6 +118,469 @@ function favoriteToCatalog(fav: FavoriteItem): CatalogItem {
   };
 }
 
+interface HeroShowcaseRef {
+  schedulePreview: (target: HeroTarget) => void;
+}
+
+interface HeroShowcaseProps {
+  defaultHero: HeroTarget | null;
+  isLoading: boolean;
+  isRefreshing: boolean;
+  isWide: boolean;
+  isTV: boolean;
+  horizontalPadding: number;
+  onRefresh: () => void;
+  onScrollToTop: () => void;
+}
+
+const HeroShowcase = React.memo(
+  forwardRef<HeroShowcaseRef, HeroShowcaseProps>(function HeroShowcase(
+    {
+      defaultHero,
+      isLoading,
+      isRefreshing,
+      isWide,
+      isTV,
+      horizontalPadding,
+      onRefresh,
+      onScrollToTop,
+    },
+    ref
+  ) {
+    const router = useRouter();
+    const preferredQuality = useAppStore((s) => s.preferredQuality);
+    const preferredLanguage = useAppStore((s) => s.preferredLanguage);
+    const toggleFavorite = useAppStore((s) => s.toggleFavorite);
+
+    const [focusedHero, setFocusedHero] = useState<HeroTarget | null>(null);
+    const [isHeroLaunching, setIsHeroLaunching] = useState(false);
+    const [failedBackdropUri, setFailedBackdropUri] = useState<string | undefined>(undefined);
+    const [failedPosterUri, setFailedPosterUri] = useState<string | undefined>(undefined);
+
+    const mountedRef = useRef(true);
+    const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    useEffect(() => {
+      mountedRef.current = true;
+      return () => {
+        mountedRef.current = false;
+        if (previewTimerRef.current) {
+          clearTimeout(previewTimerRef.current);
+        }
+      };
+    }, []);
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        schedulePreview: (target: HeroTarget) => {
+          if (previewTimerRef.current) {
+            clearTimeout(previewTimerRef.current);
+          }
+          previewTimerRef.current = setTimeout(() => {
+            if (!mountedRef.current) return;
+            setFocusedHero((prev) =>
+              prev?.key === target.key && prev?.eyebrow === target.eyebrow ? prev : target
+            );
+          }, 180);
+        },
+      }),
+      []
+    );
+
+    const hero = focusedHero ?? defaultHero;
+
+    const heroSaved = useAppStore(
+      useCallback(
+        (s) => (hero ? s.favorites.some((f) => f.mediaId === hero.mediaId) : false),
+        [hero]
+      )
+    );
+
+    const heroOfflineDownload = useAppStore(
+      useCallback(
+        (s) =>
+          hero && s.downloads.length > 0
+            ? findMatchingOfflineDownload(s.downloads, {
+                mediaId: hero.mediaId,
+                title: hero.title,
+                mediaType: hero.mediaType,
+                season: hero.historyItem?.season,
+                episode: hero.historyItem?.episode,
+                releaseName: hero.historyItem?.releaseName,
+              })
+            : undefined,
+        [hero]
+      )
+    );
+
+    const openHeroDetails = useCallback(() => {
+      if (!hero) return;
+      router.push({
+        pathname: '/details',
+        params: {
+          provider: hero.provider,
+          id: hero.mediaId,
+          title: hero.title,
+          year: hero.year || '',
+          posterUrl: hero.posterUrl || '',
+          mediaType: hero.mediaType,
+          ...(hero.historyItem
+            ? { resumeSeconds: hero.historyItem.positionSeconds.toString() }
+            : {}),
+        },
+      });
+    }, [hero, router]);
+
+    const handleHeroPrimaryPress = useCallback(async () => {
+      if (!hero || isHeroLaunching) return;
+      if (!hero.historyItem) {
+        openHeroDetails();
+        return;
+      }
+      setIsHeroLaunching(true);
+      await resumeHistoryItem(hero.historyItem, {
+        offlineDownload: heroOfflineDownload,
+        preferredQuality,
+        preferredLanguage,
+        onFallbackDetails: openHeroDetails,
+      });
+      if (mountedRef.current) {
+        setIsHeroLaunching(false);
+      }
+    }, [
+      hero,
+      isHeroLaunching,
+      heroOfflineDownload,
+      preferredQuality,
+      preferredLanguage,
+      openHeroDetails,
+    ]);
+
+    const handleHeroToggleSave = useCallback(() => {
+      if (!hero) return;
+      toggleFavorite({
+        mediaId: hero.mediaId,
+        provider: hero.provider,
+        title: hero.title,
+        posterUrl: hero.posterUrl,
+        year: hero.year,
+        mediaType: hero.mediaType,
+      });
+    }, [hero, toggleFavorite]);
+
+    const heroPosterWidth = isWide ? 124 : 98;
+    const heroPosterHeight = Math.round(heroPosterWidth * 1.48);
+
+    const useTrueBackdrop = Boolean(
+      hero?.backdropUrl && failedBackdropUri !== hero.backdropUrl
+    );
+    const rawHeroBackdrop = useTrueBackdrop
+      ? hero?.backdropUrl
+      : hero?.posterUrl && failedPosterUri !== hero.posterUrl
+        ? hero.posterUrl
+        : undefined;
+    const heroBackdrop = optimizeImageUrl(rawHeroBackdrop, 'w780');
+    const rawHeroPoster =
+      hero?.posterUrl && failedPosterUri !== hero.posterUrl
+        ? hero.posterUrl
+        : hero?.backdropUrl && failedBackdropUri !== hero.backdropUrl
+          ? hero.backdropUrl
+          : undefined;
+    const heroPoster = optimizeImageUrl(rawHeroPoster, 'w342');
+    const heroProgress = useMemo(() => {
+      const h = hero?.historyItem;
+      if (!h || !h.durationSeconds || h.durationSeconds <= 0) return 0;
+      return Math.max(0.04, Math.min(1, h.positionSeconds / h.durationSeconds));
+    }, [hero?.historyItem]);
+
+    if (isLoading && !hero) {
+      return (
+        <View
+          style={[
+            styles.heroSkeleton,
+            {
+              marginHorizontal: horizontalPadding,
+              minHeight: isWide ? 228 : 244,
+            },
+          ]}>
+          <View style={styles.heroSkeletonInfo}>
+            <View style={[styles.skeletonBar, { width: 120, height: 14 }]} />
+            <View style={[styles.skeletonBar, { width: '78%', height: 32 }]} />
+            <View style={[styles.skeletonBar, { width: '52%', height: 18 }]} />
+            <View style={styles.skeletonCtas}>
+              <View style={[styles.skeletonBar, { width: 132, height: 48, borderRadius: 24 }]} />
+              <View style={[styles.skeletonBar, { width: 108, height: 48, borderRadius: 24 }]} />
+            </View>
+          </View>
+          <View
+            style={[
+              styles.skeletonPoster,
+              { width: heroPosterWidth, height: heroPosterHeight },
+            ]}
+          />
+        </View>
+      );
+    }
+
+    if (!hero) return null;
+
+    return (
+      <View
+        style={[
+          styles.heroCard,
+          {
+            marginHorizontal: horizontalPadding,
+            minHeight: isWide ? 228 : undefined,
+          },
+        ]}>
+        {heroBackdrop ? (
+          <Image
+            source={{ uri: heroBackdrop }}
+            style={[
+              StyleSheet.absoluteFill,
+              useTrueBackdrop ? styles.heroBackdropImage : styles.heroFallbackBackdropImage,
+            ]}
+            resizeMode="cover"
+            resizeMethod="resize"
+            fadeDuration={ANDROID_FADE_DURATION}
+            onError={() => {
+              if (rawHeroBackdrop === hero?.backdropUrl) {
+                setFailedBackdropUri(hero.backdropUrl);
+              } else if (rawHeroBackdrop === hero?.posterUrl) {
+                setFailedPosterUri(hero.posterUrl);
+              }
+            }}
+          />
+        ) : null}
+
+        <View pointerEvents="none" style={styles.heroScrimFull} />
+
+        <View style={[styles.heroInner, isWide ? styles.heroInnerWide : styles.heroInnerPhone]}>
+          <View style={styles.heroContentCol}>
+            <View style={styles.heroTopMeta}>
+              <View style={styles.eyebrowPill}>
+                <View style={styles.eyebrowDot} />
+                <Text style={styles.eyebrowText}>{hero.eyebrow}</Text>
+              </View>
+              {hero.historyItem?.season !== undefined && hero.historyItem?.episode !== undefined ? (
+                <View style={styles.episodeChip}>
+                  <Text style={styles.episodeChipText}>
+                    S{hero.historyItem.season} · E
+                    {hero.historyItem.episode < 10
+                      ? `0${hero.historyItem.episode}`
+                      : hero.historyItem.episode}
+                  </Text>
+                </View>
+              ) : null}
+              {heroOfflineDownload ? (
+                <View style={styles.offlineChip}>
+                  <Ionicons name="checkmark-circle" size={12} color={THEME.colors.success} />
+                  <Text style={styles.offlineChipText}>Offline</Text>
+                </View>
+              ) : null}
+            </View>
+
+            <Text style={[styles.heroTitle, isWide && styles.heroTitleWide]} numberOfLines={2}>
+              {hero.title}
+            </Text>
+
+            <View style={styles.metaBadgesRow}>
+              {hero.rating ? (
+                <View style={styles.ratingBadge}>
+                  <Ionicons name="star" size={12} color={THEME.colors.primary} />
+                  <Text style={styles.ratingText}>{hero.rating}</Text>
+                </View>
+              ) : null}
+              {hero.year ? <Text style={styles.metaLabel}>{hero.year}</Text> : null}
+              {hero.year ? <Text style={styles.metaDot}>·</Text> : null}
+              <Text style={styles.metaLabel}>
+                {hero.mediaType === 'series' ? 'Series' : 'Film'}
+              </Text>
+              {hero.historyItem ? (
+                <>
+                  <Text style={styles.metaDot}>·</Text>
+                  <Text style={styles.metaRemaining}>
+                    {formatRemainingLabel(hero.historyItem)}
+                  </Text>
+                </>
+              ) : null}
+              <ProviderBadge provider={hero.provider} size="small" />
+            </View>
+
+            {hero.description ? (
+              <Text style={styles.heroSummary} numberOfLines={2}>
+                {hero.description}
+              </Text>
+            ) : null}
+
+            {hero.historyItem ? (
+              <View style={styles.heroProgressWrap}>
+                <ScaleProgressBar
+                  progress={heroProgress}
+                  height={4}
+                  fillColor={THEME.colors.primary}
+                  trackColor="rgba(237, 233, 223, 0.2)"
+                  animated={false}
+                />
+              </View>
+            ) : null}
+
+            <View style={styles.heroActions}>
+              <GlowingCapsule
+                label={
+                  isHeroLaunching
+                    ? 'Preparing...'
+                    : hero.historyItem
+                      ? 'Resume'
+                      : 'Watch now'
+                }
+                icon={hero.historyItem ? 'play' : 'film-outline'}
+                variant="primary"
+                size={isWide ? 'lg' : 'sm'}
+                disabled={isHeroLaunching}
+                hasTVPreferredFocus={isTV || isWide}
+                onFocus={onScrollToTop}
+                onPress={() => void handleHeroPrimaryPress()}
+              />
+              <GlowingCapsule
+                label="Details"
+                icon="information-circle-outline"
+                size={isWide ? 'lg' : 'sm'}
+                onFocus={onScrollToTop}
+                onPress={openHeroDetails}
+              />
+              <GlowingCapsule
+                label={isWide ? (heroSaved ? 'Saved' : 'Watchlist') : undefined}
+                accessibilityLabel={heroSaved ? 'Remove from watchlist' : 'Add to watchlist'}
+                icon={heroSaved ? 'bookmark' : 'bookmark-outline'}
+                active={heroSaved}
+                size={isWide ? 'lg' : 'sm'}
+                onFocus={onScrollToTop}
+                onPress={handleHeroToggleSave}
+              />
+              {isTV ? (
+                <GlowingCapsule
+                  accessibilityLabel="Refresh feed"
+                  icon="refresh"
+                  size="lg"
+                  disabled={isRefreshing}
+                  onFocus={onScrollToTop}
+                  onPress={onRefresh}
+                />
+              ) : null}
+            </View>
+          </View>
+
+          {heroPoster ? (
+            <View
+              style={[
+                styles.heroPosterFrame,
+                {
+                  width: heroPosterWidth,
+                  height: heroPosterHeight,
+                },
+              ]}>
+              <Image
+                source={{ uri: heroPoster }}
+                style={styles.heroPosterImage}
+                resizeMode="cover"
+                resizeMethod="resize"
+                fadeDuration={ANDROID_FADE_DURATION}
+                onError={() => {
+                  if (rawHeroPoster === hero?.posterUrl) {
+                    setFailedPosterUri(hero.posterUrl);
+                  } else if (rawHeroPoster === hero?.backdropUrl) {
+                    setFailedBackdropUri(hero.backdropUrl);
+                  }
+                }}
+              />
+            </View>
+          ) : null}
+        </View>
+      </View>
+    );
+  })
+);
+
+interface ContinueWatchingShelfProps {
+  items: WatchHistoryItem[];
+  cardWidth: number;
+  cardSpacing: number;
+  horizontalPadding: number;
+  isWide: boolean;
+  onPreviewItem: (item: WatchHistoryItem) => void;
+}
+
+const ContinueWatchingShelf = React.memo(function ContinueWatchingShelf({
+  items,
+  cardWidth,
+  cardSpacing,
+  horizontalPadding,
+  isWide,
+  onPreviewItem,
+}: ContinueWatchingShelfProps) {
+  const cwStride = cardWidth + cardSpacing;
+  const getCwItemLayout = useCallback(
+    (_: ArrayLike<WatchHistoryItem> | null | undefined, index: number) => ({
+      length: cwStride,
+      offset: cwStride * index,
+      index,
+    }),
+    [cwStride]
+  );
+
+  const keyExtractor = useCallback(
+    (hw: WatchHistoryItem) =>
+      `cw-${hw.provider}-${hw.mediaId}-${hw.season || 0}-${hw.episode || 0}`,
+    []
+  );
+
+  const contentContainerStyle = useMemo(
+    () => ({
+      paddingHorizontal: horizontalPadding,
+      gap: cardSpacing,
+      paddingVertical: 4,
+    }),
+    [horizontalPadding, cardSpacing]
+  );
+
+  const renderCwItem = useCallback(
+    ({ item: cwItem }: { item: WatchHistoryItem }) => (
+      <ContinueWatchingCard
+        item={cwItem}
+        width={cardWidth}
+        onFocusItem={onPreviewItem}
+      />
+    ),
+    [cardWidth, onPreviewItem]
+  );
+
+  if (items.length === 0) return null;
+
+  return (
+    <View style={styles.section}>
+      <RuledEyebrow
+        label="Continue watching"
+        style={{ paddingHorizontal: horizontalPadding }}
+      />
+      <FlatList
+        horizontal
+        data={items}
+        keyExtractor={keyExtractor}
+        showsHorizontalScrollIndicator={false}
+        removeClippedSubviews={false}
+        initialNumToRender={isWide ? 4 : 3}
+        maxToRenderPerBatch={4}
+        windowSize={3}
+        getItemLayout={getCwItemLayout}
+        contentContainerStyle={contentContainerStyle}
+        renderItem={renderCwItem}
+      />
+    </View>
+  );
+});
+
 interface CatalogShelfProps {
   label: string;
   actionLabel?: string;
@@ -119,7 +591,7 @@ interface CatalogShelfProps {
   cardSpacing: number;
   horizontalPadding: number;
   isWide: boolean;
-  onPreview: (target: HeroTarget) => void;
+  onPreviewItem: (item: CatalogItem, focusTag?: string) => void;
   eyebrowTag: string;
 }
 
@@ -133,7 +605,7 @@ const CatalogShelf: React.FC<CatalogShelfProps> = React.memo(function CatalogShe
   cardSpacing,
   horizontalPadding,
   isWide,
-  onPreview,
+  onPreviewItem,
   eyebrowTag,
 }) {
   const itemStride = cardWidth + cardSpacing;
@@ -146,16 +618,31 @@ const CatalogShelf: React.FC<CatalogShelfProps> = React.memo(function CatalogShe
     [itemStride]
   );
 
+  const keyExtractor = useCallback(
+    (item: CatalogItem) => `${label}-${item.id.provider}-${item.id.value}`,
+    [label]
+  );
+
+  const contentContainerStyle = useMemo(
+    () => ({
+      paddingHorizontal: horizontalPadding,
+      gap: cardSpacing,
+      paddingVertical: 4,
+    }),
+    [horizontalPadding, cardSpacing]
+  );
+
   const renderShelfItem = useCallback(
     ({ item }: { item: CatalogItem }) => (
       <MovieCard
         item={item}
         width={cardWidth}
         height={cardHeight}
-        onFocus={() => onPreview(catalogToHero(item, eyebrowTag))}
+        focusTag={eyebrowTag}
+        onFocusItem={onPreviewItem}
       />
     ),
-    [cardWidth, cardHeight, onPreview, eyebrowTag]
+    [cardWidth, cardHeight, onPreviewItem, eyebrowTag]
   );
 
   if (items.length === 0) return null;
@@ -171,18 +658,14 @@ const CatalogShelf: React.FC<CatalogShelfProps> = React.memo(function CatalogShe
       <FlatList
         horizontal
         data={items}
-        keyExtractor={(item) => `${label}-${item.id.provider}-${item.id.value}`}
+        keyExtractor={keyExtractor}
         showsHorizontalScrollIndicator={false}
         removeClippedSubviews={false}
         initialNumToRender={isWide ? 6 : 4}
         maxToRenderPerBatch={4}
         windowSize={3}
         getItemLayout={getItemLayout}
-        contentContainerStyle={{
-          paddingHorizontal: horizontalPadding,
-          gap: cardSpacing,
-          paddingVertical: 4,
-        }}
+        contentContainerStyle={contentContainerStyle}
         renderItem={renderShelfItem}
       />
     </View>
@@ -210,24 +693,15 @@ export default function HomeScreen() {
 
   const watchHistory = useAppStore((s) => s.watchHistory);
   const favorites = useAppStore((s) => s.favorites);
-  const downloads = useAppStore((s) => s.downloads);
-  const preferredQuality = useAppStore((s) => s.preferredQuality);
-  const preferredLanguage = useAppStore((s) => s.preferredLanguage);
-  const isFavorite = useAppStore((s) => s.isFavorite);
-  const toggleFavorite = useAppStore((s) => s.toggleFavorite);
 
   const [feeds, setFeeds] = useState<HomeCuratedFeeds>(EMPTY_FEEDS);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [focusedHero, setFocusedHero] = useState<HeroTarget | null>(null);
-  const [isHeroLaunching, setIsHeroLaunching] = useState(false);
-  const [failedBackdropUri, setFailedBackdropUri] = useState<string | undefined>(undefined);
-  const [failedPosterUri, setFailedPosterUri] = useState<string | undefined>(undefined);
 
   const mountedRef = useRef(true);
   const requestIdRef = useRef(0);
-  const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const heroRef = useRef<HeroShowcaseRef>(null);
   const listRef = useRef<ComponentRef<typeof FlatList<HomeSection>>>(null);
   const scrollYRef = useRef(0);
 
@@ -239,9 +713,6 @@ export default function HomeScreen() {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      if (previewTimerRef.current) {
-        clearTimeout(previewTimerRef.current);
-      }
     };
   }, []);
 
@@ -269,26 +740,8 @@ export default function HomeScreen() {
   }, [loadFeeds]);
 
   useEffect(() => {
-    let active = true;
-    const reqId = ++requestIdRef.current;
-
-    fetchHomeCuratedFeeds(false)
-      .then((next) => {
-        if (!active || !mountedRef.current || reqId !== requestIdRef.current) return;
-        setFeeds(next);
-        setLoadFailed(!hasAnyFeedItems(next));
-        setIsLoading(false);
-      })
-      .catch(() => {
-        if (!active || !mountedRef.current || reqId !== requestIdRef.current) return;
-        setLoadFailed(true);
-        setIsLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
+    void loadFeeds(false);
+  }, [loadFeeds]);
 
   const activeContinueWatching = useMemo(
     () => watchHistory.filter((item) => !item.completed).slice(0, 12),
@@ -319,90 +772,15 @@ export default function HomeScreen() {
     return null;
   }, [activeContinueWatching, feeds, watchlistCatalog]);
 
-  const hero = focusedHero ?? defaultHero;
-
-  const scheduleHeroPreview = useCallback((target: HeroTarget) => {
-    // Skip Hero artwork swaps while user is scrolled down into catalog shelves
+  const handleShelfItemFocus = useCallback((item: CatalogItem, focusTag?: string) => {
     if (scrollYRef.current > 140) return;
-    if (previewTimerRef.current) {
-      clearTimeout(previewTimerRef.current);
-    }
-    previewTimerRef.current = setTimeout(() => {
-      if (!mountedRef.current) return;
-      setFocusedHero((prev) =>
-        prev?.key === target.key && prev?.eyebrow === target.eyebrow ? prev : target
-      );
-    }, 180);
+    heroRef.current?.schedulePreview(catalogToHero(item, focusTag || 'Featured'));
   }, []);
 
-  const heroOfflineDownload = useMemo(() => {
-    if (!hero) return undefined;
-    return findMatchingOfflineDownload(downloads, {
-      mediaId: hero.mediaId,
-      title: hero.title,
-      mediaType: hero.mediaType,
-      season: hero.historyItem?.season,
-      episode: hero.historyItem?.episode,
-      releaseName: hero.historyItem?.releaseName,
-    });
-  }, [downloads, hero]);
-
-  const heroSaved = hero ? isFavorite(hero.mediaId) : false;
-
-  const openHeroDetails = useCallback(() => {
-    if (!hero) return;
-    router.push({
-      pathname: '/details',
-      params: {
-        provider: hero.provider,
-        id: hero.mediaId,
-        title: hero.title,
-        year: hero.year || '',
-        posterUrl: hero.posterUrl || '',
-        mediaType: hero.mediaType,
-        ...(hero.historyItem
-          ? { resumeSeconds: hero.historyItem.positionSeconds.toString() }
-          : {}),
-      },
-    });
-  }, [hero, router]);
-
-  const handleHeroPrimaryPress = useCallback(async () => {
-    if (!hero || isHeroLaunching) return;
-    if (!hero.historyItem) {
-      openHeroDetails();
-      return;
-    }
-    setIsHeroLaunching(true);
-    await resumeHistoryItem(hero.historyItem, {
-      offlineDownload: heroOfflineDownload,
-      preferredQuality,
-      preferredLanguage,
-      onFallbackDetails: openHeroDetails,
-    });
-    if (mountedRef.current) {
-      setIsHeroLaunching(false);
-    }
-  }, [
-    hero,
-    isHeroLaunching,
-    heroOfflineDownload,
-    preferredQuality,
-    preferredLanguage,
-    openHeroDetails,
-  ]);
-
-  const handleHeroToggleSave = useCallback(() => {
-    if (!hero) return;
-    toggleFavorite({
-      mediaId: hero.mediaId,
-      provider: hero.provider,
-      title: hero.title,
-      posterUrl: hero.posterUrl,
-      year: hero.year,
-      mediaType: hero.mediaType,
-    });
-  }, [hero, toggleFavorite]);
+  const handleCwItemFocus = useCallback((cwItem: WatchHistoryItem) => {
+    if (scrollYRef.current > 140) return;
+    heroRef.current?.schedulePreview(historyToHero(cwItem));
+  }, []);
 
   const goDiscover = useCallback(() => {
     router.push('/(tabs)/discover');
@@ -412,41 +790,7 @@ export default function HomeScreen() {
     router.push('/(tabs)/favorites');
   }, [router]);
 
-  const useTrueBackdrop = Boolean(
-    hero?.backdropUrl && failedBackdropUri !== hero.backdropUrl
-  );
-  const rawHeroBackdrop = useTrueBackdrop
-    ? hero?.backdropUrl
-    : hero?.posterUrl && failedPosterUri !== hero.posterUrl
-      ? hero.posterUrl
-      : undefined;
-  const heroBackdrop = optimizeImageUrl(rawHeroBackdrop, 'w780');
-  const rawHeroPoster =
-    hero?.posterUrl && failedPosterUri !== hero.posterUrl
-      ? hero.posterUrl
-      : hero?.backdropUrl && failedBackdropUri !== hero.backdropUrl
-        ? hero.backdropUrl
-        : undefined;
-  const heroPoster = optimizeImageUrl(rawHeroPoster, 'w342');
-  const heroProgress = useMemo(() => {
-    const h = hero?.historyItem;
-    if (!h || !h.durationSeconds || h.durationSeconds <= 0) return 0;
-    return Math.max(0.04, Math.min(1, h.positionSeconds / h.durationSeconds));
-  }, [hero?.historyItem]);
-
   const cwCardWidth = isWide ? 248 : 212;
-  const cwStride = cwCardWidth + cardSpacing;
-  const heroPosterWidth = isWide ? 124 : 98;
-  const heroPosterHeight = Math.round(heroPosterWidth * 1.48);
-
-  const getCwItemLayout = useCallback(
-    (_: ArrayLike<WatchHistoryItem> | null | undefined, index: number) => ({
-      length: cwStride,
-      offset: cwStride * index,
-      index,
-    }),
-    [cwStride]
-  );
 
   const handleListScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     scrollYRef.current = event.nativeEvent.contentOffset.y;
@@ -551,273 +895,68 @@ export default function HomeScreen() {
     return sections;
   }, [activeContinueWatching.length, watchlistCatalog, feeds, isLoading, goVault, goDiscover]);
 
-  const listHeader = (
-    <View style={styles.headerBlock}>
-      {/* Hero Showcase */}
-      {isLoading && !hero ? (
-        <View
-            style={[
-              styles.heroSkeleton,
-              {
-                marginHorizontal: horizontalPadding,
-                minHeight: isWide ? 228 : 244,
-              },
-            ]}>
-          <View style={styles.heroSkeletonInfo}>
-            <View style={[styles.skeletonBar, { width: 120, height: 14 }]} />
-            <View style={[styles.skeletonBar, { width: '78%', height: 32 }]} />
-            <View style={[styles.skeletonBar, { width: '52%', height: 18 }]} />
-            <View style={styles.skeletonCtas}>
-              <View style={[styles.skeletonBar, { width: 132, height: 48, borderRadius: 24 }]} />
-              <View style={[styles.skeletonBar, { width: 108, height: 48, borderRadius: 24 }]} />
-            </View>
-          </View>
-          <View
-            style={[
-              styles.skeletonPoster,
-              { width: heroPosterWidth, height: heroPosterHeight },
-            ]}
-          />
-        </View>
-      ) : hero ? (
-        <View
-          style={[
-            styles.heroCard,
-            {
-              marginHorizontal: horizontalPadding,
-              minHeight: isWide ? 228 : undefined,
-            },
-          ]}>
-          {/* Ambient Artwork Backdrop (zero CPU blur, darkened scrims for fast GPU compositing) */}
-          {heroBackdrop ? (
-            <Image
-              key={`bg-${heroBackdrop}`}
-              source={{ uri: heroBackdrop }}
-              style={[
-                StyleSheet.absoluteFill,
-                useTrueBackdrop ? styles.heroBackdropImage : styles.heroFallbackBackdropImage,
-              ]}
-              resizeMode="cover"
-              resizeMethod="resize"
-              fadeDuration={ANDROID_FADE_DURATION}
-              onError={() => {
-                if (rawHeroBackdrop === hero?.backdropUrl) {
-                  setFailedBackdropUri(hero.backdropUrl);
-                } else if (rawHeroBackdrop === hero?.posterUrl) {
-                  setFailedPosterUri(hero.posterUrl);
-                }
-              }}
-            />
-          ) : null}
+  const listHeader = useMemo(
+    () => (
+      <View style={styles.headerBlock}>
+        <HeroShowcase
+          ref={heroRef}
+          defaultHero={defaultHero}
+          isLoading={isLoading}
+          isRefreshing={isRefreshing}
+          isWide={isWide}
+          isTV={isTV}
+          horizontalPadding={horizontalPadding}
+          onRefresh={handleRefresh}
+          onScrollToTop={scrollToHero}
+        />
 
-          <View pointerEvents="none" style={styles.heroScrimFull} />
-
-          <View style={[styles.heroInner, isWide ? styles.heroInnerWide : styles.heroInnerPhone]}>
-            <View style={styles.heroContentCol}>
-              <View style={styles.heroTopMeta}>
-                <View style={styles.eyebrowPill}>
-                  <View style={styles.eyebrowDot} />
-                  <Text style={styles.eyebrowText}>{hero.eyebrow}</Text>
-                </View>
-                {hero.historyItem?.season !== undefined && hero.historyItem?.episode !== undefined ? (
-                  <View style={styles.episodeChip}>
-                    <Text style={styles.episodeChipText}>
-                      S{hero.historyItem.season} · E
-                      {hero.historyItem.episode < 10
-                        ? `0${hero.historyItem.episode}`
-                        : hero.historyItem.episode}
-                    </Text>
-                  </View>
-                ) : null}
-                {heroOfflineDownload ? (
-                  <View style={styles.offlineChip}>
-                    <Ionicons name="checkmark-circle" size={12} color={THEME.colors.success} />
-                    <Text style={styles.offlineChipText}>Offline</Text>
-                  </View>
-                ) : null}
-              </View>
-
-              <Text style={[styles.heroTitle, isWide && styles.heroTitleWide]} numberOfLines={2}>
-                {hero.title}
+        {loadFailed && !isLoading ? (
+          <View style={[styles.errorCard, { marginHorizontal: horizontalPadding }]}>
+            <Ionicons name="cloud-offline-outline" size={28} color={THEME.colors.primary} />
+            <View style={styles.errorCopy}>
+              <Text style={styles.errorTitle}>Could not load catalog feeds</Text>
+              <Text style={styles.errorSubtitle}>
+                Check your network connection or try refreshing.
               </Text>
-
-              <View style={styles.metaBadgesRow}>
-                {hero.rating ? (
-                  <View style={styles.ratingBadge}>
-                    <Ionicons name="star" size={12} color={THEME.colors.primary} />
-                    <Text style={styles.ratingText}>{hero.rating}</Text>
-                  </View>
-                ) : null}
-                {hero.year ? <Text style={styles.metaLabel}>{hero.year}</Text> : null}
-                {hero.year ? <Text style={styles.metaDot}>·</Text> : null}
-                <Text style={styles.metaLabel}>
-                  {hero.mediaType === 'series' ? 'Series' : 'Film'}
-                </Text>
-                {hero.historyItem ? (
-                  <>
-                    <Text style={styles.metaDot}>·</Text>
-                    <Text style={styles.metaRemaining}>
-                      {formatRemainingLabel(hero.historyItem)}
-                    </Text>
-                  </>
-                ) : null}
-                <ProviderBadge provider={hero.provider} size="small" />
-              </View>
-
-              {hero.description ? (
-                <Text style={styles.heroSummary} numberOfLines={2}>
-                  {hero.description}
-                </Text>
-              ) : null}
-
-              {hero.historyItem ? (
-                <View style={styles.heroProgressWrap}>
-                  <ScaleProgressBar
-                    progress={heroProgress}
-                    height={4}
-                    fillColor={THEME.colors.primary}
-                    trackColor="rgba(237, 233, 223, 0.2)"
-                    animated={false}
-                  />
-                </View>
-              ) : null}
-
-              <View style={styles.heroActions}>
-                <GlowingCapsule
-                  label={
-                    isHeroLaunching
-                      ? 'Preparing...'
-                      : hero.historyItem
-                        ? 'Resume'
-                        : 'Watch now'
-                  }
-                  icon={hero.historyItem ? 'play' : 'film-outline'}
-                  variant="primary"
-                  size={isWide ? 'lg' : 'sm'}
-                  disabled={isHeroLaunching}
-                  hasTVPreferredFocus={isTV || isWide}
-                  onFocus={scrollToHero}
-                  onPress={() => void handleHeroPrimaryPress()}
-                />
-                <GlowingCapsule
-                  label="Details"
-                  icon="information-circle-outline"
-                  size={isWide ? 'lg' : 'sm'}
-                  onFocus={scrollToHero}
-                  onPress={openHeroDetails}
-                />
-                <GlowingCapsule
-                  label={isWide ? (heroSaved ? 'Saved' : 'Watchlist') : undefined}
-                  accessibilityLabel={heroSaved ? 'Remove from watchlist' : 'Add to watchlist'}
-                  icon={heroSaved ? 'bookmark' : 'bookmark-outline'}
-                  active={heroSaved}
-                  size={isWide ? 'lg' : 'sm'}
-                  onFocus={scrollToHero}
-                  onPress={handleHeroToggleSave}
-                />
-                {isTV ? (
-                  <GlowingCapsule
-                    accessibilityLabel="Refresh feed"
-                    icon="refresh"
-                    size="lg"
-                    disabled={isRefreshing}
-                    onFocus={scrollToHero}
-                    onPress={handleRefresh}
-                  />
-                ) : null}
-              </View>
             </View>
-
-            {/* Framed Sharp Film Poster */}
-            {heroPoster ? (
-              <View
-                style={[
-                  styles.heroPosterFrame,
-                  {
-                    width: heroPosterWidth,
-                    height: heroPosterHeight,
-                  },
-                ]}>
-                <Image
-                  key={`poster-${heroPoster}`}
-                  source={{ uri: heroPoster }}
-                  style={styles.heroPosterImage}
-                  resizeMode="cover"
-                  resizeMethod="resize"
-                  fadeDuration={ANDROID_FADE_DURATION}
-                  onError={() => {
-                    if (rawHeroPoster === hero?.posterUrl) {
-                      setFailedPosterUri(hero.posterUrl);
-                    } else if (rawHeroPoster === hero?.backdropUrl) {
-                      setFailedBackdropUri(hero.backdropUrl);
-                    }
-                  }}
-                />
-              </View>
-            ) : null}
+            <GlowingCapsule
+              label="Retry"
+              icon="refresh"
+              variant="primary"
+              hasTVPreferredFocus={!defaultHero}
+              onPress={handleRefresh}
+            />
           </View>
-        </View>
-      ) : null}
-
-      {/* Error Recovery Banner */}
-      {loadFailed && !isLoading ? (
-        <View style={[styles.errorCard, { marginHorizontal: horizontalPadding }]}>
-          <Ionicons name="cloud-offline-outline" size={28} color={THEME.colors.primary} />
-          <View style={styles.errorCopy}>
-            <Text style={styles.errorTitle}>Could not load catalog feeds</Text>
-            <Text style={styles.errorSubtitle}>
-              Check your network connection or try refreshing.
-            </Text>
-          </View>
-          <GlowingCapsule
-            label="Retry"
-            icon="refresh"
-            variant="primary"
-            hasTVPreferredFocus={!hero}
-            onPress={handleRefresh}
-          />
-        </View>
-      ) : null}
-    </View>
+        ) : null}
+      </View>
+    ),
+    [
+      defaultHero,
+      isLoading,
+      isRefreshing,
+      isWide,
+      isTV,
+      horizontalPadding,
+      handleRefresh,
+      scrollToHero,
+      loadFailed,
+    ]
   );
+
+  const sectionKeyExtractor = useCallback((section: HomeSection) => section.id, []);
 
   const renderHomeSection = useCallback(
     ({ item }: { item: HomeSection }) => {
       if (item.id === 'cw') {
         return (
-          <View style={styles.section}>
-            <RuledEyebrow
-              label="Continue watching"
-              actionLabel="Vault"
-              onActionPress={goVault}
-              style={{ paddingHorizontal: horizontalPadding }}
-            />
-            <FlatList
-              horizontal
-              data={activeContinueWatching}
-              keyExtractor={(hw) =>
-                `cw-${hw.provider}-${hw.mediaId}-${hw.season || 0}-${hw.episode || 0}`
-              }
-              showsHorizontalScrollIndicator={false}
-              removeClippedSubviews={false}
-              initialNumToRender={isWide ? 4 : 3}
-              maxToRenderPerBatch={4}
-              windowSize={3}
-              getItemLayout={getCwItemLayout}
-              contentContainerStyle={{
-                paddingHorizontal: horizontalPadding,
-                gap: cardSpacing,
-                paddingVertical: 4,
-              }}
-              renderItem={({ item: cwItem }) => (
-                <ContinueWatchingCard
-                  item={cwItem}
-                  width={cwCardWidth}
-                  onFocus={() => scheduleHeroPreview(historyToHero(cwItem))}
-                />
-              )}
-            />
-          </View>
+          <ContinueWatchingShelf
+            items={activeContinueWatching}
+            cardWidth={cwCardWidth}
+            cardSpacing={cardSpacing}
+            horizontalPadding={horizontalPadding}
+            isWide={isWide}
+            onPreviewItem={handleCwItemFocus}
+          />
         );
       }
 
@@ -854,7 +993,7 @@ export default function HomeScreen() {
             cardSpacing={cardSpacing}
             horizontalPadding={horizontalPadding}
             isWide={isWide}
-            onPreview={scheduleHeroPreview}
+            onPreviewItem={handleShelfItemFocus}
             eyebrowTag={item.eyebrowTag}
           />
         );
@@ -868,12 +1007,16 @@ export default function HomeScreen() {
       cardSpacing,
       cardWidth,
       cwCardWidth,
-      getCwItemLayout,
-      goVault,
+      handleCwItemFocus,
+      handleShelfItemFocus,
       horizontalPadding,
       isWide,
-      scheduleHeroPreview,
     ]
+  );
+
+  const listContentStyle = useMemo(
+    () => [styles.scrollContent, { paddingBottom: isWide ? 48 : 34 }],
+    [isWide]
   );
 
   return (
@@ -881,11 +1024,11 @@ export default function HomeScreen() {
       <FlatList
         ref={listRef}
         data={homeSections}
-        keyExtractor={(section) => section.id}
+        keyExtractor={sectionKeyExtractor}
         renderItem={renderHomeSection}
         ListHeaderComponent={listHeader}
         style={styles.screen}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: isWide ? 48 : 34 }]}
+        contentContainerStyle={listContentStyle}
         showsVerticalScrollIndicator={false}
         onScroll={handleListScroll}
         scrollEventThrottle={100}

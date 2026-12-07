@@ -4,6 +4,7 @@ import {
   FlatList,
   Image,
   Platform,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -29,6 +30,161 @@ import {
 
 type FilterTab = 'all' | 'completed' | 'active' | 'saved';
 
+interface DownloadRowCardProps {
+  item: DownloadItem;
+  onPlay: (item: DownloadItem) => void;
+  onDelete: (item: DownloadItem) => void;
+}
+
+const DownloadRowCard = React.memo(function DownloadRowCard({
+  item,
+  onPlay,
+  onDelete,
+}: DownloadRowCardProps) {
+  const isCompleted = item.status === 'completed';
+  const isDownloading = item.status === 'downloading';
+  const isPaused = item.status === 'paused';
+  const isFailed = item.status === 'failed';
+  const isQueued = item.status === 'queued';
+
+  const posterSource = item.localPosterUri
+    ? { uri: item.localPosterUri }
+    : item.posterUrl
+      ? { uri: item.posterUrl }
+      : null;
+
+  const displaySize = item.sizeFormatted || formatBytes(item.totalBytes || item.bytesWritten || 0);
+  const barProgress = isCompleted
+    ? 1
+    : isQueued
+      ? 0.08
+      : Math.max(0.02, Math.min(1, (item.progressPercent || 0) / 100));
+
+  const barColor = isCompleted
+    ? THEME.colors.success
+    : isFailed
+      ? THEME.colors.error
+      : isPaused
+        ? THEME.colors.warning
+        : THEME.colors.primary;
+
+  const statusBadge = isCompleted
+    ? { label: 'Ready offline', color: THEME.colors.success, bg: THEME.colors.successMuted }
+    : isDownloading
+      ? {
+          label: `${item.progressPercent || 0}% · ↓`,
+          color: THEME.colors.primary,
+          bg: THEME.colors.surfaceElevated,
+        }
+      : isPaused
+        ? { label: 'Paused', color: THEME.colors.warning, bg: THEME.colors.warningMuted }
+        : isFailed
+          ? { label: 'Failed', color: THEME.colors.error, bg: THEME.colors.errorMuted }
+          : { label: 'Queued', color: THEME.colors.textSecondary, bg: THEME.colors.surfaceElevated };
+
+  return (
+    <LuminousGlassCard tone="tile" style={styles.downloadCard}>
+      <View style={styles.cardTopRow}>
+        <View style={styles.posterContainer}>
+          {posterSource ? (
+            <Image
+              source={posterSource}
+              style={styles.cardPoster}
+              resizeMode="cover"
+              resizeMethod="resize"
+              fadeDuration={Platform.OS === 'android' ? 0 : undefined}
+            />
+          ) : (
+            <View style={[styles.cardPoster, styles.posterFallback]}>
+              <Ionicons name="film-outline" size={22} color={THEME.colors.textMuted} />
+            </View>
+          )}
+        </View>
+
+        <View style={styles.cardInfo}>
+          <View style={styles.titleStatusRow}>
+            <Text numberOfLines={1} style={styles.cardTitle}>
+              {cleanDisplayTitle(item.title)}
+            </Text>
+            <View style={[styles.statusPill, { backgroundColor: statusBadge.bg }]}>
+              <Text style={[styles.statusPillText, { color: statusBadge.color }]}>
+                {statusBadge.label}
+              </Text>
+            </View>
+          </View>
+
+          <Text numberOfLines={1} style={styles.metaText}>
+            {[
+              item.season !== undefined && item.episode !== undefined
+                ? `S${item.season} E${item.episode}`
+                : undefined,
+              item.quality?.toUpperCase(),
+              displaySize,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
+
+          <ScaleProgressBar
+            progress={barProgress}
+            height={3}
+            fillColor={barColor}
+            trackColor={THEME.colors.borderSubtle}
+          />
+
+          <View style={styles.statsActionsRow}>
+            <Text numberOfLines={1} style={styles.speedText}>
+              {isCompleted
+                ? 'Verified local file'
+                : isDownloading
+                  ? `${item.downloadSpeed || 'Active'}${
+                      item.estimatedTimeLeft ? ` · ${item.estimatedTimeLeft}` : ''
+                    }`
+                  : isFailed
+                    ? item.error || 'Mirror expired'
+                    : isPaused
+                      ? 'Paused · Resume download to continue'
+                      : 'Waiting turn in queue'}
+            </Text>
+
+            <View style={styles.cardActions}>
+              {isCompleted ? (
+                <GlowingCapsule
+                  size="sm"
+                  variant="primary"
+                  icon="play"
+                  label="Play"
+                  onPress={() => onPlay(item)}
+                />
+              ) : !isQueued ? (
+                <GlowingCapsule
+                  size="sm"
+                  variant={isFailed ? 'active' : 'default'}
+                  icon={isDownloading ? 'pause' : isFailed ? 'refresh' : 'play'}
+                  label={isDownloading ? 'Pause' : isFailed ? 'Retry' : 'Resume download'}
+                  onPress={() =>
+                    isDownloading
+                      ? downloaderService.pauseDownload(item.id)
+                      : downloaderService.resumeDownload(item.id)
+                  }
+                />
+              ) : null}
+
+              <GlowingCapsule
+                size="sm"
+                variant="ghost"
+                icon="trash-outline"
+                onPress={() => onDelete(item)}
+                accessibilityLabel={`Delete ${item.title}`}
+              />
+            </View>
+          </View>
+        </View>
+      </View>
+    </LuminousGlassCard>
+  );
+});
+
 export default function DownloadsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -40,11 +196,21 @@ export default function DownloadsScreen() {
 
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
   const [freeSpaceBytes, setFreeSpaceBytes] = useState<number>(0);
+  const [refreshing, setRefreshing] = useState(false);
 
   const refreshStorage = useCallback(async () => {
     const space = await downloaderService.getFreeDiskSpace();
     setFreeSpaceBytes(space);
   }, []);
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refreshStorage();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshStorage]);
 
   const hasActiveDownloads = useMemo(
     () => downloads.some((d) => d.status === 'downloading'),
@@ -101,6 +267,19 @@ export default function DownloadsScreen() {
     [downloads]
   );
 
+  const activeOrQueuedDownloads = useMemo(
+    () => downloads.filter((d) => d.status === 'downloading' || d.status === 'queued'),
+    [downloads]
+  );
+  const pausedDownloads = useMemo(
+    () => downloads.filter((d) => d.status === 'paused'),
+    [downloads]
+  );
+  const failedDownloads = useMemo(
+    () => downloads.filter((d) => d.status === 'failed'),
+    [downloads]
+  );
+
   const savedCatalogItems: CatalogItem[] = useMemo(
     () =>
       favorites.map((f) => ({
@@ -114,35 +293,77 @@ export default function DownloadsScreen() {
     [favorites]
   );
 
-  const handlePlay = async (item: DownloadItem) => {
+  const handlePlay = useCallback(async (item: DownloadItem) => {
     await downloaderService.playOffline(item);
-  };
+  }, []);
 
-  const handleDelete = (item: DownloadItem) => {
-    Alert.alert(
-      'Delete from Library',
-      `Remove "${cleanDisplayTitle(item.title)}" from local storage? (${formatBytes(
-        item.bytesWritten || item.totalBytes || 0
-      )})`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            if (item.status === 'completed') {
-              await downloaderService.deleteDownloadedFile(item.id);
-            } else {
-              await downloaderService.cancelDownload(item.id);
-            }
-            await refreshStorage();
+  const handleDelete = useCallback(
+    (item: DownloadItem) => {
+      Alert.alert(
+        'Delete from Library',
+        `Remove "${cleanDisplayTitle(item.title)}" from local storage? (${formatBytes(
+          item.bytesWritten || item.totalBytes || 0
+        )})`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Delete',
+            style: 'destructive',
+            onPress: async () => {
+              if (item.status === 'completed') {
+                await downloaderService.deleteDownloadedFile(item.id);
+              } else {
+                await downloaderService.cancelDownload(item.id);
+              }
+              await refreshStorage();
+            },
           },
-        },
-      ]
-    );
-  };
+        ]
+      );
+    },
+    [refreshStorage]
+  );
 
-  const handleClearCompleted = () => {
+  const handlePauseAll = useCallback(async () => {
+    if (activeOrQueuedDownloads.length === 0) return;
+    const store = useAppStore.getState();
+    const queued = activeOrQueuedDownloads.filter((d) => d.status === 'queued');
+    const active = activeOrQueuedDownloads.filter((d) => d.status === 'downloading');
+    // Pause queued items before active items so pauseDownload's processQueue() doesn't start the next item
+    for (const item of queued) {
+      store.updateDownload(item.id, {
+        status: 'paused',
+        downloadSpeed: undefined,
+        estimatedTimeLeft: undefined,
+      });
+    }
+    for (const item of active) {
+      await downloaderService.pauseDownload(item.id);
+    }
+    await store.persistDownloads();
+  }, [activeOrQueuedDownloads]);
+
+  const handleResumeAll = useCallback(async () => {
+    if (pausedDownloads.length === 0) return;
+    const store = useAppStore.getState();
+    for (const item of pausedDownloads.slice(1)) {
+      store.updateDownload(item.id, { status: 'queued', error: undefined });
+    }
+    await downloaderService.resumeDownload(pausedDownloads[0].id);
+    await store.persistDownloads();
+  }, [pausedDownloads]);
+
+  const handleRetryFailed = useCallback(async () => {
+    if (failedDownloads.length === 0) return;
+    const store = useAppStore.getState();
+    for (const item of failedDownloads.slice(1)) {
+      store.updateDownload(item.id, { status: 'queued', error: undefined });
+    }
+    await downloaderService.resumeDownload(failedDownloads[0].id);
+    await store.persistDownloads();
+  }, [failedDownloads]);
+
+  const handleClearCompleted = useCallback(() => {
     if (completedCount === 0) return;
     Alert.alert(
       'Clear Offline Files',
@@ -163,152 +384,27 @@ export default function DownloadsScreen() {
         },
       ]
     );
-  };
+  }, [completedCount, downloads, refreshStorage]);
 
-  const renderDownloadItem = ({ item }: { item: DownloadItem }) => {
-    const isCompleted = item.status === 'completed';
-    const isDownloading = item.status === 'downloading';
-    const isPaused = item.status === 'paused';
-    const isFailed = item.status === 'failed';
-    const isQueued = item.status === 'queued';
+  const downloadKeyExtractor = useCallback((item: DownloadItem) => item.id, []);
+  const savedKeyExtractor = useCallback(
+    (item: CatalogItem) => `${item.id.provider}_${item.id.value}`,
+    []
+  );
 
-    const posterSource = item.localPosterUri
-      ? { uri: item.localPosterUri }
-      : item.posterUrl
-        ? { uri: item.posterUrl }
-        : null;
+  const renderDownloadItem = useCallback(
+    ({ item }: { item: DownloadItem }) => (
+      <DownloadRowCard item={item} onPlay={handlePlay} onDelete={handleDelete} />
+    ),
+    [handlePlay, handleDelete]
+  );
 
-    const displaySize = item.sizeFormatted || formatBytes(item.totalBytes || item.bytesWritten || 0);
-    const barProgress = isCompleted
-      ? 1
-      : isQueued
-        ? 0.08
-        : Math.max(0.02, Math.min(1, (item.progressPercent || 0) / 100));
-
-    const barColor = isCompleted
-      ? THEME.colors.success
-      : isFailed
-        ? THEME.colors.error
-        : isPaused
-          ? THEME.colors.warning
-          : THEME.colors.primary;
-
-    const statusBadge = isCompleted
-      ? { label: 'Ready offline', color: THEME.colors.success, bg: THEME.colors.successMuted }
-      : isDownloading
-        ? {
-            label: `${item.progressPercent || 0}% · ↓`,
-            color: THEME.colors.primary,
-            bg: THEME.colors.surfaceElevated,
-          }
-        : isPaused
-          ? { label: 'Paused', color: THEME.colors.warning, bg: THEME.colors.warningMuted }
-          : isFailed
-            ? { label: 'Failed', color: THEME.colors.error, bg: THEME.colors.errorMuted }
-            : { label: 'Queued', color: THEME.colors.textSecondary, bg: THEME.colors.surfaceElevated };
-
-    return (
-      <LuminousGlassCard tone="tile" style={styles.downloadCard}>
-        <View style={styles.cardTopRow}>
-          <View style={styles.posterContainer}>
-            {posterSource ? (
-              <Image
-                source={posterSource}
-                style={styles.cardPoster}
-                resizeMode="cover"
-                resizeMethod="resize"
-                fadeDuration={Platform.OS === 'android' ? 0 : undefined}
-              />
-            ) : (
-              <View style={[styles.cardPoster, styles.posterFallback]}>
-                <Ionicons name="film-outline" size={22} color={THEME.colors.textMuted} />
-              </View>
-            )}
-          </View>
-
-          <View style={styles.cardInfo}>
-            <View style={styles.titleStatusRow}>
-              <Text numberOfLines={1} style={styles.cardTitle}>
-                {cleanDisplayTitle(item.title)}
-              </Text>
-              <View style={[styles.statusPill, { backgroundColor: statusBadge.bg }]}>
-                <Text style={[styles.statusPillText, { color: statusBadge.color }]}>
-                  {statusBadge.label}
-                </Text>
-              </View>
-            </View>
-
-            <Text numberOfLines={1} style={styles.metaText}>
-              {[
-                item.season !== undefined && item.episode !== undefined
-                  ? `S${item.season} E${item.episode}`
-                  : undefined,
-                item.quality?.toUpperCase(),
-                displaySize,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </Text>
-
-            <ScaleProgressBar
-              progress={barProgress}
-              height={3}
-              fillColor={barColor}
-              trackColor={THEME.colors.borderSubtle}
-            />
-
-            <View style={styles.statsActionsRow}>
-              <Text numberOfLines={1} style={styles.speedText}>
-                {isCompleted
-                  ? 'Verified local file'
-                  : isDownloading
-                    ? `${item.downloadSpeed || 'Active'}${
-                        item.estimatedTimeLeft ? ` · ${item.estimatedTimeLeft}` : ''
-                      }`
-                    : isFailed
-                      ? item.error || 'Mirror expired'
-                      : isPaused
-                        ? 'Paused · Resume download to continue'
-                        : 'Waiting turn in queue'}
-              </Text>
-
-              <View style={styles.cardActions}>
-                {isCompleted ? (
-                  <GlowingCapsule
-                    size="sm"
-                    variant="primary"
-                    icon="play"
-                    label="Play"
-                    onPress={() => handlePlay(item)}
-                  />
-                ) : !isQueued ? (
-                  <GlowingCapsule
-                    size="sm"
-                    variant={isFailed ? 'active' : 'default'}
-                    icon={isDownloading ? 'pause' : isFailed ? 'refresh' : 'play'}
-                    label={isDownloading ? 'Pause' : isFailed ? 'Retry' : 'Resume download'}
-                    onPress={() =>
-                      isDownloading
-                        ? downloaderService.pauseDownload(item.id)
-                        : downloaderService.resumeDownload(item.id)
-                    }
-                  />
-                ) : null}
-
-                <GlowingCapsule
-                  size="sm"
-                  variant="ghost"
-                  icon="trash-outline"
-                  onPress={() => handleDelete(item)}
-                  accessibilityLabel={`Delete ${item.title}`}
-                />
-              </View>
-            </View>
-          </View>
-        </View>
-      </LuminousGlassCard>
-    );
-  };
+  const renderSavedItem = useCallback(
+    ({ item }: { item: CatalogItem }) => (
+      <MovieCard item={item} width={cardWidth} height={cardHeight} />
+    ),
+    [cardWidth, cardHeight]
+  );
 
   return (
     <View style={[styles.container, { paddingTop: isWide ? 8 : insets.top }]}>
@@ -382,14 +478,65 @@ export default function DownloadsScreen() {
         ))}
       </ScrollView>
 
+      {activeTab !== 'saved' &&
+      (activeOrQueuedDownloads.length > 0 ||
+        pausedDownloads.length > 0 ||
+        failedDownloads.length > 0) ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.bulkScroller}
+          contentContainerStyle={[styles.bulkRow, { paddingHorizontal: horizontalPadding }]}>
+          {activeOrQueuedDownloads.length > 0 ? (
+            <GlowingCapsule
+              size="sm"
+              icon="pause"
+              label={`Pause all (${activeOrQueuedDownloads.length})`}
+              onPress={() => void handlePauseAll()}
+            />
+          ) : null}
+          {pausedDownloads.length > 0 ? (
+            <GlowingCapsule
+              size="sm"
+              variant="primary"
+              icon="play"
+              label={`Resume all (${pausedDownloads.length})`}
+              onPress={() => void handleResumeAll()}
+            />
+          ) : null}
+          {failedDownloads.length > 0 ? (
+            <GlowingCapsule
+              size="sm"
+              variant="active"
+              icon="refresh"
+              label={`Retry failed (${failedDownloads.length})`}
+              onPress={() => void handleRetryFailed()}
+            />
+          ) : null}
+        </ScrollView>
+      ) : null}
+
       {activeTab === 'saved' ? (
         savedCatalogItems.length > 0 ? (
           <FlatList
             key={`library-saved-${numColumns}`}
             data={savedCatalogItems}
-            keyExtractor={(item) => `${item.id.provider}_${item.id.value}`}
+            keyExtractor={savedKeyExtractor}
             numColumns={numColumns}
+            initialNumToRender={numColumns * 2}
+            maxToRenderPerBatch={numColumns * 2}
+            windowSize={isWide ? 3 : 5}
             removeClippedSubviews={!isWide}
+            refreshControl={
+              !Platform.isTV ? (
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={() => void handleRefresh()}
+                  tintColor={THEME.colors.primary}
+                  colors={[THEME.colors.primary]}
+                />
+              ) : undefined
+            }
             ListHeaderComponent={
               <View style={styles.eyebrowPad}>
                 <RuledEyebrow label="Saved to watchlist" />
@@ -397,9 +544,7 @@ export default function DownloadsScreen() {
             }
             columnWrapperStyle={[styles.columnWrapper, { gap: cardSpacing }]}
             contentContainerStyle={[styles.gridContent, { paddingHorizontal: horizontalPadding }]}
-            renderItem={({ item }) => (
-              <MovieCard item={item} width={cardWidth} height={cardHeight} />
-            )}
+            renderItem={renderSavedItem}
           />
         ) : (
           <View style={styles.emptyContainer}>
@@ -419,9 +564,22 @@ export default function DownloadsScreen() {
       ) : filteredDownloads.length > 0 ? (
         <FlatList
           data={filteredDownloads}
-          keyExtractor={(item) => item.id}
+          keyExtractor={downloadKeyExtractor}
           renderItem={renderDownloadItem}
+          initialNumToRender={isWide ? 6 : 8}
+          maxToRenderPerBatch={6}
+          windowSize={isWide ? 4 : 5}
           removeClippedSubviews={!isWide}
+          refreshControl={
+            !Platform.isTV ? (
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => void handleRefresh()}
+                tintColor={THEME.colors.primary}
+                colors={[THEME.colors.primary]}
+              />
+            ) : undefined
+          }
           ListHeaderComponent={
             <View style={styles.eyebrowPad}>
               <RuledEyebrow
@@ -515,6 +673,15 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   tabsRow: {
+    gap: 8,
+    paddingVertical: 2,
+  },
+  bulkScroller: {
+    flexGrow: 0,
+    marginTop: 6,
+    marginBottom: 2,
+  },
+  bulkRow: {
     gap: 8,
     paddingVertical: 2,
   },

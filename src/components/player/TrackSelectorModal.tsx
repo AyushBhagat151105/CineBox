@@ -13,6 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '@/constants/theme';
 import { Release } from '@/types';
+import { parseReleaseTags } from '@/utils';
 import {
   type NativeAudioTrack,
   type NativeSubtitleTrack,
@@ -47,6 +48,56 @@ const RESIZE_MODES: { id: ResizeMode; label: string; desc: string }[] = [
   { id: 'cover', label: 'Fill / Zoom', desc: 'Crop black bars to fill screen' },
   { id: 'stretch', label: 'Stretch', desc: 'Stretch frame to screen edges' },
 ];
+
+interface MirrorTag {
+  label: string;
+  accent?: boolean;
+}
+
+function getMirrorDisplayTags(rel: Release): MirrorTag[] {
+  const combined = `${rel.releaseName || ''} ${rel.filename || ''} ${rel.quality || ''}`;
+  const parsed = parseReleaseTags(combined);
+  const resLabel =
+    rel.resolution >= 2160
+      ? '4K UHD'
+      : rel.resolution >= 1080
+        ? '1080p'
+        : rel.resolution >= 720
+          ? '720p'
+          : rel.resolution >= 480
+            ? '480p'
+            : rel.quality || parsed.resolution;
+  const isHighRes = rel.resolution >= 1080 || resLabel === '4K UHD' || resLabel === '1080p';
+
+  const tags: MirrorTag[] = [{ label: resLabel, accent: resLabel === '4K UHD' }];
+
+  if (/\b(DOVI|DV|DOLBY[\s._-]?VISION)\b/i.test(combined)) {
+    tags.push({ label: 'Dolby Vision', accent: true });
+  } else if (/\bHDR10\+/i.test(combined) || /HDR10PLUS/i.test(combined)) {
+    tags.push({ label: 'HDR10+', accent: true });
+  } else if (/\bHDR(?:10)?\b/i.test(combined) || /\b10[\s._-]?BIT\b/i.test(combined)) {
+    tags.push({ label: 'HDR', accent: true });
+  }
+
+  if (/\bREMUX\b/i.test(combined)) {
+    tags.push({ label: 'REMUX', accent: true });
+  }
+  if (isHighRes && /\bIMAX\b/i.test(combined)) {
+    tags.push({ label: 'IMAX', accent: true });
+  }
+  if (parsed.codec) {
+    tags.push({ label: parsed.codec });
+  }
+  if (parsed.audio) {
+    tags.push({ label: parsed.audio });
+  }
+  if (rel.size) {
+    tags.push({ label: rel.size });
+  }
+  tags.push({ label: rel.provider === 'fourkhdhub' ? '4KHDHub' : 'HDHub4u' });
+
+  return tags;
+}
 
 export const TrackSelectorModal: React.FC<TrackSelectorModalProps> = ({
   visible,
@@ -327,6 +378,7 @@ export const TrackSelectorModal: React.FC<TrackSelectorModalProps> = ({
                     activeReleaseName === rel.filename;
                   const isSwitching = switchingRelease === rel.filename;
                   const focused = focusedKey === `rel_${idx}`;
+                  const mirrorTags = getMirrorDisplayTags(rel);
                   return (
                     <Pressable
                       key={key}
@@ -345,14 +397,19 @@ export const TrackSelectorModal: React.FC<TrackSelectorModalProps> = ({
                           {rel.filename}
                         </Text>
                         <View style={styles.badgesRow}>
-                          <View style={styles.metaPill}>
-                            <Text style={styles.metaPillText}>{rel.quality}</Text>
-                          </View>
-                          {rel.size ? (
-                            <View style={styles.metaPill}>
-                              <Text style={styles.metaPillText}>{rel.size}</Text>
+                          {mirrorTags.map((tag, tagIdx) => (
+                            <View
+                              key={`${tag.label}_${tagIdx}`}
+                              style={[styles.metaPill, tag.accent && styles.accentPill]}>
+                              <Text
+                                style={[
+                                  styles.metaPillText,
+                                  tag.accent && styles.accentPillText,
+                                ]}>
+                                {tag.label}
+                              </Text>
                             </View>
-                          ) : null}
+                          ))}
                         </View>
                       </View>
                       {isSwitching ? (
@@ -557,6 +614,13 @@ const styles = StyleSheet.create({
     color: THEME.colors.textSecondary,
     fontSize: 11,
     fontWeight: '600',
+  },
+  accentPill: {
+    borderColor: THEME.colors.primary,
+    backgroundColor: THEME.colors.capsuleFillActive,
+  },
+  accentPillText: {
+    color: THEME.colors.primary,
   },
   warnPill: {
     backgroundColor: THEME.colors.errorMuted,
