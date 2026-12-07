@@ -12,11 +12,36 @@ import {
 
 export type { PreferredPlayer, PreferredQuality };
 
+export interface DownloadProgressState {
+  bytesWritten: number;
+  totalBytes: number;
+  progressPercent: number;
+  downloadSpeed?: string;
+  estimatedTimeLeft?: string;
+}
+
+function isSameWatchHistoryEntry(
+  h: WatchHistoryItem,
+  mediaId: string,
+  season?: number,
+  episode?: number
+): boolean {
+  if (h.mediaId !== mediaId) return false;
+  if (episode !== undefined) {
+    return (
+      h.episode === episode &&
+      (season === undefined ? h.season === undefined : h.season === season)
+    );
+  }
+  return true;
+}
+
 interface AppState {
   watchHistory: WatchHistoryItem[];
   favorites: FavoriteItem[];
   searchHistory: SearchHistoryItem[];
   downloads: DownloadItem[];
+  downloadProgress: Record<string, DownloadProgressState>;
   preferredQuality: PreferredQuality;
   preferredLanguage: string;
   preferredPlayer: PreferredPlayer;
@@ -43,6 +68,8 @@ interface AppState {
   clearSearchHistory: () => Promise<void>;
   addDownload: (item: DownloadItem) => Promise<void>;
   updateDownload: (id: string, updates: Partial<DownloadItem>) => void;
+  updateDownloadProgress: (id: string, progress: DownloadProgressState) => void;
+  clearDownloadProgress: (id: string) => void;
   persistDownloads: () => Promise<void>;
   removeDownload: (id: string) => Promise<void>;
   clearCompletedDownloads: () => Promise<void>;
@@ -54,6 +81,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   favorites: [],
   searchHistory: [],
   downloads: [],
+  downloadProgress: {},
   preferredQuality: 'Auto',
   preferredLanguage: 'Hindi',
   preferredPlayer: 'builtin',
@@ -119,6 +147,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         favorites: favsJson ? JSON.parse(favsJson) : [],
         searchHistory: searchJson ? JSON.parse(searchJson) : [],
         downloads: sanitizedDownloads,
+        downloadProgress: {},
         skipSeconds: skipStr ? parseInt(skipStr, 10) : 10,
         preferredPlayer: normalizedPlayer,
         preferredQuality: (qualityStr as PreferredQuality) || 'Auto',
@@ -195,24 +224,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   getProgress: (mediaId: string, season?: number, episode?: number) => {
-    const history = get().watchHistory;
-    if (season !== undefined && episode !== undefined) {
-      return history.find(
-        (h) => h.mediaId === mediaId && h.season === season && h.episode === episode
-      );
-    }
-    return history.find((h) => h.mediaId === mediaId);
+    return get().watchHistory.find((h) => isSameWatchHistoryEntry(h, mediaId, season, episode));
   },
 
   removeFromHistory: async (mediaId: string, season?: number, episode?: number) => {
     const current = get().watchHistory;
-    const filtered = current.filter((h) => {
-      if (h.mediaId !== mediaId) return true;
-      if (season !== undefined && episode !== undefined) {
-        return !(h.season === season && h.episode === episode);
-      }
-      return false;
-    });
+    const filtered = current.filter((h) => !isSameWatchHistoryEntry(h, mediaId, season, episode));
 
     set({ watchHistory: filtered });
     await AsyncStorage.setItem('@cinebox_history', JSON.stringify(filtered));
@@ -220,14 +237,10 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   saveProgress: async (item) => {
     const current = get().watchHistory;
-    // Match either exact episode or the movie
-    const filtered = current.filter((h) => {
-      if (h.mediaId !== item.mediaId) return true;
-      if (item.season !== undefined && item.episode !== undefined) {
-        return !(h.season === item.season && h.episode === item.episode);
-      }
-      return false;
-    });
+    // Match either exact episode (including single-season series where season is undefined) or the movie
+    const filtered = current.filter(
+      (h) => !isSameWatchHistoryEntry(h, item.mediaId, item.season, item.episode)
+    );
 
     const isDone =
       item.completed ??
@@ -281,8 +294,27 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   updateDownload: (id: string, updates: Partial<DownloadItem>) => {
     const current = get().downloads;
+    if (!current.some((d) => d.id === id)) return;
     const updated = current.map((d) => (d.id === id ? { ...d, ...updates } : d));
     set({ downloads: updated });
+  },
+
+  updateDownloadProgress: (id: string, progress: DownloadProgressState) => {
+    set((state) => ({
+      downloadProgress: {
+        ...state.downloadProgress,
+        [id]: progress,
+      },
+    }));
+  },
+
+  clearDownloadProgress: (id: string) => {
+    set((state) => {
+      if (!(id in state.downloadProgress)) return state;
+      const next = { ...state.downloadProgress };
+      delete next[id];
+      return { downloadProgress: next };
+    });
   },
 
   persistDownloads: async () => {
@@ -293,14 +325,30 @@ export const useAppStore = create<AppState>((set, get) => ({
   removeDownload: async (id: string) => {
     const current = get().downloads;
     const updated = current.filter((d) => d.id !== id);
-    set({ downloads: updated });
+    const prevProgress = get().downloadProgress;
+    if (id in prevProgress) {
+      const nextProgress = { ...prevProgress };
+      delete nextProgress[id];
+      set({ downloads: updated, downloadProgress: nextProgress });
+    } else {
+      set({ downloads: updated });
+    }
     await AsyncStorage.setItem('@cinebox_downloads', JSON.stringify(updated));
   },
 
   clearCompletedDownloads: async () => {
     const current = get().downloads;
+    const removedIds = new Set(current.filter((d) => d.status === 'completed').map((d) => d.id));
     const updated = current.filter((d) => d.status !== 'completed');
-    set({ downloads: updated });
+    const prevProgress = get().downloadProgress;
+    let nextProgress: Record<string, DownloadProgressState> | null = null;
+    for (const id of removedIds) {
+      if (id in prevProgress) {
+        if (!nextProgress) nextProgress = { ...prevProgress };
+        delete nextProgress[id];
+      }
+    }
+    set(nextProgress ? { downloads: updated, downloadProgress: nextProgress } : { downloads: updated });
     await AsyncStorage.setItem('@cinebox_downloads', JSON.stringify(updated));
   },
 
