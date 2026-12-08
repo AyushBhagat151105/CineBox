@@ -14,6 +14,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v2.3.1] - 2026-12-08
+
+### Added
+- **Cancelable Stream Resolution & Live Progress**: Added `AbortController` cancellation and per-mirror status updates (`onStatus`) across `AggregatorService.resolveWithFallback`, `DetailsScreen`, and `PlayerScreen`.
+- **Cross-Provider Mirror Preservation**: Preserved merged `providerIds` across deduplicated search/discover items so `DetailsScreen` can fetch releases from all matched providers concurrently.
+- **Library Queue Controls**: Added pull-to-refresh, Pause All, Resume All, and Retry Failed actions in `DownloadsScreen`, plus TV-focusable Remove controls on `ContinueWatchingCard` and Next Episode continuation prompts when an episode finishes.
+
+### Changed
+- **Native 4K Buffering & HTTP Range Stability**: Updated `DefaultLoadControl` to prioritize time thresholds (`setPrioritizeTimeOverSizeThresholds(true)`) with tuned low-memory/standard buffer targets and shorter back buffers, reduced `RingPrefetchReader` worker/slot pressure, added transient range-slot retries, capped `allowLinearSkip` at 2 MB, and aligned `probeStream` onto `streamClient` (`HTTP_1_1`).
+- **Home Cold-Start & Resolver Latency**: Decoupled Cinemeta/Pingora matching from slower HTML category scrapes, added in-flight deduplication and `@cinebox_home_feeds_v1` stale-while-revalidate caching, routed provider HTML fetches through IPv4-first OkHttp (`fetchHtmlText`), added a 3.5s grace timeout once a seekable mirror is verified, and bounded `PageHtmlCache` and `TrailerService` caches (with 24h negative caching).
+- **UI Rendering & Startup Performance**: Removed unused `SpaceMono` font blocking, gated `AnimatedSplashOverlay` on store hydration (`isLoaded`), isolated volatile 400ms download progress into `useAppStore.downloadProgress` to stop global card re-renders, removed `<Image key={uri}>` remounts and inline `onFocus` closures, isolated `HeroShowcase` and `GestureFeedbackOverlay`, virtualized `DetailsScreen` episode/release lists, and skipped redundant `setDisplayPositionSec` updates while the player HUD is hidden.
+- **Build & APK Hygiene**: Disabled unused GIF Fresco support (`expo.gif.enabled=false`).
+
+### Fixed
+- **3-Button Android Navigation Bar Overlap**: Respected `useSafeAreaInsets().bottom` in `app/(tabs)/_layout.tsx` so the bottom tab bar clears Android system navigation buttons under edge-to-edge mode.
+- **TV D-Pad Timeline Scrubbing**: Checked `R.id.react_test_id` instead of `View.tag` in `MainActivity.kt` so `testID="cinebox-player-timeline"` intercepts D-Pad Left/Right scrubbing.
+- **Player Exit Audio Leak & PiP Race**: Paused/released playback immediately on Back/hardware back and guarded `AppState` auto-pause during PiP entry.
+- **HTTP 200 Sub-Slot Corruption & History Key Wipes**: Rejected non-206 responses on `seq > 0` range slots before writing bytes, and fixed `useAppStore` watch-history matching when `season` is undefined on single-season series.
+- **Details, Discover, Search & Favorites Edge Cases**: Reset stale `DetailsScreen` params, fixed 480p/720p IMAX false positives, stopped `DiscoverScreen` duplicate-page `onEndReached` loops, added Search debounce pending feedback, and fixed `Favorites` wide-layout padding and back navigation.
+
+---
+
 ## [v2.3.0] - 2026-12-06
 
 ### Added
