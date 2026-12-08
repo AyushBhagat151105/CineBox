@@ -2,12 +2,15 @@ import React from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TVSidebar } from '@/components';
 import { THEME } from '@/constants/theme';
 import { useResponsiveLayout } from '@/utils/responsive';
 
 export default function TabLayout() {
   const { isWide } = useResponsiveLayout();
+  const insets = useSafeAreaInsets();
+  const bottomInset = Platform.OS === 'ios' ? Math.max(insets.bottom, 20) : insets.bottom;
 
   return (
     <View style={styles.rootContainer}>
@@ -26,8 +29,8 @@ export default function TabLayout() {
                   backgroundColor: THEME.colors.tile,
                   borderTopColor: THEME.colors.border,
                   borderTopWidth: 1,
-                  height: Platform.OS === 'ios' ? 86 : 64,
-                  paddingBottom: Platform.OS === 'ios' ? 26 : 9,
+                  height: 60 + bottomInset,
+                  paddingBottom: 8 + bottomInset,
                   paddingTop: 8,
                 },
             tabBarLabelStyle: {
