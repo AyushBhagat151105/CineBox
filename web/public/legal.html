@@ -6,96 +6,25 @@
   <title>CineBox — Non-Hosting Statement & Legal Disclaimer</title>
   <meta name="description" content="Legal terms, non-hosting disclaimer, and open-source licensing information for the CineBox application." />
   <link rel="canonical" href="https://cine-box-aggregator.vercel.app/legal.html" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="icon" type="image/png" href="/assets/cinebox-icon.png" />
   <meta property="og:title" content="CineBox — Non-Hosting Statement & Legal Disclaimer" />
   <meta property="og:description" content="Legal terms, non-hosting disclaimer, and open-source licensing information for the CineBox application." />
   <meta property="og:image" content="https://cine-box-aggregator.vercel.app/assets/og-image.png" />
-  <meta name="theme-color" content="#08080c" />
+  <meta name="theme-color" content="#171a20" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:ital,wght@0,400..900;1,400..900&display=swap" rel="stylesheet">
-  <style>
-    :root {
-      --bg: #08080c;
-      --surface: #12121a;
-      --ink: #f8f8fc;
-      --muted: #a8a8b8;
-      --accent: #e50914;
-      --font: 'Schibsted Grotesk', system-ui, sans-serif;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      background: var(--bg);
-      color: var(--ink);
-      font-family: var(--font);
-      line-height: 1.6;
-      padding: clamp(2rem, 5vw, 4rem) clamp(1.5rem, 4vw, 3rem);
-      max-width: 860px;
-      margin: 0 auto;
-    }
-    a { color: var(--ink); text-decoration: underline; text-underline-offset: 0.2em; }
-    a:hover { color: var(--accent); }
-    .back-link {
-      display: inline-block;
-      margin-bottom: 2.5rem;
-      font-size: 0.95rem;
-      font-weight: 700;
-      color: var(--muted);
-      text-decoration: none;
-    }
-    .back-link:hover { color: var(--ink); }
-    h1 {
-      font-size: clamp(2rem, 4vw, 3.2rem);
-      font-weight: 900;
-      letter-spacing: -0.04em;
-      line-height: 1.05;
-      margin-bottom: 1.5rem;
-    }
-    .badge {
-      display: inline-block;
-      background: var(--surface);
-      color: var(--muted);
-      font-size: 0.85rem;
-      padding: 0.25rem 0.65rem;
-      margin-bottom: 2rem;
-    }
-    section {
-      margin-top: 2.5rem;
-      border-top: 1px solid var(--surface);
-      padding-top: 1.5rem;
-    }
-    h2 {
-      font-size: 1.35rem;
-      font-weight: 800;
-      letter-spacing: -0.02em;
-      margin-bottom: 0.75rem;
-    }
-    p {
-      color: var(--muted);
-      font-size: 1.05rem;
-      margin-bottom: 1rem;
-    }
-    ul {
-      color: var(--muted);
-      margin-left: 1.5rem;
-      margin-bottom: 1rem;
-      font-size: 1.05rem;
-    }
-    li { margin-bottom: 0.5rem; }
-    strong { color: var(--ink); }
-    footer {
-      margin-top: 4rem;
-      padding-top: 2rem;
-      border-top: 1px solid var(--surface);
-      font-size: 0.85rem;
-      color: var(--muted);
-    }
-  </style>
+  <link href="https://fonts.googleapis.com/css2?family=Caladea:wght@400;700&family=Cantarell:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/legal.css" />
 </head>
 <body>
-  <a href="/" class="back-link">← Return to CineBox</a>
-  <span class="badge">Legal, DMCA & Content Policy</span>
-  <h1>Non-Hosting & Copyright Disclaimer</h1>
+  <div class="wrap">
+    <header class="site-head">
+      <a class="brand" href="/"><img src="/assets/brand-mark.svg" alt="" width="30" height="30" /><span>CineBox</span></a>
+      <a href="/" class="back-link">← Return to CineBox</a>
+    </header>
+    <span class="eyebrow">Legal, DMCA &amp; Content Policy</span>
+    <h1>Non-Hosting &amp; Copyright Disclaimer</h1>
 
   <section>
     <h2>1. Non-Hosting Statement</h2>
@@ -113,7 +42,7 @@
       All video stream endpoints, file manifests, and media resources indexed or resolved by CineBox are hosted on external, unaffiliated third-party servers and content delivery networks. CineBox has no affiliation with, ownership of, or operational control over any third-party hosts or the digital media they store.
     </p>
     <p>
-      Playback functionality within CineBox is delegated directly to independent third-party media players (such as VideoLAN VLC) through operating system intents. Any data transfer occurs directly between the end user's device and the third-party server hosting the file.
+      Playback functionality within CineBox runs in the built-in Media3 player with an FFmpeg decoder, or is delegated to independent third-party media players (such as VideoLAN VLC, MX Player, or mpv) through operating system intents when the user chooses them. Any data transfer occurs directly between the end user's device and the third-party server hosting the file.
     </p>
   </section>
 
@@ -140,5 +69,6 @@
   <footer>
     CineBox Open-Source Project · Dual-licensed Apache 2.0 / MIT.
   </footer>
+  </div>
 </body>
 </html>

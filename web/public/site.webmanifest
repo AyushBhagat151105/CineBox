@@ -1,17 +1,23 @@
 {
-  "name": "CineBox",
+  "name": "CineBox — Private Screening Room",
   "short_name": "CineBox",
-  "description": "Open-Source Cinematic Streaming for Android & TV with Native VLC Architecture",
+  "description": "Open-source private screening room for Android and Google TV. 60fps Media3 + FFmpeg player, 4K HDR, offline vault, no account, no telemetry.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#08080c",
-  "theme_color": "#08080c",
+  "background_color": "#171a20",
+  "theme_color": "#171a20",
   "icons": [
     {
       "src": "/assets/cinebox-icon.png",
-      "sizes": "512x512",
+      "sizes": "1024x1024",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/cinebox-icon.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

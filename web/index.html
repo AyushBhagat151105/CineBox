@@ -3,51 +3,49 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>CineBox — Open-Source Cinematic Streaming for Android & TV</title>
-    <meta name="description" content="Open-source 4K HDR streaming with hardware-accelerated VLC playback on Android, Android TV, and FireStick. No transcoding, zero telemetry, pure cinema." />
-    <meta name="keywords" content="CineBox, streaming apk, open source streaming, android tv streaming, firestick 4k hdr, vlc player android, stremio alternative, cloudstream alternative, moviebox" />
+    <title>CineBox — The Print That Plays | 4K Streaming for Android &amp; Google TV</title>
+    <meta name="description" content="A private screening room for Android and Google TV. CineBox checks every release, verifies the stream, and plays 4K HDR with DTS-HD and Dolby Atmos in a 60fps Media3 + FFmpeg player. Open source. No account. No telemetry." />
+    <meta name="keywords" content="CineBox, open source streaming, Android TV streaming, Google TV streaming, Fire TV streaming, 4K HDR, Media3, FFmpeg player, DTS-HD, TrueHD, offline vault, HDHub4u, 4KHDHub" />
     <meta name="author" content="Ayush Bhagat" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="color-scheme" content="dark" />
 
-    <!-- Canonical URL -->
     <link rel="canonical" href="https://cine-box-aggregator.vercel.app/" />
 
-    <!-- Favicon & PWA Icons -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" href="/assets/cinebox-icon.png" />
     <link rel="apple-touch-icon" href="/assets/cinebox-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
-    <meta name="theme-color" content="#08080c" />
+    <meta name="theme-color" content="#171a20" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
-    <!-- Open Graph (Facebook, Discord, Telegram, WhatsApp) -->
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://cine-box-aggregator.vercel.app/" />
     <meta property="og:site_name" content="CineBox" />
-    <meta property="og:title" content="CineBox — Open-Source Cinematic Streaming for Android & TV" />
-    <meta property="og:description" content="Open-source 4K HDR streaming with hardware-accelerated VLC playback on Android, Android TV, and FireStick. No transcoding, zero telemetry, pure cinema." />
+    <meta property="og:title" content="CineBox — The Print That Plays" />
+    <meta property="og:description" content="A private screening room for Android and Google TV. Every release checked. The print that plays, in 4K HDR with theater audio." />
     <meta property="og:image" content="https://cine-box-aggregator.vercel.app/assets/og-image.png" />
     <meta property="og:image:secure_url" content="https://cine-box-aggregator.vercel.app/assets/og-image.png" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="CineBox 4K HDR Streaming on Android TV and Mobile" />
+    <meta property="og:image:alt" content="CineBox private screening room" />
     <meta property="og:locale" content="en_US" />
 
-    <!-- Twitter / X Cards -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:url" content="https://cine-box-aggregator.vercel.app/" />
-    <meta name="twitter:title" content="CineBox — Open-Source Cinematic Streaming for Android & TV" />
-    <meta name="twitter:description" content="Open-source 4K HDR streaming with hardware-accelerated VLC playback on Android, Android TV, and FireStick. No transcoding, zero telemetry, pure cinema." />
+    <meta name="twitter:title" content="CineBox — The Print That Plays" />
+    <meta name="twitter:description" content="A private screening room for Android and Google TV. Every release checked. The print that plays, in 4K HDR with theater audio." />
     <meta name="twitter:image" content="https://cine-box-aggregator.vercel.app/assets/og-image.png" />
-    <meta name="twitter:image:alt" content="CineBox 4K HDR Streaming on Android TV and Mobile" />
+    <meta name="twitter:image:alt" content="CineBox private screening room" />
 
-    <!-- Fonts: Schibsted Grotesk & JetBrains Mono -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Caladea:wght@400;700&family=Cantarell:wght@400;600;700&display=swap" rel="stylesheet" />
 
-    <!-- Structured Data (JSON-LD) for Google Rich Snippets -->
+    <link rel="preload" as="image" type="image/webp" href="/assets/stills/projector-2400.webp" imagesrcset="/assets/stills/projector-1000.webp 1000w, /assets/stills/projector-2400.webp 2400w" imagesizes="100vw" />
+
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -57,19 +55,19 @@
           "@id": "https://cine-box-aggregator.vercel.app/#software",
           "name": "CineBox",
           "url": "https://cine-box-aggregator.vercel.app/",
-          "description": "Open-source 4K HDR streaming application with hardware-accelerated native VLC playback for Android, Android TV, and Amazon FireStick.",
+          "description": "Open-source private screening room for Android, Android TV, Google TV, and Fire OS with a 60fps Media3 + FFmpeg player, federated catalog aggregation, and an offline vault.",
           "applicationCategory": "MultimediaApplication",
-          "operatingSystem": "Android 5.0+, Android TV, Fire OS",
-          "softwareVersion": "2.0.1",
-          "fileSize": "65MB",
+          "operatingSystem": "Android 5.0+, Android TV, Google TV, Fire OS",
+          "softwareVersion": "2.3.1",
+          "fileSize": "65 MB",
           "license": "https://github.com/AyushBhagat151105/CineBox/blob/main/LICENSE",
           "offers": {
             "@type": "Offer",
             "price": "0",
             "priceCurrency": "USD"
           },
-          "downloadUrl": "https://github.com/AyushBhagat151105/CineBox/releases/download/v2.0.1/CineBox-v2.0.1.apk",
-          "requirements": "VLC for Android",
+          "downloadUrl": "https://github.com/AyushBhagat151105/CineBox/releases/download/v2.3.1/CineBox-v2.3.1.apk",
+          "requirements": "Android 5.0+. VLC or another external player is optional.",
           "author": {
             "@type": "Person",
             "name": "Ayush Bhagat",
@@ -81,7 +79,7 @@
           "@id": "https://cine-box-aggregator.vercel.app/#website",
           "url": "https://cine-box-aggregator.vercel.app/",
           "name": "CineBox",
-          "description": "Open-Source Cinematic Streaming for Android & TV",
+          "description": "Private screening room. Open-source 4K streaming for Android and Google TV.",
           "inLanguage": "en-US"
         },
         {
@@ -90,26 +88,26 @@
           "mainEntity": [
             {
               "@type": "Question",
-              "name": "How do I install CineBox on Amazon Fire TV Stick?",
+              "name": "How do I install CineBox on a Fire TV Stick?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "Sideload the universal APK via Downloader app or ADB. Because CineBox bundles both 32-bit (armeabi-v7a) and 64-bit (arm64-v8a) binaries into a single universal APK under 65MB, it installs natively on Fire TV Stick Lite, 4K Max, and Cube without needing separate architectures."
+                "text": "Use Downloader or ADB with the universal APK. CineBox ships one APK with 32-bit and 64-bit binaries. Install Downloader on the Fire TV, enter the latest release URL, and open the APK. ADB works too: adb install CineBox-v2.3.1.apk."
               }
             },
             {
               "@type": "Question",
-              "name": "Why does CineBox use native VLC for Android instead of an internal player?",
+              "name": "Does CineBox play DTS-HD and TrueHD?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "By dispatching video streams directly to org.videolan.vlc with custom intent extras, CineBox achieves true zero-transcoding 4K HDR10 playback, uncompressed Dolby Atmos passthrough, and direct multi-track subtitle switching with hardware acceleration."
+                "text": "Yes, through the built-in Media3 + Jellyfin FFmpeg player. The native player handles DTS, DTS-HD, TrueHD, AC-3, E-AC-3, FLAC, and Opus. VLC, MX Player, Just Player, and mpv remain one tap away."
               }
             },
             {
               "@type": "Question",
-              "name": "How do in-app updates work without the Google Play Store?",
+              "name": "How do in-app updates work without the Play Store?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "When a new release is published, the in-app OTA service downloads the binary, checks cache integrity to prevent duplicate downloads, and triggers the Android Package Installer via REQUEST_INSTALL_PACKAGES with zero ad spam."
+                "text": "On launch or from Settings, CineBox checks the latest GitHub release, downloads the APK, verifies its size and SHA-256, and opens the Android package installer."
               }
             },
             {
@@ -117,23 +115,23 @@
               "name": "Is CineBox free and open source?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "Dual-licensed under Apache 2.0 and MIT. Pure open source. There are no paid tiers, no mandatory accounts, no telemetry tracking, and no hidden subscriptions."
+                "text": "Yes. Dual-licensed under Apache 2.0 and MIT. There are no paid tiers, no mandatory account, no telemetry, and no analytics."
               }
             },
             {
               "@type": "Question",
-              "name": "Does CineBox support low-spec 1GB RAM TV sticks?",
+              "name": "Does CineBox run on a 1GB Fire TV Stick?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "On television devices, heavy YouTube iframes and background animations are automatically suppressed, keeping idle memory footprint under 90MB on budget 1GB streaming sticks."
+                "text": "Yes. Leanback mode suppresses heavy background views, uses native focus rings, and keeps idle memory under 90MB on budget 1GB sticks."
               }
             },
             {
               "@type": "Question",
-              "name": "What is CineBox's copyright and DMCA content policy?",
+              "name": "What is CineBox's copyright and DMCA policy?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "CineBox operates exclusively as a client-side search crawler and metadata indexing interface. Zero video streams are stored on our servers. All indexed links point to public third-party services, and DMCA takedown requests must be directed to the third-party hosts originating the files."
+                "text": "CineBox is a client-side indexer and player. It does not host, upload, store, or broadcast media. Links point to public third-party services, and DMCA requests must go to the hosts that originate the files."
               }
             }
           ]
@@ -142,8 +140,493 @@
     }
     </script>
   </head>
-  <body class="js">
-    <div id="app"></div>
+
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header" data-header>
+      <div class="wrap site-header__inner">
+        <a class="brand" href="#top" aria-label="CineBox home">
+          <img class="brand__mark" src="/assets/brand-mark.svg" width="30" height="30" alt="" />
+          <span class="brand__name">CineBox</span>
+        </a>
+
+        <nav class="site-nav" aria-label="Sections">
+          <a href="#print">The Print</a>
+          <a href="#player">The Player</a>
+          <a href="#room">The Room</a>
+          <a href="#vault">The Vault</a>
+          <a href="#install">Install</a>
+        </nav>
+
+        <a class="button button--gold button--header" data-download href="https://github.com/AyushBhagat151105/CineBox/releases/download/v2.3.1/CineBox-v2.3.1.apk">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor"/></svg>
+          <span>Download APK</span>
+        </a>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero" id="top" aria-labelledby="hero-title">
+        <div class="hero__media" aria-hidden="true">
+          <picture>
+            <source media="(max-width: 700px)" srcset="/assets/stills/projector-1000.webp" />
+            <img src="/assets/stills/projector-2400.webp" alt="A projectionist threading a 35mm projector in a theatre booth, 1958" width="2400" height="1629" fetchpriority="high" decoding="async" />
+          </picture>
+        </div>
+        <div class="hero__scrim" aria-hidden="true"></div>
+
+        <div class="wrap hero__inner">
+          <div class="hero__copy">
+            <p class="eyebrow" data-rise style="--i: 0">Private screening room <span class="eyebrow__sep">·</span> Android &amp; Google TV</p>
+            <h1 id="hero-title" data-rise style="--i: 1">The print<br />that plays<span class="cue-dot">.</span></h1>
+            <p class="hero__lede" data-rise style="--i: 2">CineBox checks every release, keeps the print that actually streams, and opens it in a 60fps player built for 4K HDR and theater audio. Open source. No account. No telemetry.</p>
+
+            <div class="hero__actions" data-rise style="--i: 3">
+              <a class="button button--gold" data-download href="https://github.com/AyushBhagat151105/CineBox/releases/download/v2.3.1/CineBox-v2.3.1.apk">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor"/></svg>
+                <span>Download the APK</span>
+              </a>
+              <a class="quiet-link" href="https://github.com/AyushBhagat151105/CineBox" target="_blank" rel="noopener noreferrer">
+                Read the source
+                <svg class="icon icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </a>
+            </div>
+
+            <ul class="spec-row" data-rise style="--i: 4" aria-label="Release facts">
+              <li data-version>v2.3.1</li>
+              <li>65 MB</li>
+              <li>Android 5.0+</li>
+              <li>No account</li>
+            </ul>
+          </div>
+
+          <aside class="print-label" data-rise style="--i: 4" aria-label="Now showing">
+            <div class="print-label__top">
+              <span>Now showing</span>
+              <span class="cue-dot cue-dot--small" aria-hidden="true"></span>
+            </div>
+            <h2 class="print-label__title">Dune: Part Two</h2>
+            <p class="print-label__meta">2024 · 2h 46m · IMDb 8.6</p>
+            <div class="print-label__rule" aria-hidden="true"></div>
+            <div class="print-label__bottom">
+              <span class="pill pill--dark">4K UHD</span>
+              <span class="print-label__status"><span class="status-dot"></span>206 Seekable</span>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <section class="section section--print" id="print" aria-labelledby="print-title">
+        <div class="wrap">
+          <header class="section-head">
+            <div>
+              <p class="section-index" data-reveal>01 / The Print</p>
+              <h2 id="print-title" data-reveal>A dead link<br />is not a stream.</h2>
+            </div>
+            <p data-reveal>Most catalogues stop at the search result. CineBox opens every release, probes the byte range, reads the audio track, and only then offers you the print. If it does not play, it does not appear.</p>
+          </header>
+
+          <div class="inspector" data-reveal data-inspector>
+            <div class="inspector__bar">
+              <div class="inspector__tabs" role="tablist" aria-label="Choose a film">
+                <button class="tab is-active" role="tab" aria-selected="true" data-print="dune">Dune: Part Two</button>
+                <button class="tab" role="tab" aria-selected="false" data-print="interstellar">Interstellar</button>
+                <button class="tab" role="tab" aria-selected="false" data-print="metropolis">Metropolis</button>
+              </div>
+              <span class="inspector__readout" data-readout aria-live="polite">4 prints · 2 verified</span>
+            </div>
+
+            <div class="inspector__stage">
+              <figure class="inspector__still">
+                <img data-still src="/assets/stills/dunes-2400.webp" alt="Warm desert dunes at golden hour" width="2400" height="1600" loading="lazy" decoding="async" />
+                <figcaption>
+                  <span class="inspector__film" data-film-title>Dune: Part Two</span>
+                  <span class="inspector__film-meta" data-film-meta>2024 · 2h 46m · IMDb 8.6</span>
+                </figcaption>
+              </figure>
+
+              <div class="inspector__panel">
+                <div class="inspector__panel-head">
+                  <span>Available prints</span>
+                  <span data-print-count>4 found</span>
+                </div>
+                <ul class="release-list" data-release-list>
+                  <li class="release is-live">
+                    <div class="release__main">
+                      <span class="release__file">Dune.Part.Two.2024.2160p.IMAX.Hybrid.DV.HDR10Plus.Atmos.TrueHD.7.1.DUAL-4KHDHub</span>
+                      <span class="release__badges"><span class="release__badge">4K UHD</span><span class="release__badge">HDR10+</span><span class="release__badge">Atmos 7.1</span></span>
+                    </div>
+                    <div class="release__side"><span class="release__size">26.31 GB</span><span class="release__status">206 Seekable</span></div>
+                  </li>
+                  <li class="release is-dead">
+                    <div class="release__main">
+                      <span class="release__file">Dune.Part.Two.2024.2160p.WEB-DL.HEVC.10Bit.DDP5.1.Hindi.English-HDHub4u</span>
+                      <span class="release__badges"><span class="release__badge">4K UHD</span><span class="release__badge">HDR10</span><span class="release__badge">DDP 5.1</span></span>
+                    </div>
+                    <div class="release__side"><span class="release__size">14.20 GB</span><span class="release__status">Dead</span></div>
+                  </li>
+                  <li class="release is-live">
+                    <div class="release__main">
+                      <span class="release__file">Dune.Part.Two.2024.1080p.BluRay.x265.10Bit.DTS-HD.MA.5.1.Multi-4KHDHub</span>
+                      <span class="release__badges"><span class="release__badge">1080p</span><span class="release__badge">DTS-HD MA</span><span class="release__badge">x265</span></span>
+                    </div>
+                    <div class="release__side"><span class="release__size">6.84 GB</span><span class="release__status">206 Seekable</span></div>
+                  </li>
+                  <li class="release is-dead">
+                    <div class="release__main">
+                      <span class="release__file">Dune.Part.Two.2024.720p.HEVC.AAC.Hindi.English-HDHub4u</span>
+                      <span class="release__badges"><span class="release__badge">720p</span><span class="release__badge">AAC 2.0</span></span>
+                    </div>
+                    <div class="release__side"><span class="release__size">1.92 GB</span><span class="release__status">Dead</span></div>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <p class="demo-note" data-reveal>Demo catalogue. Artwork is open-archive placeholder. Release names are illustrative.</p>
+        </div>
+      </section>
+
+      <section class="section section--player" id="player" aria-labelledby="player-title">
+        <div class="wrap">
+          <header class="section-head">
+            <div>
+              <p class="section-index" data-reveal>02 / The Player</p>
+              <h2 id="player-title" data-reveal>The player is<br />the projection booth.</h2>
+            </div>
+            <p data-reveal>Media3 with Jellyfin's FFmpeg decoder. 4K HEVC/HDR through SurfaceView. DTS-HD MA, TrueHD, AC-3, E-AC-3, FLAC, Opus. Subtitles you can load yourself. Gestures on the UI thread.</p>
+          </header>
+
+          <div class="player" data-player data-reveal>
+            <div class="player__frame">
+              <div class="player__screen">
+                <img src="/assets/stills/dunes-1200.webp" alt="Desert dunes behind the CineBox player interface" width="1200" height="800" loading="lazy" decoding="async" />
+                <div class="player__scrim" aria-hidden="true"></div>
+
+                <div class="player__topbar">
+                  <span class="player__badge">4K HDR</span>
+                  <span class="player__osd" data-player-osd>4K HEVC · Hindi (FFmpeg EAC-3) · 1.0×</span>
+                </div>
+
+                <p class="player__subtitle" data-subtitle>Power over spice is power over all.</p>
+
+                <div class="player__hud">
+                  <div class="player__timeline" aria-hidden="true"><span></span></div>
+                  <div class="player__controls">
+                    <div class="player__time"><span>00:56:14</span><span>02:46:00</span></div>
+                    <div class="player__hud-actions">
+                      <button class="hud-btn" type="button" data-audio-toggle>Audio (4)</button>
+                      <button class="hud-btn" type="button" data-subtitle-toggle aria-pressed="true">Subtitles (4)</button>
+                      <span class="hud-chip">HTTP 206</span>
+                      <span class="hud-chip">1.0×</span>
+                      <span class="hud-chip">FIT</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <aside class="player__drawer" aria-label="Audio tracks">
+                <div class="drawer__head"><span>Audio tracks</span><span>Media3 + FFmpeg</span></div>
+                <ul class="track-list">
+                  <li>
+                    <button class="track is-active" type="button" data-track data-track-osd="4K HEVC · Hindi (FFmpeg EAC-3) · 1.0×">
+                      <span class="track__name">Hindi</span>
+                      <span class="track__spec">FFmpeg EAC-3 · 5.1</span>
+                      <span class="track__state">Active</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="track" type="button" data-track data-track-osd="4K HEVC · English (FFmpeg TrueHD) · 1.0×">
+                      <span class="track__name">English</span>
+                      <span class="track__spec">FFmpeg TrueHD Atmos · 7.1</span>
+                      <span class="track__state">Select</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="track" type="button" data-track data-track-osd="4K HEVC · English Commentary (AAC LC) · 1.0×">
+                      <span class="track__name">English (Director Commentary)</span>
+                      <span class="track__spec">AAC LC · 2.0</span>
+                      <span class="track__state">Select</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="track" type="button" data-track data-track-osd="4K HEVC · Tamil (FFmpeg DDP) · 1.0×">
+                      <span class="track__name">Tamil</span>
+                      <span class="track__spec">FFmpeg DDP · 5.1</span>
+                      <span class="track__state">Select</span>
+                    </button>
+                  </li>
+                </ul>
+              </aside>
+            </div>
+
+            <ul class="player__specs" aria-label="Player capabilities">
+              <li>60 fps</li>
+              <li>4K HDR</li>
+              <li>DTS-HD MA</li>
+              <li>TrueHD</li>
+              <li>Sideload SRT</li>
+            </ul>
+          </div>
+
+          <p class="demo-note" data-reveal>Interface preview. Playback runs natively on device.</p>
+        </div>
+      </section>
+
+      <section class="section section--room" id="room" aria-labelledby="room-title">
+        <div class="wrap room">
+          <div class="room__copy">
+            <p class="section-index" data-reveal>03 / The Room</p>
+            <h2 id="room-title" data-reveal>Built for<br />the back row.</h2>
+            <p data-reveal>A real 10-foot interface with a focus path that never dead-ends. 2.5px ring, 1.12× lift, auto-scroll. From a 1GB Fire Stick Lite to a 4K Max.</p>
+            <ul class="spec-row spec-row--tight" data-reveal aria-label="TV mode facts">
+              <li>Leanback</li>
+              <li>2.5px focus</li>
+              <li>1.12× lift</li>
+              <li>90MB idle</li>
+            </ul>
+          </div>
+
+          <div class="room__demo" data-reveal data-room>
+            <div class="tv-set">
+              <div class="tv" data-tv>
+                <aside class="tv__rail" aria-hidden="true">
+                  <div class="tv__brand"><img src="/assets/brand-mark.svg" width="18" height="18" alt="" /> CineBox</div>
+                  <span class="tv__nav is-active">Discover</span>
+                  <span class="tv__nav">Search</span>
+                  <span class="tv__nav">Vault</span>
+                  <span class="tv__nav">Settings</span>
+                </aside>
+                <div class="tv__content">
+                  <img src="/assets/stills/shibuya-1600.webp" alt="Rainy Tokyo street at night" width="1600" height="1067" loading="lazy" decoding="async" />
+                  <div class="tv__scrim" aria-hidden="true"></div>
+                  <div class="tv__meta">
+                    <span class="tv__badge">4K UHD</span>
+                    <h3>Tokyo Nocturne</h3>
+                    <p>2025 · 2h 18m · Sci-Fi</p>
+                    <div class="tv__actions">
+                      <button class="tv__action is-focused" type="button" data-tv-action>Resume 56m</button>
+                      <button class="tv__action" type="button" data-tv-action>View Prints</button>
+                    </div>
+                  </div>
+                  <span class="tv__osd">10-FOOT MODE</span>
+                </div>
+              </div>
+              <div class="tv__stand" aria-hidden="true"></div>
+            </div>
+
+            <div class="remote" data-remote aria-label="TV remote demo">
+              <span class="remote__label">Remote</span>
+              <div class="remote__pad">
+                <button type="button" data-dpad="up" aria-label="Focus up">▲</button>
+                <button type="button" data-dpad="left" aria-label="Focus left">◀</button>
+                <button type="button" data-dpad="ok" aria-label="Select">OK</button>
+                <button type="button" data-dpad="right" aria-label="Focus right">▶</button>
+                <button type="button" data-dpad="down" aria-label="Focus down">▼</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="demo-note wrap">Interface preview. Synthetic title.</p>
+      </section>
+
+      <section class="section section--vault" id="vault" aria-labelledby="vault-title">
+        <div class="wrap">
+          <div class="vault-card" data-reveal>
+            <div class="vault-card__head">
+              <div>
+                <p class="section-index section-index--dark">04 / The Vault</p>
+                <h2 id="vault-title">Keep the print.</h2>
+              </div>
+              <p>Download once, watch offline. Resume, queue, pause, and delete on your device. No server in the middle, no expiry.</p>
+            </div>
+
+            <div class="vault-list">
+              <div class="vault-row">
+                <div class="vault-row__title"><h3>Dune: Part Two</h3><span>4K UHD · HEVC · Atmos 7.1</span></div>
+                <span class="vault-row__meta">26.31 GB</span>
+                <span class="vault-row__status vault-row__status--ready"><span class="status-dot status-dot--dark"></span>Ready offline</span>
+              </div>
+              <div class="vault-row">
+                <div class="vault-row__title"><h3>Metropolis</h3><span>1080p Restored · Public domain</span></div>
+                <span class="vault-row__meta">4.20 GB</span>
+                <span class="vault-row__status vault-row__status--ready"><span class="status-dot status-dot--dark"></span>Ready offline</span>
+              </div>
+              <div class="vault-row vault-row--active">
+                <div class="vault-row__title"><h3>Tokyo Nocturne</h3><span>4K UHD · HEVC · EAC-3 5.1</span></div>
+                <span class="vault-row__meta">64%</span>
+                <span class="vault-row__status">Downloading</span>
+                <div class="vault-row__bar" aria-hidden="true"><span style="width: 64%"></span></div>
+              </div>
+            </div>
+
+            <p class="vault-note">CineBox does not host or distribute media. Downloads are user-initiated from third-party sources.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section--install" id="install" aria-labelledby="install-title">
+        <div class="wrap">
+          <header class="section-head">
+            <div>
+              <p class="section-index" data-reveal>05 / The Install</p>
+              <h2 id="install-title" data-reveal>Three steps.<br />No store.</h2>
+            </div>
+            <p data-reveal>Sideload the universal APK on a phone, Google TV, or Fire TV. Updates arrive inside the app from GitHub Releases.</p>
+          </header>
+
+          <div class="install" data-install data-reveal>
+            <div class="install__tabs" role="tablist" aria-label="Choose your device">
+              <button class="tab is-active" type="button" role="tab" aria-selected="true" data-install-tab="phone">Phone</button>
+              <button class="tab" type="button" role="tab" aria-selected="false" data-install-tab="tv">Google TV</button>
+              <button class="tab" type="button" role="tab" aria-selected="false" data-install-tab="fire">Fire TV</button>
+            </div>
+
+            <div class="install__body">
+              <div class="install__steps" data-install-panel="phone">
+                <ol class="steps">
+                  <li><strong>Download the APK.</strong><span>The universal build includes 32-bit and 64-bit binaries.</span></li>
+                  <li><strong>Allow installs from this source.</strong><span>Android will ask once. CineBox does not need an account.</span></li>
+                  <li><strong>Open CineBox.</strong><span>Pick a player, set your quality, and start a print.</span></li>
+                </ol>
+              </div>
+
+              <div class="install__steps" data-install-panel="tv" hidden>
+                <ol class="steps">
+                  <li><strong>Download the APK on your phone.</strong><span>Use the button beside these steps to get the latest release.</span></li>
+                  <li><strong>Send it to the TV.</strong><span>Use Send Files to TV, or run <code>adb install</code> from a computer.</span></li>
+                  <li><strong>Open CineBox on the TV.</strong><span>Leanback starts automatically. Navigate with the remote.</span></li>
+                </ol>
+              </div>
+
+              <div class="install__steps" data-install-panel="fire" hidden>
+                <ol class="steps">
+                  <li><strong>Install Downloader.</strong><span>Get it from the Amazon Appstore on your Fire TV.</span></li>
+                  <li><strong>Enter the release URL.</strong><span>Downloader accepts the GitHub release link directly.</span></li>
+                  <li><strong>Install and open CineBox.</strong><span>Allow the unknown-source prompt once. Updates arrive in-app.</span></li>
+                </ol>
+              </div>
+
+              <aside class="install__cta">
+                <span class="install__version" data-release-version>Latest release v2.3.1 · 65 MB</span>
+                <a class="button button--gold button--wide" data-download href="https://github.com/AyushBhagat151105/CineBox/releases/download/v2.3.1/CineBox-v2.3.1.apk">Download the APK</a>
+                <div class="code-block">
+                  <code data-adb>adb install CineBox-v2.3.1.apk</code>
+                  <button class="copy-btn" type="button" data-copy>Copy</button>
+                </div>
+                <p class="install__note">SHA-256 checked. No Play Store. No telemetry.</p>
+              </aside>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section--faq" id="faq" aria-labelledby="faq-title">
+        <div class="wrap">
+          <header class="section-head">
+            <div>
+              <p class="section-index" data-reveal>06 / The Questions</p>
+              <h2 id="faq-title" data-reveal>Questions<br />from the back row.</h2>
+            </div>
+            <p data-reveal>Install, playback, updates, and the legal line. If something is still unclear, open an issue on GitHub.</p>
+          </header>
+
+          <div class="faq" data-faq>
+            <div class="faq__index" role="tablist" aria-label="Questions">
+              <button class="faq__item is-active" type="button" role="tab" aria-selected="true" data-faq-item="0"><span class="faq__num">01</span><span>How do I install on a Fire TV Stick?</span></button>
+              <button class="faq__item" type="button" role="tab" aria-selected="false" data-faq-item="1"><span class="faq__num">02</span><span>Does it play DTS-HD and TrueHD?</span></button>
+              <button class="faq__item" type="button" role="tab" aria-selected="false" data-faq-item="2"><span class="faq__num">03</span><span>How do updates work?</span></button>
+              <button class="faq__item" type="button" role="tab" aria-selected="false" data-faq-item="3"><span class="faq__num">04</span><span>Is it free and open source?</span></button>
+              <button class="faq__item" type="button" role="tab" aria-selected="false" data-faq-item="4"><span class="faq__num">05</span><span>Will it run on a 1GB Fire Stick?</span></button>
+              <button class="faq__item" type="button" role="tab" aria-selected="false" data-faq-item="5"><span class="faq__num">06</span><span>What is the copyright policy?</span></button>
+            </div>
+
+            <div class="faq__answers">
+              <div class="faq__panel is-active" data-faq-panel="0">
+                <h3>Use Downloader or ADB with the universal APK.</h3>
+                <p>CineBox ships one APK with 32-bit and 64-bit binaries. Install Downloader on the Fire TV, enter the latest release URL, and open the APK. ADB works too: <code>adb install CineBox-v2.3.1.apk</code>.</p>
+              </div>
+              <div class="faq__panel" data-faq-panel="1">
+                <h3>Yes, through the built-in Media3 + FFmpeg player.</h3>
+                <p>The native player bundles Jellyfin's FFmpeg decoder for DTS, DTS-HD, TrueHD, AC-3, E-AC-3, FLAC, and Opus. VLC, MX Player, Just Player, and mpv remain one tap away.</p>
+              </div>
+              <div class="faq__panel" data-faq-panel="2">
+                <h3>Inside the app, from GitHub Releases.</h3>
+                <p>On launch or from Settings, CineBox checks the latest release, downloads the APK, verifies its size and SHA-256, and opens the Android package installer.</p>
+              </div>
+              <div class="faq__panel" data-faq-panel="3">
+                <h3>Yes. MIT and Apache 2.0. No account.</h3>
+                <p>No paid tiers, no mandatory account, no telemetry, no analytics. The code is public on GitHub.</p>
+              </div>
+              <div class="faq__panel" data-faq-panel="4">
+                <h3>Yes. Leanback mode is tuned for low-RAM TVs.</h3>
+                <p>Heavy background views are suppressed, focus rings are native, and idle memory stays under 90MB on budget sticks.</p>
+              </div>
+              <div class="faq__panel" data-faq-panel="5">
+                <h3>CineBox does not host or distribute media.</h3>
+                <p>It is a client-side indexer and player. Links point to third-party services. DMCA requests go to the hosts that originate the files.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="wrap">
+        <div class="footer__top">
+          <div class="footer__brand">
+            <a class="brand brand--footer" href="#top" aria-label="CineBox home">
+              <img class="brand__mark" src="/assets/brand-mark.svg" width="42" height="42" alt="" />
+              <span class="brand__name">CineBox</span>
+            </a>
+            <p class="footer__tag">Private screening room. Open source. No telemetry.</p>
+          </div>
+
+          <div class="footer__cols">
+            <div>
+              <h4>Product</h4>
+              <a data-download href="https://github.com/AyushBhagat151105/CineBox/releases/download/v2.3.1/CineBox-v2.3.1.apk">Download APK</a>
+              <a href="https://github.com/AyushBhagat151105/CineBox/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+              <a href="https://github.com/AyushBhagat151105/CineBox" target="_blank" rel="noopener noreferrer">Source</a>
+            </div>
+            <div>
+              <h4>Resources</h4>
+              <a href="https://github.com/AyushBhagat151105/CineBox/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">Contributing</a>
+              <a href="https://github.com/AyushBhagat151105/CineBox/issues" target="_blank" rel="noopener noreferrer">Report an issue</a>
+              <a href="https://github.com/AyushBhagat151105/CineBox/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a>
+            </div>
+            <div>
+              <h4>Legal</h4>
+              <a href="/dmca.html">DMCA</a>
+              <a href="/legal.html">Non-hosting terms</a>
+              <a href="/privacy.html">Privacy</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="footer__legal">
+          <details>
+            <summary>Non-hosting &amp; DMCA policy</summary>
+            <p>CineBox is an open-source software application engineered strictly as a client-side search crawler and metadata indexing interface. CineBox does not host, upload, store, stream, or broadcast any video files, media content, or copyrighted digital works on any central servers or network infrastructure. All media links and metadata resolved by the software are scraped from publicly available, unaffiliated third-party services on the internet. Playback is handled via on-device players through direct client-to-CDN connections. CineBox neither condones nor promotes unauthorized distribution of copyrighted material. All DMCA inquiries or content removal requests must be addressed directly to the third-party web hosts and servers originating the content.</p>
+          </details>
+          <details>
+            <summary>Image credits</summary>
+            <ul class="credits">
+              <li>“Man working with a projector in a movie theater 1958” by Marion S. Trikosko, public domain, via Wikimedia Commons.</li>
+              <li>“Sand dunes, Libyan Desert, Dakhla Oasis, Egypt” by Vyacheslav Argenberg, CC BY 4.0, via Wikimedia Commons.</li>
+              <li>“The hidden fires of the Flame Nebula” by ESO/J. Emerson/VISTA, CC BY 4.0, via Wikimedia Commons.</li>
+              <li>“Metropolis (1927) - Hel” by Horst von Harbou, public domain, via Wikimedia Commons.</li>
+              <li>“Shibuya At Night” by César García Pont, CC BY 3.0, via Wikimedia Commons.</li>
+            </ul>
+          </details>
+          <p class="footer__copy">© 2026 CineBox. Dual licensed under Apache 2.0 and MIT.</p>
+        </div>
+      </div>
+    </footer>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
