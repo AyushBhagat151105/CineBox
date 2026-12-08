@@ -54,6 +54,8 @@ modules/*/android/.cxx/
 # Local agent tooling and machine-specific MCP config
 .codegraph/
 .projectmem/
+.gemini/
+.impeccable/
 .github/copilot-instructions.md
 .github/hooks/
 .vscode/mcp.json
