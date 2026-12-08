@@ -25,6 +25,7 @@ export interface DownloadConfirmModalProps {
   posterUrl?: string;
   freeSpaceBytes?: number;
   isStarting?: boolean;
+  statusText?: string | null;
 }
 
 export const DownloadConfirmModal: React.FC<DownloadConfirmModalProps> = ({
@@ -41,6 +42,7 @@ export const DownloadConfirmModal: React.FC<DownloadConfirmModalProps> = ({
   posterUrl,
   freeSpaceBytes = 10 * 1024 * 1024 * 1024,
   isStarting = false,
+  statusText,
 }) => {
   if (!visible) return null;
 
@@ -148,6 +150,7 @@ export const DownloadConfirmModal: React.FC<DownloadConfirmModalProps> = ({
       {isStarting ? (
         <View style={styles.startingHint}>
           <ActivityIndicator size="small" color={THEME.colors.headingBlue} />
+          {statusText ? <Text style={styles.statusHintText}>{statusText}</Text> : null}
         </View>
       ) : null}
     </SheetModalShell>
@@ -259,6 +262,11 @@ const styles = StyleSheet.create({
   },
   startingHint: {
     alignItems: 'center',
+    gap: 6,
     marginTop: 8,
+  },
+  statusHintText: {
+    color: THEME.colors.textSecondary,
+    fontSize: 12,
   },
 });

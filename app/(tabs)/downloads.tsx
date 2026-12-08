@@ -47,18 +47,31 @@ const DownloadRowCard = React.memo(function DownloadRowCard({
   const isFailed = item.status === 'failed';
   const isQueued = item.status === 'queued';
 
+  const liveProgress = useAppStore(
+    useCallback(
+      (s) => (isDownloading ? s.downloadProgress[item.id] : undefined),
+      [isDownloading, item.id]
+    )
+  );
+
+  const progressPercent = liveProgress?.progressPercent ?? item.progressPercent ?? 0;
+  const downloadSpeed = liveProgress?.downloadSpeed ?? item.downloadSpeed;
+  const estimatedTimeLeft = liveProgress?.estimatedTimeLeft ?? item.estimatedTimeLeft;
+  const totalBytes = liveProgress?.totalBytes ?? item.totalBytes;
+  const bytesWritten = liveProgress?.bytesWritten ?? item.bytesWritten;
+
   const posterSource = item.localPosterUri
     ? { uri: item.localPosterUri }
     : item.posterUrl
       ? { uri: item.posterUrl }
       : null;
 
-  const displaySize = item.sizeFormatted || formatBytes(item.totalBytes || item.bytesWritten || 0);
+  const displaySize = item.sizeFormatted || formatBytes(totalBytes || bytesWritten || 0);
   const barProgress = isCompleted
     ? 1
     : isQueued
       ? 0.08
-      : Math.max(0.02, Math.min(1, (item.progressPercent || 0) / 100));
+      : Math.max(0.02, Math.min(1, progressPercent / 100));
 
   const barColor = isCompleted
     ? THEME.colors.success
@@ -72,7 +85,7 @@ const DownloadRowCard = React.memo(function DownloadRowCard({
     ? { label: 'Ready offline', color: THEME.colors.success, bg: THEME.colors.successMuted }
     : isDownloading
       ? {
-          label: `${item.progressPercent || 0}% · ↓`,
+          label: `${progressPercent}% · ↓`,
           color: THEME.colors.primary,
           bg: THEME.colors.surfaceElevated,
         }
@@ -137,8 +150,8 @@ const DownloadRowCard = React.memo(function DownloadRowCard({
               {isCompleted
                 ? 'Verified local file'
                 : isDownloading
-                  ? `${item.downloadSpeed || 'Active'}${
-                      item.estimatedTimeLeft ? ` · ${item.estimatedTimeLeft}` : ''
+                  ? `${downloadSpeed || 'Active'}${
+                      estimatedTimeLeft ? ` · ${estimatedTimeLeft}` : ''
                     }`
                   : isFailed
                     ? item.error || 'Mirror expired'
@@ -182,6 +195,31 @@ const DownloadRowCard = React.memo(function DownloadRowCard({
         </View>
       </View>
     </LuminousGlassCard>
+  );
+});
+
+interface ActiveQueueValueProps {
+  activeCount: number;
+  activeDownloadId?: string;
+  fallbackSpeed?: string;
+}
+
+const ActiveQueueValue = React.memo(function ActiveQueueValue({
+  activeCount,
+  activeDownloadId,
+  fallbackSpeed,
+}: ActiveQueueValueProps) {
+  const liveSpeed = useAppStore(
+    useCallback(
+      (s) => (activeDownloadId ? s.downloadProgress[activeDownloadId]?.downloadSpeed : undefined),
+      [activeDownloadId]
+    )
+  );
+  const speed = liveSpeed ?? fallbackSpeed;
+  return (
+    <Text style={styles.kpiValue}>
+      {speed ? `${activeCount} · ${speed}` : `${activeCount}`}
+    </Text>
   );
 });
 
@@ -441,11 +479,11 @@ export default function DownloadsScreen() {
           <View style={styles.summarySep} />
           <View style={styles.summaryCell}>
             <Text style={styles.kpiLabel}>Queue</Text>
-            <Text style={styles.kpiValue}>
-              {activeDownloadItem?.downloadSpeed
-                ? `${activeCount} · ${activeDownloadItem.downloadSpeed}`
-                : `${activeCount}`}
-            </Text>
+            <ActiveQueueValue
+              activeCount={activeCount}
+              activeDownloadId={activeDownloadItem?.id}
+              fallbackSpeed={activeDownloadItem?.downloadSpeed}
+            />
           </View>
           <View style={styles.summarySep} />
           <View style={styles.summaryCell}>

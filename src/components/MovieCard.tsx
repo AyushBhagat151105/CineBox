@@ -106,9 +106,20 @@ export const MovieCard: React.FC<MovieCardProps> = React.memo(function MovieCard
         year: item.year || '',
         posterUrl: item.posterUrl || '',
         mediaType: item.mediaType,
+        ...(item.providerIds ? { providerIds: JSON.stringify(item.providerIds) } : {}),
       },
     });
-  }, [onOpen, router, item.id.provider, item.id.value, cleanedTitle, item.year, item.posterUrl, item.mediaType]);
+  }, [
+    onOpen,
+    router,
+    item.id.provider,
+    item.id.value,
+    item.providerIds,
+    cleanedTitle,
+    item.year,
+    item.posterUrl,
+    item.mediaType,
+  ]);
 
   const handleFocus = useCallback(() => {
     setIsFocused(true);

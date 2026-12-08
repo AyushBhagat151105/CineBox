@@ -149,6 +149,7 @@ export default function PlayerScreen() {
   const triedUrlsRef = useRef<Set<string>>(new Set());
   const hudTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const feedbackRef = useRef<GestureFeedbackOverlayRef | null>(null);
+  const resolveAbortRef = useRef<AbortController | null>(null);
   const isInPipRef = useRef(false);
   const enteringPipRef = useRef(false);
   const enteringPipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -264,6 +265,7 @@ export default function PlayerScreen() {
     return () => {
       mounted = false;
       if (enteringPipTimerRef.current) clearTimeout(enteringPipTimerRef.current);
+      resolveAbortRef.current?.abort();
       flushWatchProgressRef.current();
       playerRef.current?.pause().catch(() => {});
       playerRef.current?.releasePlayer().catch(() => {});
@@ -459,6 +461,8 @@ export default function PlayerScreen() {
   cancelPreviewRef.current = cancelPreview;
 
   const stopAndReleasePlayer = useCallback(() => {
+    resolveAbortRef.current?.abort();
+    resolveAbortRef.current = null;
     playerRef.current?.pause().catch(() => {});
     playerRef.current?.releasePlayer().catch(() => {});
     CineBoxPlayerNative?.setKeepScreenOn(false);
@@ -598,7 +602,13 @@ export default function PlayerScreen() {
         }
       }
 
-      const source = await aggregator.resolveWithFallback(nextEpisodeRelease);
+      resolveAbortRef.current?.abort();
+      const controller = new AbortController();
+      resolveAbortRef.current = controller;
+      const source = await aggregator.resolveWithFallback(nextEpisodeRelease, {
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
       failoverAttemptsRef.current = 0;
       failedCandidateIndexRef.current = 0;
       triedUrlsRef.current.clear();
@@ -614,6 +624,7 @@ export default function PlayerScreen() {
         candidates: nextEpisodeRelease,
       });
     } catch (err: any) {
+      if (resolveAbortRef.current?.signal.aborted || err?.name === 'AbortError') return;
       setErrorState({
         message: err?.message || `Failed loading Episode ${nextEpNum}`,
         isCodecError: false,
@@ -779,7 +790,13 @@ export default function PlayerScreen() {
         failoverAttemptsRef.current += 1;
         setIsBuffering(true);
         try {
-          const fallbackSource = await aggregator.resolveWithFallback(remaining.slice(0, 5));
+          resolveAbortRef.current?.abort();
+          const controller = new AbortController();
+          resolveAbortRef.current = controller;
+          const fallbackSource = await aggregator.resolveWithFallback(remaining.slice(0, 5), {
+            signal: controller.signal,
+          });
+          if (controller.signal.aborted) return;
           if (fallbackSource?.url && !triedUrlsRef.current.has(fallbackSource.url)) {
             triedUrlsRef.current.add(fallbackSource.url);
             const resumeSec = Math.floor(latestPosMsRef.current / 1000);
@@ -798,6 +815,7 @@ export default function PlayerScreen() {
             return;
           }
         } catch (failErr: any) {
+          if (resolveAbortRef.current?.signal.aborted || failErr?.name === 'AbortError') return;
           console.warn('[CineBoxPlayer] ⚠️ Auto-failover exhausted:', failErr?.message);
         } finally {
           setIsBuffering(false);
@@ -818,8 +836,14 @@ export default function PlayerScreen() {
     async (rel: Release) => {
       if (!session) return;
       setSwitchingRelease(rel.filename);
+      resolveAbortRef.current?.abort();
+      const controller = new AbortController();
+      resolveAbortRef.current = controller;
       try {
-        const source = await aggregator.resolveWithFallback([rel]);
+        const source = await aggregator.resolveWithFallback([rel], {
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
         const resumeSec = Math.floor(latestPosMsRef.current / 1000);
         failoverAttemptsRef.current = 0;
         failedCandidateIndexRef.current = 0;
@@ -835,6 +859,7 @@ export default function PlayerScreen() {
           isSeekable: source.isSeekable ?? true,
         });
       } catch (err: any) {
+        if (controller.signal.aborted || err?.name === 'AbortError') return;
         setErrorState({
           message: err?.message || 'Failed switching mirror',
           isCodecError: false,

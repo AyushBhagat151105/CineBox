@@ -59,6 +59,74 @@ function formatProgressTime(sec: number): string {
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
+function parseProviderTargets(
+  primaryProvider: ProviderId,
+  primaryId: string,
+  rawProviderIds?: string
+): { provider: ProviderId; id: string }[] {
+  const targets: { provider: ProviderId; id: string }[] = [
+    { provider: primaryProvider, id: primaryId },
+  ];
+  if (!rawProviderIds) return targets;
+  try {
+    const parsed = JSON.parse(rawProviderIds) as Partial<Record<ProviderId, string>>;
+    for (const [prov, val] of Object.entries(parsed)) {
+      if (
+        (prov === 'hdhub4u' || prov === 'fourkhdhub') &&
+        typeof val === 'string' &&
+        val.length > 0 &&
+        !targets.some((t) => t.provider === prov && t.id === val)
+      ) {
+        targets.push({ provider: prov, id: val });
+      }
+    }
+  } catch {}
+  return targets;
+}
+
+const LiveEpisodeDownloadPct = React.memo(function LiveEpisodeDownloadPct({
+  downloadId,
+  isQueued,
+  fallbackPercent,
+}: {
+  downloadId: string;
+  isQueued: boolean;
+  fallbackPercent: number;
+}) {
+  const livePercent = useAppStore(
+    useCallback(
+      (s) => (isQueued ? undefined : s.downloadProgress[downloadId]?.progressPercent),
+      [downloadId, isQueued]
+    )
+  );
+  return (
+    <Text style={styles.epProgressText}>
+      {isQueued ? 'Q' : `${livePercent ?? fallbackPercent}%`}
+    </Text>
+  );
+});
+
+const LiveDownloadProgressCapsule = React.memo(function LiveDownloadProgressCapsule({
+  downloadId,
+  fallbackPercent,
+  onPress,
+}: {
+  downloadId: string;
+  fallbackPercent: number;
+  onPress: () => void;
+}) {
+  const livePercent = useAppStore(
+    useCallback((s) => s.downloadProgress[downloadId]?.progressPercent, [downloadId])
+  );
+  return (
+    <GlowingCapsule
+      size="sm"
+      label={`${livePercent ?? fallbackPercent}%`}
+      onPress={onPress}
+    />
+  );
+});
+
 interface EpisodeRowProps {
   ep: number;
   seasonNum?: number;
@@ -164,11 +232,11 @@ const EpisodeRow = React.memo(function EpisodeRow({
             onBlur={() => setFocusedBtn((prev) => (prev === 'dl' ? null : prev))}
             onPress={onOpenLibrary}
             style={[styles.epIconBtn, focusedBtn === 'dl' && styles.epIconBtnFocused]}>
-            <Text style={styles.epProgressText}>
-              {activeDownload.status === 'queued'
-                ? 'Q'
-                : `${activeDownload.progressPercent || 0}%`}
-            </Text>
+            <LiveEpisodeDownloadPct
+              downloadId={activeDownload.id}
+              isQueued={activeDownload.status === 'queued'}
+              fallbackPercent={activeDownload.progressPercent || 0}
+            />
           </Pressable>
         ) : (
           <Pressable
@@ -223,6 +291,7 @@ export default function DetailsScreen() {
     posterUrl: paramPosterUrl,
     mediaType: paramMediaType,
     resumeSeconds: paramResumeSeconds,
+    providerIds: paramProviderIds,
   } = useLocalSearchParams<{
     provider: ProviderId;
     id: string;
@@ -231,6 +300,7 @@ export default function DetailsScreen() {
     posterUrl?: string;
     mediaType?: 'movie' | 'series';
     resumeSeconds?: string;
+    providerIds?: string;
   }>();
 
   const isFav = useAppStore((s) => s.favorites.some((f) => f.mediaId === mediaId));
@@ -265,8 +335,20 @@ export default function DetailsScreen() {
   const [selectedEpisode, setSelectedEpisode] = useState<number | 'all'>('all');
   const [artFailed, setArtFailed] = useState(false);
 
-  const paramsFallbackRef = useRef({ paramTitle, paramYear, paramPosterUrl, paramMediaType });
-  paramsFallbackRef.current = { paramTitle, paramYear, paramPosterUrl, paramMediaType };
+  const paramsFallbackRef = useRef({
+    paramTitle,
+    paramYear,
+    paramPosterUrl,
+    paramMediaType,
+    paramProviderIds,
+  });
+  paramsFallbackRef.current = {
+    paramTitle,
+    paramYear,
+    paramPosterUrl,
+    paramMediaType,
+    paramProviderIds,
+  };
 
   useEffect(() => {
     let active = true;
@@ -293,6 +375,11 @@ export default function DetailsScreen() {
       try {
         const prov = aggregator.getProvider(provider);
         const fallbackMeta = paramsFallbackRef.current;
+        const releaseTargets = parseProviderTargets(
+          provider,
+          mediaId,
+          fallbackMeta.paramProviderIds
+        );
 
         const detailsTask = prov
           ? prov.details(mediaId).then(
@@ -316,7 +403,7 @@ export default function DetailsScreen() {
             )
           : Promise.resolve();
 
-        const releasesTask = aggregator.getAllReleases([{ provider, id: mediaId }]).then((rels) => {
+        const releasesTask = aggregator.getAllReleases(releaseTargets).then((rels) => {
           if (!active) return;
           setReleases(rels);
           const seasonsFound = Array.from(
@@ -624,7 +711,16 @@ export default function DetailsScreen() {
           ),
         ];
 
-        const source = await aggregator.resolveWithFallback(candidates);
+        const source = await aggregator.resolveWithFallback(candidates, {
+          signal: controller.signal,
+          onStatus: ({ index, total, release: cand }) => {
+            if (!controller.signal.aborted) {
+              setResolveStatusText(
+                `Checking mirror ${index}/${total} (${cand.quality || 'stream'})...`
+              );
+            }
+          },
+        });
         if (controller.signal.aborted) return;
 
         const chosenRelease = candidates.find((r) => r.filename === source.title) || release;
@@ -763,7 +859,16 @@ export default function DetailsScreen() {
         if (launched) return;
       }
 
-      const source = await aggregator.resolveWithFallback(targetPool);
+      const source = await aggregator.resolveWithFallback(targetPool, {
+        signal: controller.signal,
+        onStatus: ({ index, total, release: cand }) => {
+          if (!controller.signal.aborted) {
+            setResolveStatusText(
+              `Checking mirror ${index}/${total} (${cand.quality || 'stream'})...`
+            );
+          }
+        },
+      });
       if (controller.signal.aborted) return;
 
       const chosenRelease =
@@ -862,7 +967,16 @@ export default function DetailsScreen() {
           (r) => r !== rel && r.season === rel.season && r.episode === rel.episode
         ),
       ];
-      const source = await aggregator.resolveWithFallback(candidates);
+      const source = await aggregator.resolveWithFallback(candidates, {
+        signal: controller.signal,
+        onStatus: ({ index, total, release: cand }) => {
+          if (!controller.signal.aborted) {
+            setResolveStatusText(
+              `Preparing mirror ${index}/${total} (${cand.quality || 'stream'})...`
+            );
+          }
+        },
+      });
       if (controller.signal.aborted) return;
 
       await downloaderService.startDownload({
@@ -1450,9 +1564,9 @@ export default function DetailsScreen() {
                     }}
                   />
                 ) : existingDownload.status === 'downloading' ? (
-                  <GlowingCapsule
-                    size="sm"
-                    label={`${existingDownload.progressPercent}%`}
+                  <LiveDownloadProgressCapsule
+                    downloadId={existingDownload.id}
+                    fallbackPercent={existingDownload.progressPercent || 0}
                     onPress={() => {
                       setOptionsModalVisible(false);
                       setSelectedEpisode('all');
@@ -1686,6 +1800,7 @@ export default function DetailsScreen() {
         posterUrl={paramPosterUrl || details?.posterUrl}
         freeSpaceBytes={freeSpaceBytes}
         isStarting={isStartingDownload}
+        statusText={resolveStatusText}
       />
 
       {isSeries ? (

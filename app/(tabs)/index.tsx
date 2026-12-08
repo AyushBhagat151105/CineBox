@@ -61,6 +61,7 @@ interface HeroTarget {
   title: string;
   mediaId: string;
   provider: CatalogItem['id']['provider'];
+  providerIds?: CatalogItem['providerIds'];
   mediaType: CatalogItem['mediaType'];
   posterUrl?: string;
   backdropUrl?: string;
@@ -78,6 +79,7 @@ function catalogToHero(item: CatalogItem, eyebrow: string): HeroTarget {
     title: cleanDisplayTitle(item.title),
     mediaId: item.id.value,
     provider: item.id.provider,
+    providerIds: item.providerIds,
     mediaType: item.mediaType,
     posterUrl: item.posterUrl,
     backdropUrl: item.backdropUrl,
@@ -225,6 +227,7 @@ const HeroShowcase = React.memo(
           year: hero.year || '',
           posterUrl: hero.posterUrl || '',
           mediaType: hero.mediaType,
+          ...(hero.providerIds ? { providerIds: JSON.stringify(hero.providerIds) } : {}),
           ...(hero.historyItem
             ? { resumeSeconds: hero.historyItem.positionSeconds.toString() }
             : {}),
@@ -719,7 +722,11 @@ export default function HomeScreen() {
   const loadFeeds = useCallback(async (forceRefresh = false) => {
     const reqId = ++requestIdRef.current;
     try {
-      const next = await fetchHomeCuratedFeeds(forceRefresh);
+      const next = await fetchHomeCuratedFeeds(forceRefresh, (revalidated) => {
+        if (!mountedRef.current || reqId !== requestIdRef.current) return;
+        setFeeds(revalidated);
+        setLoadFailed(!hasAnyFeedItems(revalidated));
+      });
       if (!mountedRef.current || reqId !== requestIdRef.current) return;
       setFeeds(next);
       setLoadFailed(!hasAnyFeedItems(next));
