@@ -38,6 +38,7 @@ export interface PingoraDoc {
 }
 
 export interface HomeCuratedFeeds {
+  topRatedImdb: CatalogItem[];
   trendingMovies: CatalogItem[];
   popularSeries: CatalogItem[];
   latestReleases: CatalogItem[];
@@ -45,11 +46,18 @@ export interface HomeCuratedFeeds {
   actionThrillers: CatalogItem[];
   sciFiPicks: CatalogItem[];
   bollywoodHindi: CatalogItem[];
+  gujaratiMovies: CatalogItem[];
+}
+
+export interface SpotlightSlide {
+  eyebrow: string;
+  item: CatalogItem;
 }
 
 interface PersistedHomeFeeds {
   timestamp: number;
   data: HomeCuratedFeeds;
+  hasFullFeedSchema?: boolean;
 }
 
 let cachedFeeds: PersistedHomeFeeds | null = null;
@@ -73,6 +81,7 @@ function normalizePersistedFeeds(raw: unknown): PersistedHomeFeeds | null {
   const d = candidate.data as Partial<HomeCuratedFeeds> | undefined;
   if (!d || typeof d !== 'object') return null;
   const normalized: HomeCuratedFeeds = {
+    topRatedImdb: Array.isArray(d.topRatedImdb) ? d.topRatedImdb : [],
     trendingMovies: Array.isArray(d.trendingMovies) ? d.trendingMovies : [],
     popularSeries: Array.isArray(d.popularSeries) ? d.popularSeries : [],
     latestReleases: Array.isArray(d.latestReleases) ? d.latestReleases : [],
@@ -80,8 +89,15 @@ function normalizePersistedFeeds(raw: unknown): PersistedHomeFeeds | null {
     actionThrillers: Array.isArray(d.actionThrillers) ? d.actionThrillers : [],
     sciFiPicks: Array.isArray(d.sciFiPicks) ? d.sciFiPicks : [],
     bollywoodHindi: Array.isArray(d.bollywoodHindi) ? d.bollywoodHindi : [],
+    gujaratiMovies: Array.isArray(d.gujaratiMovies) ? d.gujaratiMovies : [],
   };
-  return hasAnyFeedContent(normalized) ? { timestamp: candidate.timestamp, data: normalized } : null;
+  return hasAnyFeedContent(normalized)
+    ? {
+        timestamp: candidate.timestamp,
+        data: normalized,
+        hasFullFeedSchema: Array.isArray(d.gujaratiMovies) && Array.isArray(d.topRatedImdb),
+      }
+    : null;
 }
 
 async function readPersistedHomeFeeds(): Promise<PersistedHomeFeeds | null> {
@@ -281,17 +297,72 @@ export function takeUniqueForShelf(
   return picked;
 }
 
+/**
+ * Builds an auto-rotating editorial spotlight deck across categories (never Continue Watching),
+ * prioritizing items with true 16:9 backdrop art and IMDb ratings.
+ */
+export function buildHomeSpotlightDeck(
+  feeds: HomeCuratedFeeds,
+  maxSlides = 7
+): SpotlightSlide[] {
+  const pools: { eyebrow: string; items: CatalogItem[] }[] = [
+    { eyebrow: 'Top Rated on IMDb', items: feeds.topRatedImdb },
+    { eyebrow: 'Binge-worthy series', items: feeds.popularSeries },
+    { eyebrow: 'Latest releases', items: feeds.latestReleases },
+    { eyebrow: 'Trending cinema', items: feeds.trendingMovies },
+    { eyebrow: '4K Ultra HD', items: feeds.fourKUhd },
+    { eyebrow: 'Gujarati Cinema', items: feeds.gujaratiMovies },
+    { eyebrow: 'Action & thrillers', items: feeds.actionThrillers },
+    { eyebrow: 'Bollywood & Hindi', items: feeds.bollywoodHindi },
+  ];
+
+  const slides: SpotlightSlide[] = [];
+  const usedKeys = new Set<string>();
+
+  const scoreForHero = (item: CatalogItem): number => {
+    let score = 0;
+    if (item.backdropUrl) score += 4;
+    if (item.description) score += 2;
+    const r = parseFloat(item.rating || '0') || 0;
+    score += r;
+    return score;
+  };
+
+  for (const pool of pools) {
+    if (slides.length >= maxSlides) break;
+    const candidates = pool.items
+      .filter((item) => {
+        const urlKey = `${item.id.provider}:${item.id.value}`;
+        const titleKey = normalizeDedupKey(item.title, item.year);
+        return !usedKeys.has(urlKey) && !usedKeys.has(titleKey);
+      })
+      .sort((a, b) => scoreForHero(b) - scoreForHero(a));
+
+    const pick = candidates[0];
+    if (!pick) continue;
+
+    usedKeys.add(`${pick.id.provider}:${pick.id.value}`);
+    usedKeys.add(normalizeDedupKey(pick.title, pick.year));
+    slides.push({ eyebrow: pool.eyebrow, item: pick });
+  }
+
+  return slides;
+}
+
 async function fetchFreshHomeFeedsFromNetwork(): Promise<HomeCuratedFeeds> {
   // Launch slow HTML browse scrapes concurrently, but never block Pingora IMDb resolution on them.
   const browsePromise = Promise.allSettled([
     aggregator.browseCategory('all', 1),
     aggregator.browseCategory('4k', 1),
     aggregator.browseCategory('bollywood', 1),
+    aggregator.browseCategory('gujarati', 1),
   ]);
 
   const [
     movieTopRes,
     seriesTopRes,
+    movieImdbRes,
+    seriesImdbRes,
     actionRes,
     thrillerRes,
     sciFiRes,
@@ -299,6 +370,8 @@ async function fetchFreshHomeFeedsFromNetwork(): Promise<HomeCuratedFeeds> {
   ] = await Promise.allSettled([
     fetchCinemetaCatalog('/catalog/movie/top.json'),
     fetchCinemetaCatalog('/catalog/series/top.json'),
+    fetchCinemetaCatalog('/catalog/movie/imdbRating.json'),
+    fetchCinemetaCatalog('/catalog/series/imdbRating.json'),
     fetchCinemetaCatalog('/catalog/movie/top/genre=Action.json'),
     fetchCinemetaCatalog('/catalog/movie/top/genre=Thriller.json'),
     fetchCinemetaCatalog('/catalog/movie/top/genre=Sci-Fi.json'),
@@ -307,17 +380,27 @@ async function fetchFreshHomeFeedsFromNetwork(): Promise<HomeCuratedFeeds> {
 
   const movieTop = movieTopRes.status === 'fulfilled' ? movieTopRes.value : [];
   const seriesTop = seriesTopRes.status === 'fulfilled' ? seriesTopRes.value : [];
+  const movieImdb = movieImdbRes.status === 'fulfilled' ? movieImdbRes.value : [];
+  const seriesImdb = seriesImdbRes.status === 'fulfilled' ? seriesImdbRes.value : [];
   const actionTop = actionRes.status === 'fulfilled' ? actionRes.value : [];
   const thrillerTop = thrillerRes.status === 'fulfilled' ? thrillerRes.value : [];
   const sciFiTop = sciFiRes.status === 'fulfilled' ? sciFiRes.value : [];
   const activeDomain = domainRes.status === 'fulfilled' ? domainRes.value : 'https://hdhub4u.eco';
 
-  const allImdbIds = [...movieTop, ...seriesTop, ...actionTop, ...thrillerTop, ...sciFiTop]
+  const allImdbIds = [
+    ...movieTop,
+    ...seriesTop,
+    ...movieImdb,
+    ...seriesImdb,
+    ...actionTop,
+    ...thrillerTop,
+    ...sciFiTop,
+  ]
     .map((m) => m.imdb_id || m.id)
     .filter(Boolean);
 
   // Start Pingora matching as soon as Cinemeta + domain settle while browse scrapes finish in parallel.
-  const [playableMap, [latestRes, fourKRes, bollywoodRes]] = await Promise.all([
+  const [playableMap, [latestRes, fourKRes, bollywoodRes, gujaratiRes]] = await Promise.all([
     matchImdbIdsToPingora(allImdbIds, activeDomain),
     browsePromise,
   ]);
@@ -325,17 +408,24 @@ async function fetchFreshHomeFeedsFromNetwork(): Promise<HomeCuratedFeeds> {
   const latestRaw = latestRes.status === 'fulfilled' ? latestRes.value : [];
   const fourKRaw = fourKRes.status === 'fulfilled' ? fourKRes.value : [];
   const bollywoodRaw = bollywoodRes.status === 'fulfilled' ? bollywoodRes.value : [];
+  const gujaratiRaw = gujaratiRes.status === 'fulfilled' ? gujaratiRes.value : [];
 
   const seenKeys = new Set<string>();
-  const trendingMovies = takeUniqueForShelf(
-    mergeCinemetaWithPlayable(movieTop, playableMap),
-    seenKeys
-  );
+  const topRatedCandidates = mergeCinemetaWithPlayable(
+    [...movieImdb.slice(0, 22), ...seriesImdb.slice(0, 14)],
+    playableMap
+  ).sort((a, b) => (parseFloat(b.rating || '0') || 0) - (parseFloat(a.rating || '0') || 0));
+
+  const topRatedImdb = takeUniqueForShelf(topRatedCandidates, seenKeys, 16);
   let popularSeries = takeUniqueForShelf(
     mergeCinemetaWithPlayable(seriesTop, playableMap),
     seenKeys
   );
   const latestReleases = takeUniqueForShelf(latestRaw, seenKeys);
+  const trendingMovies = takeUniqueForShelf(
+    mergeCinemetaWithPlayable(movieTop, playableMap),
+    seenKeys
+  );
   const fourKUhd = takeUniqueForShelf(fourKRaw, seenKeys);
   const actionThrillers = takeUniqueForShelf(
     mergeCinemetaWithPlayable([...actionTop, ...thrillerTop], playableMap),
@@ -346,6 +436,7 @@ async function fetchFreshHomeFeedsFromNetwork(): Promise<HomeCuratedFeeds> {
     seenKeys
   );
   const bollywoodHindi = takeUniqueForShelf(bollywoodRaw, seenKeys);
+  const gujaratiMovies = takeUniqueForShelf(gujaratiRaw, seenKeys);
 
   if (popularSeries.length === 0) {
     const seriesFallback = await aggregator.browseCategory('series', 1).catch(() => []);
@@ -353,6 +444,7 @@ async function fetchFreshHomeFeedsFromNetwork(): Promise<HomeCuratedFeeds> {
   }
 
   const data: HomeCuratedFeeds = {
+    topRatedImdb,
     trendingMovies,
     popularSeries,
     latestReleases,
@@ -360,12 +452,13 @@ async function fetchFreshHomeFeedsFromNetwork(): Promise<HomeCuratedFeeds> {
     actionThrillers,
     sciFiPicks,
     bollywoodHindi,
+    gujaratiMovies,
   };
 
   if (hasAnyFeedContent(data)) {
-    const entry: PersistedHomeFeeds = { timestamp: Date.now(), data };
+    const entry: PersistedHomeFeeds = { timestamp: Date.now(), data, hasFullFeedSchema: true };
     cachedFeeds = entry;
-    await writePersistedHomeFeeds(entry);
+    await writePersistedHomeFeeds({ timestamp: entry.timestamp, data: entry.data });
   }
 
   return data;
@@ -415,7 +508,10 @@ export async function fetchHomeCuratedFeeds(
       const persisted = await readPersistedHomeFeeds();
       if (persisted) {
         cachedFeeds = persisted;
-        if (Date.now() - persisted.timestamp < CACHE_TTL_MS) {
+        if (
+          persisted.hasFullFeedSchema !== false &&
+          Date.now() - persisted.timestamp < CACHE_TTL_MS
+        ) {
           return persisted.data;
         }
         // Serve persisted stale feeds immediately and revalidate in the background.

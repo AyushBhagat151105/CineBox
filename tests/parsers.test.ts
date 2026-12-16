@@ -2,7 +2,19 @@ import { describe, it, expect } from 'bun:test';
 import { parseSeasonEpisode } from '../src/utils/seasonEpisode';
 import { cleanDisplayTitle, cleanMovieTitle } from '../src/utils/title';
 import { sanitizeStreamUrl } from '../src/utils/url';
-import { extractGreenmotorsPayload, decodeGreenmotorsPayload } from '../src/providers/hdhub4u/resolver';
+import { parseReleaseTags } from '../src/utils/releaseTags';
+import {
+  extractGreenmotorsPayload,
+  decodeGreenmotorsPayload,
+  extractGdFlixCandidatesFromHtml,
+} from '../src/providers/hdhub4u/resolver';
+import {
+  cleanDudeFilmsTitle,
+  parseDudeFilmsCatalogHtml,
+  parseDudeFilmsDetailsHtml,
+  parseDudeFilmsReleasesHtml,
+} from '../src/providers/dudefilms/client';
+import { extractDudeFilmsOriginFromGateway } from '../src/providers/dudefilms/domain';
 
 describe('Season & Episode Parsing', () => {
   it('parses standard SxxExx notation', () => {
@@ -150,6 +162,10 @@ describe('Aggregator Engine', () => {
       'https://hubdrive.space/file/abc',
       'https://snvhost.com/login.php',
       'https://example.com/stream.html',
+      'https://dflinks.cc/archives/33052',
+      'https://gdflix.vip/file/QytyWJnkbJ0pPfD',
+      'https://www.profitableratecpm.com/jyrk6bse?key=123',
+      'https://pandafiles.com/uwu6he1kq9hj',
     ];
 
     for (const url of shorteners) {
@@ -170,6 +186,165 @@ describe('Aggregator Engine', () => {
     expect(optimizeImageUrl('https://cdn.example.com/poster/medium/tt123/img', 'w342')).toBe(
       'https://cdn.example.com/poster/medium/tt123/img'
     );
+  });
+});
+
+describe('DudeFilms Gujarati Parsers & GDFlix Candidates', () => {
+  it('cleans DudeFilms Gujarati release titles without corrupting Gujju title words', () => {
+    expect(
+      cleanDudeFilmsTitle(
+        'Paatki (2026) Dual audio {Hindi-Gujarati} Movie WEB-DL ESubs – 480p [480MB] || 720p [1.2GB]'
+      )
+    ).toBe('Paatki (2026)');
+    expect(
+      cleanDudeFilmsTitle('I.M.A Gujju (2018) Gujarati 720p, 480p HDRip x264 AAC DD 2.0')
+    ).toBe('I.M.A Gujju (2018)');
+    expect(cleanDudeFilmsTitle('Vitamin She (2017) [1.3GB]')).toBe('Vitamin She (2017)');
+  });
+
+  it('extracts active DudeFilms origin from dudefilms.to gateway HTML', () => {
+    const gatewayHtml = `
+      <html><body>
+        <a href="https://t.me/dudefilmsofficial">Telegram</a>
+        <a href="https://dudefilms.tours">Visit Site</a>
+      </body></html>
+    `;
+    expect(extractDudeFilmsOriginFromGateway(gatewayHtml)).toBe('https://dudefilms.tours');
+  });
+
+  it('parses Gujarati category cards using lazy data-src posters and filters category links', () => {
+    const categoryHtml = `
+      <div class="simple-grid-grid-post">
+        <a href="https://dudefilms.tours/dharpakad-2026-gujarati-movie-web-dl-480p-720p-1080p/">
+          <img src="data:image/svg+xml;base64,PHN2Zz4=" data-src="https://imgshare.xyz/img/dharpakad.jpg" alt="Dharpakad (2026) Gujarati Movie WEB-DL – 480p [730MB]" />
+        </a>
+        <h3 class="simple-grid-grid-post-title">
+          <a href="https://dudefilms.tours/dharpakad-2026-gujarati-movie-web-dl-480p-720p-1080p/">Dharpakad (2026) Gujarati Movie WEB-DL – 480p [730MB]</a>
+        </h3>
+      </div>
+      <div class="simple-grid-grid-post">
+        <h3 class="simple-grid-grid-post-title">
+          <a href="https://dudefilms.tours/category/gujarati/">Gujarati Category</a>
+        </h3>
+      </div>
+    `;
+
+    const items = parseDudeFilmsCatalogHtml(categoryHtml, 'https://dudefilms.tours');
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      id: {
+        provider: 'dudefilms',
+        value: 'https://dudefilms.tours/dharpakad-2026-gujarati-movie-web-dl-480p-720p-1080p/',
+      },
+      title: 'Dharpakad (2026)',
+      year: '2026',
+      mediaType: 'movie',
+      posterUrl: 'https://imgshare.xyz/img/dharpakad.jpg',
+      availableProviders: ['dudefilms'],
+    });
+  });
+
+  it('parses DudeFilms detail metadata and rejects generic upload icon og:image', () => {
+    const detailHtml = `
+      <html>
+        <head>
+          <meta property="og:image" content="https://dudefilms.sarl/wp-content/uploads/2020/04/1080p.png" />
+        </head>
+        <body>
+          <h1 class="entry-title">Dharpakad (2026) Gujarati Movie WEB-DL – 480p [730MB]</h1>
+          <div class="entry-content">
+            <p>IMDB Rating : 8.6
+Directed: Anish Shah
+Genre: Crime, Thriller
+Film Stars: Malhar Thakar, Shruhad Goswami
+Plot: Arjun sets out to uncover a scam.</p>
+          </div>
+        </body>
+      </html>
+    `;
+
+    const details = parseDudeFilmsDetailsHtml(detailHtml, 'https://dudefilms.tours/dharpakad/');
+    expect(details.title).toBe('Dharpakad (2026)');
+    expect(details.posterUrl).toBeUndefined();
+    expect(details.imdbRating).toBe('8.6');
+    expect(details.director).toBe('Anish Shah');
+    expect(details.stars).toBe('Malhar Thakar, Shruhad Goswami');
+    expect(details.genres).toEqual(['Gujarati', 'Crime', 'Thriller']);
+    expect(details.description).toBe('Arjun sets out to uncover a scam.');
+  });
+
+  it('extracts sorted releases, skips ad buttons and webhost-only posts, and deduplicates direct mirrors', () => {
+    const modernPost = `
+      <h1 class="entry-title">Paatki (2026) Dual audio {Hindi-Gujarati} Movie WEB-DL</h1>
+      <div class="entry-content">
+        <div><a href="https://www.profitableratecpm.com/jyrk6bse">Download HD 720p</a></div>
+        <p>This is a Dual audio {Hindi-Gujarati} movie and is available in 480p, 720p, 1080p Qualities For Your Mobile.</p>
+        <h4>Download Paatki (2026) Dual audio {Hindi-Gujarati} 480p [480MB]</h4>
+        <p><a href="https://dflinks.cc/archives/34158">Download Link</a></p>
+        <h4>Download Paatki (2026) Dual audio {Hindi-Gujarati} 1080p [2.7GB]</h4>
+        <p><a href="https://dflinks.cc/archives/34162">Download Link</a></p>
+      </div>
+    `;
+    const modernRels = parseDudeFilmsReleasesHtml(modernPost, 'https://dudefilms.tours/paatki/');
+    expect(modernRels.map((r) => [r.resolution, r.size, r.audioLanguage])).toEqual([
+      [1080, '2.7GB', 'Hindi, Gujarati'],
+      [480, '480MB', 'Hindi, Gujarati'],
+    ]);
+    expect(modernRels[0].mirrors[0].resolverUrl).toBe('https://dflinks.cc/archives/34162');
+
+    const workersPost = `
+      <h1 class="entry-title">Hellaro (2019) Gujarati Web-DL x264</h1>
+      <div class="entry-content">
+        <p><a href="https://dl.gabc01.workers.dev/0:/Gujarati/Hellaro%20720p.mkv">Download Link</a></p>
+        <p><a href="https://dl.gabc01.workers.dev/0:/Gujarati/Hellaro%20720p.mkv">Download Link</a></p>
+      </div>
+    `;
+    const workersRels = parseDudeFilmsReleasesHtml(workersPost, 'https://dudefilms.tours/hellaro/');
+    expect(workersRels).toHaveLength(1);
+    expect(workersRels[0].resolution).toBe(720);
+    expect(workersRels[0].mirrors[0].directFile).toBe(true);
+
+    const legacyPost = `
+      <h1 class="entry-title">Vitamin She (2017) [1.3GB]</h1>
+      <div class="entry-content">
+        <p><a href="https://pandafiles.com/uwu6he1kq9hj">Pandafiles</a></p>
+        <p><a href="https://mixdrop.co/f/wnkd7dpebzk6nj">MIXDROP</a></p>
+      </div>
+    `;
+    expect(parseDudeFilmsReleasesHtml(legacyPost, 'https://dudefilms.tours/vitamin-she/')).toEqual([]);
+  });
+
+  it('extracts GDFlix Instant DL CDN candidates', () => {
+    const gdHtml = `
+      <html><body>
+        <a class="btn btn-danger" href="https://busycdn.instadl.rest/abc123?bytes=1000">Instant DL [10GBPS]</a>
+        <a class="btn btn-info" href="https://filesgram.xyz/?start=1">Telegram File</a>
+      </body></html>
+    `;
+    const candidates = extractGdFlixCandidatesFromHtml(gdHtml);
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0].url).toBe('https://busycdn.instadl.rest/abc123?bytes=1000');
+    expect(candidates[0].label).toBe('Instant DL [10GBPS]');
+  });
+
+  it('extracts Edition, Codec, Language, and Size traits via parseReleaseTags', () => {
+    const parsed = parseReleaseTags('Paatki.2026.1080p.WEB-DL.HEVC.DDP5.1.mkv', {
+      audioLanguage: 'Hindi, Gujarati',
+      size: '2.7GB',
+    });
+    expect(parsed.edition).toBe('WEB-DL');
+    expect(parsed.codec).toBe('HEVC');
+    expect(parsed.audio).toBe('DDP 5.1');
+    expect(parsed.language).toBe('Gujarati · Hindi');
+    expect(parsed.size).toBe('2.7GB');
+    expect(parsed.tags.map((t) => t.label)).toEqual([
+      '1080p',
+      'WEB-DL',
+      'HEVC',
+      'DDP 5.1',
+      'Gujarati · Hindi',
+      '2.7GB',
+    ]);
   });
 });
 

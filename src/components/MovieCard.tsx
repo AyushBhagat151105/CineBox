@@ -15,7 +15,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { CatalogItem } from '@/types';
 import { useAppStore } from '@/store';
 import { THEME } from '@/constants/theme';
-import { cleanDisplayTitle, findMatchingOfflineDownload, optimizeImageUrl } from '@/utils';
+import {
+  cleanDisplayTitle,
+  findMatchingOfflineDownload,
+  optimizeImageUrl,
+} from '@/utils';
 
 interface MovieCardProps {
   item: CatalogItem;
@@ -85,15 +89,8 @@ export const MovieCard: React.FC<MovieCardProps> = React.memo(function MovieCard
         ? { label: 'Series', color: THEME.colors.text, icon: undefined }
         : null;
 
-  const providerLabel =
-    showProviders && item.availableProviders?.length
-      ? item.availableProviders[0] === 'fourkhdhub'
-        ? '4KHDHub'
-        : 'HDHub4u'
-      : null;
-
   const typeLabel = item.mediaType === 'series' ? 'Series' : 'Movie';
-  const metaParts = [item.year, typeLabel, providerLabel].filter(Boolean).join(' · ');
+  const metaParts = [item.year, typeLabel].filter(Boolean).join(' · ');
 
   const handlePress = useCallback(() => {
     onOpen?.();

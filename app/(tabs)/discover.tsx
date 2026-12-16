@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import Animated, { Easing, FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { aggregator } from '@/providers';
 import { CatalogItem } from '@/types';
@@ -17,7 +18,14 @@ import { GlowingCapsule, MovieCard, RuledEyebrow } from '@/components';
 import { THEME } from '@/constants/theme';
 import { useResponsiveLayout } from '@/utils/responsive';
 
-export type HomeCategory = 'all' | 'movies' | 'series' | '4k' | 'bollywood' | 'trending';
+export type HomeCategory =
+  | 'all'
+  | 'movies'
+  | 'series'
+  | '4k'
+  | 'bollywood'
+  | 'gujarati'
+  | 'trending';
 export type GenreFilter =
   | 'all'
   | 'action'
@@ -36,6 +44,7 @@ const CATEGORIES: { id: HomeCategory; label: string; icon: keyof typeof Ionicons
   { id: 'series', label: 'Series', icon: 'tv-outline' },
   { id: '4k', label: '4K', icon: 'diamond-outline' },
   { id: 'bollywood', label: 'Hindi / Dubs', icon: 'globe-outline' },
+  { id: 'gujarati', label: 'Gujarati', icon: 'language-outline' },
   { id: 'trending', label: 'Trending', icon: 'flame-outline' },
 ];
 
@@ -50,7 +59,19 @@ const GENRES: { id: GenreFilter; label: string }[] = [
   { id: 'anime', label: 'Anime' },
 ];
 
+const VALID_CATEGORIES = new Set<HomeCategory>([
+  'all',
+  'movies',
+  'series',
+  '4k',
+  'bollywood',
+  'gujarati',
+  'trending',
+]);
+
 export default function DiscoverScreen() {
+  const router = useRouter();
+  const params = useLocalSearchParams<{ category?: string }>();
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
   const {
@@ -67,7 +88,12 @@ export default function DiscoverScreen() {
   const pageRef = useRef(1);
   const catalogItemsRef = useRef<CatalogItem[]>([]);
 
-  const [selectedCategory, setSelectedCategory] = useState<HomeCategory>('all');
+  const initialCategory: HomeCategory =
+    params.category && VALID_CATEGORIES.has(params.category as HomeCategory)
+      ? (params.category as HomeCategory)
+      : 'all';
+
+  const [selectedCategory, setSelectedCategory] = useState<HomeCategory>(initialCategory);
   const [selectedGenre, setSelectedGenre] = useState<GenreFilter>('all');
   const [catalogItems, setCatalogItems] = useState<CatalogItem[]>([]);
   const [curated4k, setCurated4k] = useState<CatalogItem[]>([]);
@@ -147,6 +173,15 @@ export default function DiscoverScreen() {
     },
     []
   );
+
+  useEffect(() => {
+    if (params.category && VALID_CATEGORIES.has(params.category as HomeCategory)) {
+      const nextCat = params.category as HomeCategory;
+      setSelectedCategory(nextCat);
+      setSelectedGenre('all');
+      router.setParams({ category: '' });
+    }
+  }, [params.category, router]);
 
   useEffect(() => {
     void loadCategoryFeed(selectedCategory, selectedGenre, 1);
@@ -348,7 +383,9 @@ export default function DiscoverScreen() {
           <Text style={styles.loaderText}>
             {selectedGenre !== 'all'
               ? `Loading ${activeGenreLabel} titles...`
-              : 'Syncing 4KHDHub & HDHub4u...'}
+              : selectedCategory === 'gujarati'
+                ? 'Syncing Gujarati releases...'
+                : 'Syncing catalog sources...'}
           </Text>
         </View>
       ) : catalogItems.length === 0 ? (

@@ -13,14 +13,38 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { aggregator } from '@/providers';
-import { CatalogItem, MediaType, ProviderId } from '@/types';
+import { CatalogItem, MediaType } from '@/types';
 import { GlowingCapsule, MovieCard, RuledEyebrow } from '@/components';
 import { THEME } from '@/constants/theme';
 import { useAppStore } from '@/store';
 import { useResponsiveLayout } from '@/utils/responsive';
 
-type FilterProvider = 'all' | ProviderId;
+type IntentFilter = 'all' | '4k' | 'gujarati' | 'hindi';
 const DISPLAY_FONT = Platform.OS === 'ios' ? 'Georgia' : 'serif';
+
+function matchesIntentFilter(item: CatalogItem, filter: IntentFilter): boolean {
+  if (filter === 'all') return true;
+  const text = `${item.title} ${item.description || ''}`;
+  if (filter === '4k') {
+    return (
+      /\b(?:4k|2160p|uhd)\b/i.test(text) ||
+      item.id.provider === 'fourkhdhub' ||
+      Boolean(item.availableProviders?.includes('fourkhdhub'))
+    );
+  }
+  if (filter === 'gujarati') {
+    return (
+      /\bgujarati\b/i.test(text) ||
+      item.id.provider === 'dudefilms' ||
+      Boolean(item.availableProviders?.includes('dudefilms'))
+    );
+  }
+  return (
+    /\b(?:hindi|bollywood)\b/i.test(text) ||
+    item.id.provider === 'hdhub4u' ||
+    Boolean(item.availableProviders?.includes('hdhub4u'))
+  );
+}
 
 export default function SearchScreen() {
   const insets = useSafeAreaInsets();
@@ -36,7 +60,7 @@ export default function SearchScreen() {
   const [loading, setLoading] = useState(false);
   const [isDebouncing, setIsDebouncing] = useState(false);
   const [results, setResults] = useState<CatalogItem[]>([]);
-  const [selectedProvider, setSelectedProvider] = useState<FilterProvider>('all');
+  const [selectedIntent, setSelectedIntent] = useState<IntentFilter>('all');
   const [selectedType, setSelectedType] = useState<'all' | MediaType>('all');
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
@@ -116,14 +140,11 @@ export default function SearchScreen() {
   const filteredResults = useMemo(
     () =>
       results.filter((item) => {
-        const providerMatches =
-          selectedProvider === 'all' ||
-          item.id.provider === selectedProvider ||
-          item.availableProviders?.includes(selectedProvider as ProviderId);
+        const intentMatches = matchesIntentFilter(item, selectedIntent);
         const typeMatches = selectedType === 'all' || item.mediaType === selectedType;
-        return providerMatches && typeMatches;
+        return intentMatches && typeMatches;
       }),
-    [results, selectedProvider, selectedType]
+    [results, selectedIntent, selectedType]
   );
 
   const keyExtractor = useCallback(
@@ -226,18 +247,19 @@ export default function SearchScreen() {
 
           {(
             [
-              { id: 'all', label: 'All sources' },
-              { id: 'fourkhdhub', label: '4KHDHub' },
-              { id: 'hdhub4u', label: 'HDHub4u' },
+              { id: 'all', label: 'All catalog' },
+              { id: '4k', label: '4K UHD' },
+              { id: 'gujarati', label: 'Gujarati' },
+              { id: 'hindi', label: 'Hindi / Dubs' },
             ] as const
-          ).map((p) => (
+          ).map((f) => (
             <GlowingCapsule
-              key={p.id}
+              key={f.id}
               size="sm"
-              label={p.label}
-              active={selectedProvider === p.id}
-              variant={selectedProvider === p.id ? 'active' : 'ghost'}
-              onPress={() => setSelectedProvider(p.id)}
+              label={f.label}
+              active={selectedIntent === f.id}
+              variant={selectedIntent === f.id ? 'active' : 'ghost'}
+              onPress={() => setSelectedIntent(f.id)}
             />
           ))}
         </ScrollView>
@@ -250,7 +272,7 @@ export default function SearchScreen() {
             color={loading ? THEME.colors.primary : THEME.colors.textMuted}
           />
           <Text style={styles.centerText}>
-            {loading ? 'Querying HDHub4u & 4KHDHub...' : 'Waiting to search...'}
+            {loading ? 'Searching catalog...' : 'Waiting to search...'}
           </Text>
         </View>
       ) : filteredResults.length > 0 ? (

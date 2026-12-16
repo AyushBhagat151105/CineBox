@@ -1,6 +1,6 @@
 import { SvgProps } from 'react-native-svg';
 
-export type ProviderId = 'hdhub4u' | 'fourkhdhub';
+export type ProviderId = 'hdhub4u' | 'fourkhdhub' | 'dudefilms';
 export type PreferredPlayer = 'builtin' | 'ask' | 'vlc' | 'mx' | 'just' | 'mpv' | 'chooser';
 export type PreferredQuality = '4K' | '1080p' | '720p' | 'Auto';
 

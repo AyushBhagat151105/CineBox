@@ -12,8 +12,11 @@ import {
   pickInitialSeason,
   selectQuickPlayCandidates,
 } from '../src/utils';
-import { AggregatorService, aggregator } from '../src/providers/aggregator';
+import { AggregatorService, aggregator, mergeDuplicateReleases } from '../src/providers/aggregator';
 import { FourKHdHubProvider } from '../src/providers/fourkhdhub/client';
+import { HDHub4uProvider } from '../src/providers/hdhub4u/client';
+import { DudeFilmsProvider } from '../src/providers/dudefilms/client';
+import { resetDudeFilmsDomainCache } from '../src/providers/dudefilms/domain';
 import {
   fetchHtmlText,
   preflightWithSeekable,
@@ -23,6 +26,7 @@ import {
 } from '../src/providers/hdhub4u/resolver';
 import { PageHtmlCache } from '../src/utils/pageCache';
 import {
+  buildHomeSpotlightDeck,
   clearHomeCuratedFeedsCache,
   fetchHomeCuratedFeeds,
   mergeCinemetaWithPlayable,
@@ -1137,6 +1141,16 @@ describe('Cancellable Resolution, Grace Timeout, Native HTML Transport & Cache B
       aggregator.browseCategory = async (category) => {
         await new Promise((r) => setTimeout(r, 120));
         browseFinished = true;
+        if (category === 'gujarati') {
+          return [
+            {
+              id: { provider: 'dudefilms', value: 'https://dudefilms.tours/guj-1' },
+              title: 'Gujarati Premiere',
+              mediaType: 'movie',
+              availableProviders: ['dudefilms'],
+            },
+          ];
+        }
         if (category === 'series') {
           return [
             {
@@ -1204,7 +1218,8 @@ describe('Cancellable Resolution, Grace Timeout, Native HTML Transport & Cache B
 
       expect(feedsA).toBe(feedsB);
       expect(feedsA.trendingMovies.map((m) => m.title)).toEqual(['Parallel Movie']);
-      expect(cinemetaCalls).toBe(5);
+      expect(feedsA.gujaratiMovies.map((m) => m.title)).toEqual(['Gujarati Premiere']);
+      expect(cinemetaCalls).toBe(7);
       expect(pingoraCalls).toBe(1);
       expect(pingoraStartedBeforeBrowseFinished).toBe(true);
       expect(capturedUserAgent).toContain('CineBox/2.3');
@@ -1397,6 +1412,358 @@ describe('Cancellable Resolution, Grace Timeout, Native HTML Transport & Cache B
       expect(youtubeCalls).toBe(102);
     } finally {
       Date.now = origDateNow;
+    }
+  });
+});
+
+describe('DudeFilms Gujarati Provider & GDFlix Fallback', () => {
+  it('resolves dynamic domain, scopes search to cat=225, and limits browseCategory(gujarati) to dudefilms', async () => {
+    const g = globalThis as Record<string, unknown>;
+    const origNative = g.__cineBoxNativePlayer;
+    const origFetch = globalThis.fetch;
+    const requestedUrls: string[] = [];
+
+    resetDudeFilmsDomainCache();
+
+    try {
+      g.__cineBoxNativePlayer = undefined;
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        const u = String(input);
+        requestedUrls.push(u);
+
+        if (u === 'https://dudefilms.to/') {
+          return new Response('<a href="https://dudefilms.tours">Visit Site</a>', {
+            status: 200,
+            headers: { 'content-type': 'text/html' },
+          });
+        }
+        if (u === 'https://dudefilms.tours/category/gujarati/page/2/') {
+          return new Response('Not Found', { status: 404 });
+        }
+        if (u.startsWith('https://dudefilms.tours/category/gujarati/') || u.includes('cat=225')) {
+          return new Response(
+            `<div class="simple-grid-grid-post">
+              <a href="https://dudefilms.tours/maaran-2026-gujarati/">
+                <img src="data:image/svg+xml;base64,PHN2Zz4=" data-src="https://imgshare.xyz/maaran.jpg" />
+              </a>
+              <h3 class="simple-grid-grid-post-title">
+                <a href="https://dudefilms.tours/maaran-2026-gujarati/">Maaran (2026) Gujarati Movie HDTC – 720p [800MB]</a>
+              </h3>
+            </div>`,
+            { status: 200, headers: { 'content-type': 'text/html' } }
+          );
+        }
+        return new Response('Not found', { status: 404 });
+      }) as unknown as typeof fetch;
+
+      const provider = new DudeFilmsProvider();
+      const page1 = await provider.browse(1);
+      expect(page1).toHaveLength(1);
+      expect(page1[0].title).toBe('Maaran (2026)');
+
+      const page2 = await provider.browse(2);
+      expect(page2).toEqual([]);
+
+      const searchItems = await provider.search('maaran');
+      expect(searchItems).toHaveLength(1);
+      expect(requestedUrls).toContain('https://dudefilms.tours/?s=maaran&cat=225');
+
+      const agg = new AggregatorService();
+      let hdhubCalls = 0;
+      let fourkCalls = 0;
+      let dudeCalls = 0;
+
+      const hdhub = agg.getProvider('hdhub4u')!;
+      const fourk = agg.getProvider('fourkhdhub')!;
+      const dude = agg.getProvider('dudefilms')!;
+      hdhub.search = async () => {
+        hdhubCalls++;
+        return [];
+      };
+      fourk.browse = async () => {
+        fourkCalls++;
+        return [];
+      };
+      fourk.search = async () => {
+        fourkCalls++;
+        return [];
+      };
+      dude.browse = async () => {
+        dudeCalls++;
+        return page1;
+      };
+
+      const gujarati = await agg.browseCategory('gujarati', 1);
+      expect(gujarati).toHaveLength(1);
+      expect(dudeCalls).toBe(1);
+      expect(hdhubCalls).toBe(0);
+      expect(fourkCalls).toBe(0);
+
+      await agg.browseCategory('movies', 1);
+      expect(dudeCalls).toBe(1);
+    } finally {
+      resetDudeFilmsDomainCache();
+      g.__cineBoxNativePlayer = origNative;
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('falls back from dflinks.cc to gdflix Instant DL and unwraps ?url= player pages', async () => {
+    const g = globalThis as Record<string, unknown>;
+    const origNative = g.__cineBoxNativePlayer;
+    const origFetch = globalThis.fetch;
+
+    try {
+      g.__cineBoxNativePlayer = undefined;
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        const u = String(input);
+        if (u === 'https://dflinks.cc/archives/33052') {
+          return new Response(
+            `<a href="https://hubcloud.mov/drive/dead123">HubCloud</a>
+             <a href="https://gdflix.vip/file/good456">G-Drive</a>`,
+            { status: 200, headers: { 'content-type': 'text/html' } }
+          );
+        }
+        if (u === 'https://hubcloud.mov/drive/dead123') {
+          return new Response('<html>No download button</html>', {
+            status: 200,
+            headers: { 'content-type': 'text/html' },
+          });
+        }
+        if (u === 'https://gdflix.vip/file/good456') {
+          return new Response(
+            `<a class="btn btn-danger" href="https://busycdn.instadl.rest/token1">Instant DL [10GBPS]</a>`,
+            { status: 200, headers: { 'content-type': 'text/html' } }
+          );
+        }
+        if (u === 'https://busycdn.instadl.rest/token1') {
+          return {
+            status: 200,
+            ok: true,
+            url: 'https://instavids.pages.dev/?url=https://video-downloads.googleusercontent.com/stream.mkv',
+            headers: new Headers({ 'content-type': 'text/html' }),
+            body: { cancel: async () => {} },
+            text: async () => '<html>Player wrapper</html>',
+          } as unknown as Response;
+        }
+        if (u === 'https://video-downloads.googleusercontent.com/stream.mkv') {
+          return new Response(new Uint8Array([0x1a, 0x45, 0xdf, 0xa3]), {
+            status: 206,
+            headers: {
+              'content-type': 'video/x-matroska',
+              'content-range': 'bytes 0-3/1000000',
+              'accept-ranges': 'bytes',
+            },
+          });
+        }
+        return new Response('Not found', { status: 404 });
+      }) as unknown as typeof fetch;
+
+      const resolved = await resolveMirrorsInParallel([
+        { label: 'Download Link', resolverUrl: 'https://dflinks.cc/archives/33052' },
+      ]);
+      expect(resolved.url).toBe('https://video-downloads.googleusercontent.com/stream.mkv');
+      expect(resolved.isSeekable).toBe(true);
+    } finally {
+      g.__cineBoxNativePlayer = origNative;
+      globalThis.fetch = origFetch;
+    }
+  });
+});
+
+describe('Source-Invisible Release Merging & Neutral Labels', () => {
+  it('merges matching releases across providers with combined mirrors while keeping distinct editions separate', () => {
+    const relA: Release = {
+      provider: 'hdhub4u',
+      filename: 'Paatki.2026.1080p.WEB-DL.HEVC.mkv',
+      quality: '1080p FHD',
+      resolution: 1080,
+      size: '2.7GB',
+      audioLanguage: 'Hindi, Gujarati',
+      mirrors: [{ label: 'HubCloud', resolverUrl: 'https://hubcloud.mov/drive/a1' }],
+    };
+    const relB: Release = {
+      provider: 'dudefilms',
+      filename: 'Paatki (2026) 1080p WEB-DL HEVC [2.7GB]',
+      quality: '1080p FHD',
+      resolution: 1080,
+      size: '2.7 GB',
+      audioLanguage: 'Hindi, Gujarati',
+      mirrors: [
+        { label: 'HubCloud', resolverUrl: 'https://hubcloud.mov/drive/a1' },
+        { label: 'Download Link', resolverUrl: 'https://dflinks.cc/archives/34162' },
+      ],
+    };
+    const relC: Release = {
+      provider: 'fourkhdhub',
+      filename: 'Paatki.2026.1080p.BluRay.x264.mkv',
+      quality: '1080p FHD',
+      resolution: 1080,
+      size: '6.2GB',
+      audioLanguage: 'Hindi',
+      mirrors: [{ label: 'Mirror C', resolverUrl: 'https://hubcloud.one/drive/c1' }],
+    };
+
+    const merged = mergeDuplicateReleases([relA, relB, relC]);
+    expect(merged).toHaveLength(2);
+    expect(merged[0].mirrors.map((m) => m.resolverUrl)).toEqual([
+      'https://hubcloud.mov/drive/a1',
+      'https://dflinks.cc/archives/34162',
+    ]);
+    expect(merged[1].size).toBe('6.2GB');
+  });
+
+  it('returns neutral CDN sourceLabel without provider names across all three providers', async () => {
+    const g = globalThis as Record<string, unknown>;
+    const origNative = g.__cineBoxNativePlayer;
+    const origFetch = globalThis.fetch;
+
+    try {
+      g.__cineBoxNativePlayer = undefined;
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        const u = String(input);
+        if (u.startsWith('https://cdn.r2.dev/')) {
+          return new Response(new Uint8Array([0x1a, 0x45, 0xdf, 0xa3]), {
+            status: 206,
+            headers: {
+              'content-type': 'video/x-matroska',
+              'content-range': 'bytes 0-3/1000',
+              'accept-ranges': 'bytes',
+            },
+          });
+        }
+        return new Response('Not found', { status: 404 });
+      }) as unknown as typeof fetch;
+
+      const sampleRelease = (provider: Release['provider']): Release => ({
+        provider,
+        filename: 'Sample.2026.1080p.WEB-DL.mkv',
+        quality: '1080p FHD',
+        resolution: 1080,
+        mirrors: [{ label: 'Cloudflare R2', resolverUrl: 'https://cdn.r2.dev/movie.mkv' }],
+      });
+
+      const hdhubSource = await new HDHub4uProvider().resolveStream(sampleRelease('hdhub4u'));
+      const fourkSource = await new FourKHdHubProvider().resolveStream(sampleRelease('fourkhdhub'));
+      const dudeSource = await new DudeFilmsProvider().resolveStream(sampleRelease('dudefilms'));
+
+      for (const src of [hdhubSource, fourkSource, dudeSource]) {
+        expect(src.sourceLabel).not.toMatch(/HDHub4u|4KHDHub|DudeFilms/i);
+        expect(src.sourceLabel).toBe('Direct Link');
+      }
+    } finally {
+      g.__cineBoxNativePlayer = origNative;
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('builds auto-cataloging spotlight deck across Top Rated on IMDb, Series, Latest, and Gujarati without duplicate titles', () => {
+    const mk = (
+      id: string,
+      title: string,
+      opts: { rating?: string; backdropUrl?: string; provider?: 'hdhub4u' | 'dudefilms' } = {}
+    ) => ({
+      id: { provider: opts.provider || 'hdhub4u', value: id },
+      title,
+      mediaType: 'movie' as const,
+      year: '2026',
+      rating: opts.rating,
+      backdropUrl: opts.backdropUrl,
+      availableProviders: [opts.provider || ('hdhub4u' as const)],
+    });
+
+    const slides = buildHomeSpotlightDeck({
+      topRatedImdb: [
+        mk('https://a/low', 'Low Rated', { rating: '6.5' }),
+        mk('https://a/top', 'Masterpiece', { rating: '9.1', backdropUrl: 'https://img/bg.jpg' }),
+      ],
+      popularSeries: [mk('https://a/s1', 'Binge Show', { rating: '8.7', backdropUrl: 'https://img/s1.jpg' })],
+      latestReleases: [mk('https://a/new', 'Brand New Film', { rating: '7.4' })],
+      trendingMovies: [mk('https://a/top', 'Masterpiece', { rating: '9.1' }), mk('https://a/t2', 'Hit Film')],
+      fourKUhd: [mk('https://a/4k', 'UHD Epic')],
+      actionThrillers: [],
+      sciFiPicks: [],
+      bollywoodHindi: [],
+      gujaratiMovies: [mk('https://df/g1', 'Dharpakad', { provider: 'dudefilms', rating: '8.6' })],
+    });
+
+    expect(slides.map((s) => [s.eyebrow, s.item.title])).toEqual([
+      ['Top Rated on IMDb', 'Masterpiece'],
+      ['Binge-worthy series', 'Binge Show'],
+      ['Latest releases', 'Brand New Film'],
+      ['Trending cinema', 'Hit Film'],
+      ['4K Ultra HD', 'UHD Epic'],
+      ['Gujarati Cinema', 'Dharpakad'],
+    ]);
+  });
+
+  it('populates topRatedImdb sorted by IMDb rating from Cinemeta imdbRating catalogs', async () => {
+    const g = globalThis as Record<string, unknown>;
+    const origNative = g.__cineBoxNativePlayer;
+    const origFetch = globalThis.fetch;
+    const origBrowse = aggregator.browseCategory.bind(aggregator);
+
+    clearHomeCuratedFeedsCache();
+
+    try {
+      g.__cineBoxNativePlayer = {
+        fetchText: async () =>
+          JSON.stringify({ c: Buffer.from('https://hdhub4u.eco/').toString('base64') }),
+      };
+      aggregator.browseCategory = async () => [];
+
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        const u = String(input);
+        if (u.includes('/catalog/movie/imdbRating.json')) {
+          return new Response(
+            JSON.stringify({
+              metas: [
+                { id: 'tt100', imdb_id: 'tt100', type: 'movie', name: 'Solid Film', imdbRating: '8.1' },
+                { id: 'tt200', imdb_id: 'tt200', type: 'movie', name: 'Top Classic', imdbRating: '9.2' },
+              ],
+            }),
+            { status: 200 }
+          );
+        }
+        if (u.includes('/catalog/series/imdbRating.json')) {
+          return new Response(
+            JSON.stringify({
+              metas: [
+                { id: 'tt300', imdb_id: 'tt300', type: 'series', name: 'Top Series', imdbRating: '9.0' },
+              ],
+            }),
+            { status: 200 }
+          );
+        }
+        if (u.includes('v3-cinemeta.strem.io')) {
+          return new Response(JSON.stringify({ metas: [] }), { status: 200 });
+        }
+        if (u.includes('search.pingora.fyi')) {
+          return new Response(
+            JSON.stringify({
+              hits: [
+                { document: { imdb_id: 'tt100', post_title: 'Solid Film', permalink: 'https://hdhub4u.eco/solid/' } },
+                { document: { imdb_id: 'tt200', post_title: 'Top Classic', permalink: 'https://hdhub4u.eco/classic/' } },
+                { document: { imdb_id: 'tt300', post_title: 'Top Series', permalink: 'https://hdhub4u.eco/series/' } },
+              ],
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response('{}', { status: 404 });
+      }) as unknown as typeof fetch;
+
+      const feeds = await fetchHomeCuratedFeeds(true);
+      expect(feeds.topRatedImdb.map((i) => i.title)).toEqual([
+        'Top Classic',
+        'Top Series',
+        'Solid Film',
+      ]);
+    } finally {
+      clearHomeCuratedFeedsCache();
+      aggregator.browseCategory = origBrowse;
+      g.__cineBoxNativePlayer = origNative;
+      globalThis.fetch = origFetch;
     }
   });
 });

@@ -1,7 +1,13 @@
 import { MediaProvider } from './base';
 import { HDHub4uProvider } from './hdhub4u/client';
 import { FourKHdHubProvider } from './fourkhdhub/client';
-import { createAbortError, probeRangeTransport, withAbortSignal } from './hdhub4u/resolver';
+import { DudeFilmsProvider } from './dudefilms/client';
+import {
+  createAbortError,
+  isIntermediateWebUrl,
+  probeRangeTransport,
+  withAbortSignal,
+} from './hdhub4u/resolver';
 import {
   CatalogItem,
   MediaDetails,
@@ -9,7 +15,7 @@ import {
   ProviderId,
   Release,
 } from '@/types';
-import { sanitizeStreamUrl } from '@/utils';
+import { sanitizeStreamUrl, parseReleaseTags } from '@/utils';
 
 export interface ResolveFallbackOptions {
   signal?: AbortSignal;
@@ -35,15 +41,69 @@ const GENRE_QUERY_MAP: Record<string, { hdhub: string; fourk: string }> = {
   anime: { hdhub: 'Animation', fourk: 'Anime' },
 };
 
+function buildReleaseMergeKey(rel: Release): string {
+  const tags = parseReleaseTags(`${rel.releaseName || ''} ${rel.filename}`, {
+    audioLanguage: rel.audioLanguage,
+    size: rel.size,
+  });
+  const normSize = tags.size ? tags.size.replace(/\s+/g, '').toUpperCase() : `NO_SIZE:${rel.provider}:${rel.filename}`;
+  const edition = tags.isRemux ? 'REMUX' : tags.isImax ? 'IMAX' : tags.edition || 'GENERIC';
+  const lang = (tags.language || rel.audioLanguage || '').toLowerCase();
+  const codec = (tags.codec || '').toLowerCase();
+  return [
+    rel.season ?? -1,
+    rel.episode ?? -1,
+    rel.resolution || 0,
+    edition,
+    codec,
+    lang,
+    normSize,
+  ].join('|');
+}
+
+export function mergeDuplicateReleases(releases: Release[]): Release[] {
+  const mergedMap = new Map<string, Release>();
+
+  for (const rel of releases) {
+    const key = buildReleaseMergeKey(rel);
+    const existing = mergedMap.get(key);
+    if (!existing) {
+      const seenMirrorUrls = new Set<string>();
+      const dedupedMirrors = rel.mirrors.filter((m) => {
+        if (!m.resolverUrl || seenMirrorUrls.has(m.resolverUrl)) return false;
+        seenMirrorUrls.add(m.resolverUrl);
+        return true;
+      });
+      mergedMap.set(key, { ...rel, mirrors: dedupedMirrors });
+      continue;
+    }
+
+    const seenUrls = new Set(existing.mirrors.map((m) => m.resolverUrl));
+    for (const mirror of rel.mirrors) {
+      if (mirror.resolverUrl && !seenUrls.has(mirror.resolverUrl)) {
+        seenUrls.add(mirror.resolverUrl);
+        existing.mirrors.push(mirror);
+      }
+    }
+    if (!existing.size && rel.size) existing.size = rel.size;
+    if (!existing.audioLanguage && rel.audioLanguage) existing.audioLanguage = rel.audioLanguage;
+    if (!existing.releaseName && rel.releaseName) existing.releaseName = rel.releaseName;
+  }
+
+  return Array.from(mergedMap.values());
+}
+
 export class AggregatorService {
   private providers: Map<ProviderId, MediaProvider> = new Map();
 
   constructor() {
     const hdhub = new HDHub4uProvider();
     const fourk = new FourKHdHubProvider();
+    const dudefilms = new DudeFilmsProvider();
 
     this.providers.set(hdhub.id, hdhub);
     this.providers.set(fourk.id, fourk);
+    this.providers.set(dudefilms.id, dudefilms);
   }
 
   getProvider(id: ProviderId): MediaProvider | undefined {
@@ -91,7 +151,7 @@ export class AggregatorService {
     }
 
     // Sort: 4K UHD (2160p) -> 1080p -> 720p -> 480p
-    return allReleases.sort((a, b) => b.resolution - a.resolution);
+    return mergeDuplicateReleases(allReleases).sort((a, b) => b.resolution - a.resolution);
   }
 
   // 3. Pre-flight Validation: Verify stream URL is playable, reachable, and supports HTTP 206 byte-range seeking
@@ -111,25 +171,8 @@ export class AggregatorService {
     const lower = url.toLowerCase();
 
     // Reject ad redirectors, shortener landing pages, drive web pages, and login gates
-    if (
-      lower.includes('cryptonewz.online') ||
-      lower.includes('snvhost.com') ||
-      lower.includes('greenmotors.') ||
-      lower.includes('greenmountmotors.') ||
-      lower.includes('technical-now.') ||
-      lower.includes('login.php') ||
-      lower.includes('gamerxyt.com') ||
-      lower.includes('hubcloud.php') ||
-      lower.includes('hubdrive.') ||
-      (lower.includes('hubcloud.') && (lower.includes('/drive/') || lower.includes('/file/')))
-    ) {
+    if (isIntermediateWebUrl(lower)) {
       console.warn(`[Aggregator] ⚠️ Preflight probe rejected intermediate / shortener landing page: ${url}`);
-      return { isHealthy: false, isSeekable: false, status: 0 };
-    }
-
-    // Reject HTML/PHP web pages immediately
-    if (lower.endsWith('.html') || lower.endsWith('.php')) {
-      console.warn(`[Aggregator] ⚠️ Preflight probe rejected HTML/PHP endpoint: ${url}`);
       return { isHealthy: false, isSeekable: false, status: 0 };
     }
 
@@ -339,12 +382,13 @@ export class AggregatorService {
 
   // 5. Infinite Scroll Category Browser
   async browseCategory(
-    category: 'all' | 'movies' | 'series' | '4k' | 'bollywood' | 'trending',
+    category: 'all' | 'movies' | 'series' | '4k' | 'bollywood' | 'gujarati' | 'trending',
     page = 1,
     genre?: string
   ): Promise<CatalogItem[]> {
     const hdhub = this.providers.get('hdhub4u') as HDHub4uProvider;
     const fourk = this.providers.get('fourkhdhub') as FourKHdHubProvider;
+    const dudefilms = this.providers.get('dudefilms') as DudeFilmsProvider;
 
     const currentYear = String(new Date().getFullYear());
     const hasGenre = Boolean(genre && genre !== 'all');
@@ -411,6 +455,12 @@ export class AggregatorService {
         }
         if (fourk) {
           promises.push(fourk.search(hasGenre ? `${fourkQuery} hindi` : 'hindi', page));
+        }
+        break;
+      }
+      case 'gujarati': {
+        if (dudefilms) {
+          promises.push(hasGenre ? dudefilms.search(genre!, page) : dudefilms.browse(page));
         }
         break;
       }

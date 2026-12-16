@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ProviderId } from '@/types';
+import { getProviderLabel } from '@/utils';
 import { THEME } from '@/constants/theme';
 
 interface ProviderBadgeProps {
@@ -10,12 +11,16 @@ interface ProviderBadgeProps {
 
 const PROVIDER_CONFIG: Record<ProviderId, { label: string; tint: string }> = {
   hdhub4u: {
-    label: 'HDHub4u',
+    label: getProviderLabel('hdhub4u'),
     tint: THEME.colors.headingBlue,
   },
   fourkhdhub: {
-    label: '4KHDHub',
+    label: getProviderLabel('fourkhdhub'),
     tint: THEME.colors.buttonGlow,
+  },
+  dudefilms: {
+    label: getProviderLabel('dudefilms'),
+    tint: THEME.colors.success,
   },
 };
 

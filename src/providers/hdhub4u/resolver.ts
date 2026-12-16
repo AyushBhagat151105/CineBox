@@ -368,7 +368,7 @@ function shouldOmitReferer(url: string): boolean {
   );
 }
 
-function isIntermediateWebUrl(url: string): boolean {
+export function isIntermediateWebUrl(url: string): boolean {
   const lower = url.toLowerCase();
   return (
     lower.includes('cryptonewz.online') ||
@@ -381,6 +381,16 @@ function isIntermediateWebUrl(url: string): boolean {
     lower.includes('hubcloud.php') ||
     lower.includes('hubdrive.') ||
     lower.includes('hblinks.') ||
+    lower.includes('dflinks.') ||
+    lower.includes('gdflix.') ||
+    lower.includes('fxslink.') ||
+    lower.includes('filepress.') ||
+    lower.includes('1cloudfile.') ||
+    lower.includes('pandafiles.') ||
+    lower.includes('mixdrop.') ||
+    lower.includes('profitableratecpm.') ||
+    lower.includes('profitablecpmratenetwork.') ||
+    lower.includes('effectivegatecpm.') ||
     (lower.includes('hubcloud.') && (lower.includes('/drive/') || lower.includes('/file/'))) ||
     lower.endsWith('.html') ||
     lower.endsWith('.php')
@@ -495,7 +505,7 @@ function buildStreamHeaders(url: string, existing?: Record<string, string>): Rec
 }
 
 function extractWrappedLinkUrl(url: string): string | null {
-  const match = url.match(/[?&]link=([^&\s]+)/i);
+  const match = url.match(/[?&](?:link|url)=([^&\s]+)/i);
   if (!match) return null;
   let candidate = match[1];
   try {
@@ -847,11 +857,59 @@ async function unpackHubCloudCandidates(
   return candidates;
 }
 
+/** Extracts direct CDN stream candidates from a GDFlix file page. */
+export function extractGdFlixCandidatesFromHtml(html: string): MirrorCandidate[] {
+  const root = parse(html);
+  const candidates: MirrorCandidate[] = [];
+  const seen = new Set<string>();
+
+  for (const a of root.querySelectorAll('a[href]')) {
+    const href = (a.getAttribute('href') || '').trim();
+    if (!href.startsWith('http')) continue;
+    const lowerHref = href.toLowerCase();
+    const text = a.text.trim();
+    const lowerText = text.toLowerCase();
+
+    if (
+      lowerHref.includes('instadl.') ||
+      lowerHref.includes('busycdn.') ||
+      lowerHref.includes('googleusercontent.com') ||
+      lowerHref.includes('googlevideo.com') ||
+      lowerText.includes('instant dl')
+    ) {
+      const cleanUrl = sanitizeStreamUrl(href);
+      if (seen.has(cleanUrl)) continue;
+      seen.add(cleanUrl);
+      candidates.push({
+        url: cleanUrl,
+        label: text || 'GDFlix Instant DL',
+        headers: { 'User-Agent': BROWSER_UA },
+        score: 1,
+      });
+    }
+  }
+
+  return candidates;
+}
+
+async function unpackGdFlixCandidates(
+  gdflixUrl: string,
+  parentSignal?: AbortSignal
+): Promise<MirrorCandidate[]> {
+  const html = await fetchHtmlText(gdflixUrl, HOP_FETCH_TIMEOUT_MS, parentSignal);
+  const candidates = extractGdFlixCandidatesFromHtml(html);
+  if (candidates.length === 0) {
+    throw new Error('No playable stream candidates found on GDFlix');
+  }
+  return candidates;
+}
+
 async function unpackMirrorToCandidates(
   mirrorUrl: string,
   parentSignal?: AbortSignal
 ): Promise<MirrorCandidate[]> {
   let targetUrl = mirrorUrl;
+  let gdflixFallbackUrl: string | undefined;
 
   if (
     targetUrl.includes('greenmotors.') ||
@@ -867,43 +925,69 @@ async function unpackMirrorToCandidates(
   ) {
     const html = await fetchHtmlText(targetUrl, HOP_FETCH_TIMEOUT_MS, parentSignal);
     const root = parse(html);
-    const hubLinks = root
-      .querySelectorAll('a')
-      .map((a) => a.getAttribute('href') || '')
-      .filter((h) => (h.includes('hubcloud.') || h.includes('hubdrive.')) && (h.includes('/drive/') || h.includes('/file/')));
+    const allHrefs = root.querySelectorAll('a').map((a) => a.getAttribute('href') || '');
+    const hubLinks = allHrefs.filter(
+      (h) => (h.includes('hubcloud.') || h.includes('hubdrive.')) && (h.includes('/drive/') || h.includes('/file/'))
+    );
+    const gdLinks = allHrefs.filter((h) => h.includes('gdflix.') && h.includes('/file/'));
+    if (gdLinks[0]) {
+      gdflixFallbackUrl = gdLinks[0].startsWith('http')
+        ? gdLinks[0]
+        : new URL(gdLinks[0], new URL(targetUrl).origin).toString();
+    }
 
     const preferred = hubLinks.find((h) => h.includes('hubcloud.')) || hubLinks[0];
     if (preferred) {
       targetUrl = preferred.startsWith('http')
         ? preferred
         : new URL(preferred, new URL(targetUrl).origin).toString();
+    } else if (gdflixFallbackUrl) {
+      targetUrl = gdflixFallbackUrl;
     }
   }
 
   if (targetUrl.includes('hubdrive.')) {
-    const html = await fetchHtmlText(targetUrl, HOP_FETCH_TIMEOUT_MS, parentSignal);
-    if (html.includes('File not found') || html.includes('cannot be found')) {
-      throw new Error('HubDrive file dead (404)');
-    }
-    const root = parse(html);
-    const hcLink = root
-      .querySelectorAll('a')
-      .find((a) => {
-        const h = a.getAttribute('href') || '';
-        return (h.includes('hubcloud.') || h.includes('/drive/')) && !h.includes('logout');
-      })
-      ?.getAttribute('href');
+    try {
+      const html = await fetchHtmlText(targetUrl, HOP_FETCH_TIMEOUT_MS, parentSignal);
+      if (html.includes('File not found') || html.includes('cannot be found')) {
+        throw new Error('HubDrive file dead (404)');
+      }
+      const root = parse(html);
+      const hcLink = root
+        .querySelectorAll('a')
+        .find((a) => {
+          const h = a.getAttribute('href') || '';
+          return (h.includes('hubcloud.') || h.includes('/drive/')) && !h.includes('logout');
+        })
+        ?.getAttribute('href');
 
-    if (!hcLink) {
-      throw new Error('HubDrive inner HubCloud link not found');
+      if (!hcLink) {
+        throw new Error('HubDrive inner HubCloud link not found');
+      }
+      targetUrl = hcLink.startsWith('http')
+        ? hcLink
+        : new URL(hcLink, new URL(targetUrl).origin).toString();
+    } catch (err) {
+      if (gdflixFallbackUrl) {
+        return unpackGdFlixCandidates(gdflixFallbackUrl, parentSignal);
+      }
+      throw err;
     }
-    targetUrl = hcLink.startsWith('http')
-      ? hcLink
-      : new URL(hcLink, new URL(targetUrl).origin).toString();
   }
 
   if (targetUrl.includes('hubcloud.')) {
-    return unpackHubCloudCandidates(targetUrl, parentSignal);
+    try {
+      return await unpackHubCloudCandidates(targetUrl, parentSignal);
+    } catch (err) {
+      if (gdflixFallbackUrl) {
+        return unpackGdFlixCandidates(gdflixFallbackUrl, parentSignal);
+      }
+      throw err;
+    }
+  }
+
+  if (targetUrl.includes('gdflix.')) {
+    return unpackGdFlixCandidates(targetUrl, parentSignal);
   }
 
   const pdMatch = targetUrl.match(/pixeldrain\.(?:com|dev)\/(?:u|api\/file)\/([a-zA-Z0-9_-]+)/i);

@@ -447,7 +447,7 @@ export class HDHub4uProvider implements MediaProvider {
     return {
       provider: 'hdhub4u',
       url,
-      sourceLabel: `HDHub4u · ${label}`,
+      sourceLabel: label || 'Direct Stream',
       title: release.filename,
       headers: headers || {
         'User-Agent': BROWSER_UA,
