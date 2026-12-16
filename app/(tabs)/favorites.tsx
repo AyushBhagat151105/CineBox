@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppStore } from '@/store';
 import { CatalogItem } from '@/types';
 import { THEME } from '@/constants/theme';
-import { useResponsiveLayout } from '@/utils/responsive';
+import { getFloatingDockClearance, useResponsiveLayout } from '@/utils/responsive';
 import {
   FrostHeading,
   GlowingCapsule,
@@ -17,7 +17,7 @@ import {
 export default function FavoritesScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { isWide, numColumns, cardSpacing, horizontalPadding, cardWidth, cardHeight } =
+  const { isTV, isWide, numColumns, cardSpacing, horizontalPadding, cardWidth, cardHeight } =
     useResponsiveLayout(16);
   const favorites = useAppStore((s) => s.favorites);
   const [filter, setFilter] = useState<'all' | 'movie' | 'series'>('all');
@@ -61,7 +61,7 @@ export default function FavoritesScreen() {
   }, [router]);
 
   return (
-    <View style={[styles.container, { paddingTop: isWide ? 8 : insets.top }]}>
+    <View style={[styles.container, { paddingTop: isTV ? 8 : insets.top }]}>
       <View style={[styles.header, { paddingHorizontal: horizontalPadding }]}>
         <View style={styles.titleRow}>
           <GlowingCapsule
@@ -110,7 +110,13 @@ export default function FavoritesScreen() {
             </View>
           }
           columnWrapperStyle={[styles.columnWrapper, { gap: cardSpacing }]}
-          contentContainerStyle={[styles.gridContent, { paddingHorizontal: horizontalPadding }]}
+          contentContainerStyle={[
+            styles.gridContent,
+            {
+              paddingHorizontal: horizontalPadding,
+              paddingBottom: getFloatingDockClearance(insets.bottom, isTV),
+            },
+          ]}
           initialNumToRender={numColumns * 2}
           maxToRenderPerBatch={numColumns * 2}
           windowSize={5}

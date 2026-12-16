@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { THEME } from '@/constants/theme';
 import { aggregator } from '@/providers';
 import { downloaderService, vlcService } from '@/services';
@@ -250,16 +251,7 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
 
     return (
       <View style={[{ width }, style]}>
-        <View
-          style={[
-            styles.card,
-            {
-              borderColor: cardActive ? THEME.colors.primary : THEME.colors.borderSubtle,
-              backgroundColor: cardActive
-                ? THEME.colors.surfaceElevated
-                : THEME.colors.surface,
-            },
-          ]}>
+        <View style={styles.card}>
           <Pressable
             focusable
             hasTVPreferredFocus={preferredFocus}
@@ -270,66 +262,77 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
             onFocus={handleCardFocus}
             onBlur={handleCardBlur}
             style={({ pressed }) => [
-              pressed && !Platform.isTV && { opacity: 0.9, transform: [{ scale: 0.98 }] },
+              styles.mediaFrame,
+              { height: mediaHeight },
+              cardActive && styles.mediaFrameFocused,
+              pressed && !Platform.isTV && styles.mediaFramePressed,
             ]}>
-            <View style={[styles.mediaFrame, { height: mediaHeight }]}>
-              {artworkUri ? (
-                <Image
-                  source={{ uri: artworkUri }}
-                  style={styles.artwork}
-                  resizeMode="cover"
-                  resizeMethod="resize"
-                  fadeDuration={ANDROID_FADE_DURATION}
-                />
-              ) : (
-                <View style={styles.fallbackFrame}>
-                  <Ionicons name="film-outline" size={26} color={THEME.colors.textMuted} />
-                </View>
-              )}
-
-              <View pointerEvents="none" style={styles.scrimFull} />
-              <View pointerEvents="none" style={styles.scrimBottom} />
-
-              <View style={styles.topRow}>
-                <View style={styles.tagPill}>
-                  <Text style={styles.tagText}>{typeTag}</Text>
-                </View>
-                {offlineDownload ? (
-                  <View style={[styles.tagPill, styles.offlinePill]}>
-                    <Ionicons name="download-outline" size={10} color={THEME.colors.success} />
-                    <Text style={styles.offlineText}>Offline</Text>
-                  </View>
-                ) : null}
+            {artworkUri ? (
+              <Image
+                source={{ uri: artworkUri }}
+                style={styles.artwork}
+                resizeMode="cover"
+                resizeMethod="resize"
+                fadeDuration={ANDROID_FADE_DURATION}
+              />
+            ) : (
+              <View style={styles.fallbackFrame}>
+                <Ionicons name="film-outline" size={26} color={THEME.colors.textMuted} />
               </View>
+            )}
 
-              <View style={styles.bottomRow}>
-                <View style={[styles.playCircle, isFocused && styles.playCircleFocused]}>
-                  {isResuming ? (
-                    <ActivityIndicator
-                      size="small"
-                      color={isFocused ? THEME.colors.background : THEME.colors.primary}
-                    />
-                  ) : (
-                    <Ionicons
-                      name="play"
-                      size={13}
-                      color={isFocused ? THEME.colors.background : THEME.colors.text}
-                      style={{ marginLeft: 1.5 }}
-                    />
-                  )}
+            <View pointerEvents="none" style={styles.scrimGradient}>
+              <Svg width="100%" height="100%">
+                <Defs>
+                  <LinearGradient id="cwScrim" x1="0" y1="0" x2="0" y2="1">
+                    <Stop offset="0%" stopColor="#12151b" stopOpacity="0.1" />
+                    <Stop offset="52%" stopColor="#12151b" stopOpacity="0.28" />
+                    <Stop offset="100%" stopColor="#12151b" stopOpacity="0.92" />
+                  </LinearGradient>
+                </Defs>
+                <Rect x="0" y="0" width="100%" height="100%" fill="url(#cwScrim)" />
+              </Svg>
+            </View>
+
+            <View style={styles.topRow}>
+              <View style={styles.tagPill}>
+                <Text style={styles.tagText}>{typeTag}</Text>
+              </View>
+              {offlineDownload ? (
+                <View style={[styles.tagPill, styles.offlinePill]}>
+                  <Ionicons name="checkmark-circle" size={10} color={THEME.colors.success} />
+                  <Text style={styles.offlineText}>Offline</Text>
                 </View>
-                <Text style={styles.remainingOverlay}>{remainingLabel}</Text>
-              </View>
+              ) : null}
+            </View>
 
-              <View style={styles.progressTrackWrap}>
-                <ScaleProgressBar
-                  progress={progressRatio}
-                  height={3.5}
-                  fillColor={THEME.colors.primary}
-                  trackColor="rgba(237, 233, 223, 0.2)"
-                  animated={false}
-                />
+            <View style={styles.bottomRow}>
+              <Text style={styles.remainingOverlay}>{remainingLabel}</Text>
+              <View style={[styles.playCircle, isFocused && styles.playCircleFocused]}>
+                {isResuming ? (
+                  <ActivityIndicator
+                    size="small"
+                    color={isFocused ? THEME.colors.background : THEME.colors.primary}
+                  />
+                ) : (
+                  <Ionicons
+                    name="play"
+                    size={13}
+                    color={isFocused ? THEME.colors.background : THEME.colors.text}
+                    style={{ marginLeft: 1.5 }}
+                  />
+                )}
               </View>
+            </View>
+
+            <View style={styles.progressTrackWrap}>
+              <ScaleProgressBar
+                progress={progressRatio}
+                height={3}
+                fillColor={THEME.colors.primary}
+                trackColor="rgba(237, 233, 223, 0.22)"
+                animated={false}
+              />
             </View>
           </Pressable>
 
@@ -340,7 +343,7 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
               onPress={handleResume}
               onLongPress={confirmRemove}
               style={styles.footerCopy}>
-              <Text style={styles.title} numberOfLines={1}>
+              <Text style={[styles.title, cardActive && styles.titleFocused]} numberOfLines={1}>
                 {displayTitle}
               </Text>
               <Text style={styles.meta} numberOfLines={1}>
@@ -350,7 +353,7 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
                     ? item.episodeTitle
                     : item.season !== undefined && item.episode !== undefined
                       ? `Season ${item.season} · Ep ${item.episode}`
-                      : 'Resume watching'}
+                      : 'Continue watching'}
               </Text>
             </Pressable>
 
@@ -382,38 +385,35 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: THEME.borderRadius.md,
-    borderWidth: 2,
-    overflow: 'hidden',
+    overflow: 'visible',
   },
   mediaFrame: {
     width: '100%',
-    backgroundColor: THEME.colors.background,
+    borderRadius: 14,
+    overflow: 'hidden',
+    backgroundColor: THEME.colors.tile,
     position: 'relative',
     justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: 'rgba(237, 233, 223, 0.08)',
+  },
+  mediaFrameFocused: {
+    borderWidth: 2,
+    borderColor: THEME.colors.primary,
+  },
+  mediaFramePressed: {
+    opacity: 0.9,
+    transform: [{ scale: 0.975 }],
   },
   artwork: {
     width: '100%',
     height: '100%',
   },
-  scrimFull: {
+  scrimGradient: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(23, 26, 32, 0.22)',
-  },
-  scrimBottom: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: '46%',
-    backgroundColor: 'rgba(23, 26, 32, 0.84)',
   },
   fallbackFrame: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: THEME.colors.surfaceElevated,
@@ -432,32 +432,31 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(23, 26, 32, 0.86)',
-    borderWidth: 1,
-    borderColor: THEME.colors.borderSubtle,
+    backgroundColor: 'rgba(18, 21, 27, 0.72)',
     paddingHorizontal: 7,
     paddingVertical: 3,
-    borderRadius: 4,
+    borderRadius: THEME.borderRadius.full,
   },
   tagText: {
     color: THEME.colors.text,
-    fontSize: 10.5,
-    fontWeight: '700',
+    fontSize: 10,
+    fontWeight: '600',
     letterSpacing: 0.2,
   },
   offlinePill: {
-    borderColor: 'rgba(84, 184, 128, 0.45)',
-    backgroundColor: 'rgba(23, 26, 32, 0.9)',
+    borderWidth: 1,
+    borderColor: 'rgba(63, 192, 122, 0.4)',
+    backgroundColor: 'rgba(18, 21, 27, 0.82)',
   },
   offlineText: {
     color: THEME.colors.success,
     fontSize: 10,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   bottomRow: {
     position: 'absolute',
-    left: 9,
-    right: 9,
+    left: 10,
+    right: 10,
     bottom: 10,
     flexDirection: 'row',
     alignItems: 'center',
@@ -465,12 +464,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   playCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'rgba(32, 36, 42, 0.9)',
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(28, 32, 40, 0.88)',
     borderWidth: 1,
-    borderColor: THEME.colors.border,
+    borderColor: 'rgba(237, 233, 223, 0.2)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -481,11 +480,8 @@ const styles = StyleSheet.create({
   remainingOverlay: {
     color: THEME.colors.text,
     fontSize: 11,
-    fontWeight: '700',
-    backgroundColor: 'rgba(23, 26, 32, 0.78)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
   progressTrackWrap: {
     position: 'absolute',
@@ -496,9 +492,8 @@ const styles = StyleSheet.create({
   footer: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingLeft: 10,
-    paddingRight: 6,
-    paddingVertical: 8,
+    paddingTop: 8,
+    paddingLeft: 2,
     gap: 6,
   },
   footerCopy: {
@@ -506,26 +501,29 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   removeBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 6,
-    borderWidth: 1.5,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 1,
     borderColor: 'transparent',
-    backgroundColor: 'rgba(23, 26, 32, 0.55)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   removeBtnFocused: {
     borderColor: THEME.colors.primary,
-    backgroundColor: THEME.colors.surface,
+    backgroundColor: THEME.colors.surfaceElevated,
   },
   title: {
     color: THEME.colors.text,
     fontSize: 13.5,
     fontWeight: '600',
+    letterSpacing: -0.1,
+  },
+  titleFocused: {
+    color: THEME.colors.primary,
   },
   meta: {
-    color: THEME.colors.textSecondary,
+    color: THEME.colors.textMuted,
     fontSize: 11.5,
   },
 });

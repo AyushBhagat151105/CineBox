@@ -80,17 +80,21 @@ export const MovieCard: React.FC<MovieCardProps> = React.memo(function MovieCard
 
   const cardHeight = height || Math.round(resolvedWidth * 1.48);
   const cleanedTitle = cleanDisplayTitle(item.title);
+  const formattedRating =
+    item.rating && Number.isFinite(Number(item.rating)) && Number(item.rating) > 0
+      ? Number(item.rating).toFixed(1)
+      : null;
 
-  const topRightBadge = isOffline
-    ? { label: 'Offline', color: THEME.colors.success, icon: 'checkmark-circle' as const }
-    : item.rating
-      ? { label: Number(item.rating).toFixed(1), color: THEME.colors.primary, icon: 'star' as const }
-      : item.mediaType === 'series'
-        ? { label: 'Series', color: THEME.colors.text, icon: undefined }
+  const secondaryLabel = formattedRating
+    ? null
+    : item.mediaType === 'series'
+      ? 'Series'
+      : !item.year
+        ? 'Movie'
         : null;
-
-  const typeLabel = item.mediaType === 'series' ? 'Series' : 'Movie';
-  const metaParts = [item.year, typeLabel].filter(Boolean).join(' · ');
+  const accessibilityMeta = [item.year, formattedRating ? `Rated ${formattedRating}` : secondaryLabel]
+    .filter(Boolean)
+    .join(', ');
 
   const handlePress = useCallback(() => {
     onOpen?.();
@@ -132,7 +136,7 @@ export const MovieCard: React.FC<MovieCardProps> = React.memo(function MovieCard
     <Pressable
       focusable
       accessibilityRole="button"
-      accessibilityLabel={`${cleanedTitle}${metaParts ? `, ${metaParts}` : ''}`}
+      accessibilityLabel={`${cleanedTitle}${accessibilityMeta ? `, ${accessibilityMeta}` : ''}`}
       hasTVPreferredFocus={preferredFocus}
       onFocus={handleFocus}
       onBlur={handleBlur}
@@ -171,14 +175,10 @@ export const MovieCard: React.FC<MovieCardProps> = React.memo(function MovieCard
           </View>
         )}
 
-        {topRightBadge ? (
-          <View style={styles.cornerPill}>
-            {topRightBadge.icon ? (
-              <Ionicons name={topRightBadge.icon} size={10} color={topRightBadge.color} />
-            ) : null}
-            <Text style={[styles.cornerPillText, { color: topRightBadge.color }]}>
-              {topRightBadge.label}
-            </Text>
+        {isOffline ? (
+          <View style={styles.offlinePill}>
+            <Ionicons name="checkmark-circle" size={11} color={THEME.colors.success} />
+            <Text style={styles.offlinePillText}>Offline</Text>
           </View>
         ) : null}
       </View>
@@ -187,10 +187,21 @@ export const MovieCard: React.FC<MovieCardProps> = React.memo(function MovieCard
         {cleanedTitle}
       </Text>
 
-      {metaParts ? (
-        <Text numberOfLines={1} style={styles.metaText}>
-          {metaParts}
-        </Text>
+      {item.year || formattedRating || secondaryLabel ? (
+        <View style={styles.metaRow}>
+          {item.year ? <Text style={styles.metaText}>{item.year}</Text> : null}
+          {item.year && (formattedRating || secondaryLabel) ? (
+            <Text style={styles.metaDot}>·</Text>
+          ) : null}
+          {formattedRating ? (
+            <View style={styles.ratingInline}>
+              <Ionicons name="star" size={10.5} color={THEME.colors.primary} />
+              <Text style={styles.ratingValue}>{formattedRating}</Text>
+            </View>
+          ) : secondaryLabel ? (
+            <Text style={styles.metaText}>{secondaryLabel}</Text>
+          ) : null}
+        </View>
       ) : null}
     </Pressable>
   );
@@ -202,20 +213,22 @@ const styles = StyleSheet.create({
   },
   containerFocused: {
     zIndex: 10,
+    transform: [{ scale: 1.03 }],
   },
   containerPressed: {
-    opacity: 0.86,
-    transform: [{ scale: 0.97 }],
+    opacity: 0.88,
+    transform: [{ scale: 0.965 }],
   },
   posterContainer: {
-    borderRadius: THEME.borderRadius.sm,
+    borderRadius: 14,
     overflow: 'hidden',
     backgroundColor: THEME.colors.tile,
     position: 'relative',
-    borderWidth: 2,
-    borderColor: THEME.colors.borderSubtle,
+    borderWidth: 1,
+    borderColor: 'rgba(237, 233, 223, 0.08)',
   },
   posterFocused: {
+    borderWidth: 2,
     borderColor: THEME.colors.primary,
   },
   poster: {
@@ -229,40 +242,59 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: THEME.colors.tile,
   },
-  cornerPill: {
+  offlinePill: {
     position: 'absolute',
     top: 7,
     right: 7,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: THEME.colors.scrim,
+    backgroundColor: 'rgba(18, 21, 27, 0.82)',
     borderWidth: 1,
-    borderColor: THEME.colors.border,
+    borderColor: 'rgba(63, 192, 122, 0.35)',
     paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: THEME.borderRadius.xs,
+    paddingVertical: 2.5,
+    borderRadius: THEME.borderRadius.full,
   },
-  cornerPillText: {
+  offlinePillText: {
+    color: THEME.colors.success,
     fontSize: 10,
     fontWeight: '600',
-    fontVariant: ['tabular-nums'],
   },
   title: {
-    color: THEME.colors.textSecondary,
+    color: THEME.colors.text,
     fontSize: Platform.isTV ? 15 : 13.5,
-    fontWeight: '500',
-    marginTop: 7,
-    letterSpacing: 0,
+    fontWeight: '600',
+    marginTop: 8,
+    letterSpacing: -0.1,
   },
   titleFocused: {
-    color: THEME.colors.text,
-    fontWeight: '600',
+    color: THEME.colors.primary,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 2.5,
   },
   metaText: {
     color: THEME.colors.textMuted,
     fontSize: Platform.isTV ? 12.5 : 11.5,
-    marginTop: 2,
+    fontVariant: ['tabular-nums'],
+  },
+  metaDot: {
+    color: THEME.colors.textMuted,
+    fontSize: 11.5,
+  },
+  ratingInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  ratingValue: {
+    color: THEME.colors.textQuote,
+    fontSize: Platform.isTV ? 12.5 : 11.5,
+    fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
 });

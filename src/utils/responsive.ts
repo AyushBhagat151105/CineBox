@@ -18,9 +18,13 @@ export interface ResponsiveLayout {
   cardHeight: number;
 }
 
+export function getFloatingDockClearance(bottomInset: number, isTV = Platform.isTV): number {
+  return isTV ? 40 : 96 + bottomInset;
+}
+
 /**
  * Reactive layout hook replacing stale module-level Dimensions.get('window') constants.
- * Breakpoints aligned with Luminous Circuit Theater mobile/tablet/TV targets.
+ * Breakpoints aligned with Screening Room mobile/tablet/TV targets.
  */
 export function useResponsiveLayout(mobilePadding = 16): ResponsiveLayout {
   const { width, height } = useWindowDimensions();

@@ -18,7 +18,7 @@ import { downloaderService, formatBytes } from '@/services/downloader';
 import { CatalogItem, DownloadItem } from '@/types';
 import { THEME } from '@/constants/theme';
 import { cleanDisplayTitle } from '@/utils';
-import { useResponsiveLayout } from '@/utils/responsive';
+import { getFloatingDockClearance, useResponsiveLayout } from '@/utils/responsive';
 import {
   FrostHeading,
   GlowingCapsule,
@@ -226,7 +226,7 @@ const ActiveQueueValue = React.memo(function ActiveQueueValue({
 export default function DownloadsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { isWide, numColumns, cardSpacing, horizontalPadding, cardWidth, cardHeight } =
+  const { isTV, isWide, numColumns, cardSpacing, horizontalPadding, cardWidth, cardHeight } =
     useResponsiveLayout(16);
 
   const downloads = useAppStore((s) => s.downloads);
@@ -445,7 +445,7 @@ export default function DownloadsScreen() {
   );
 
   return (
-    <View style={[styles.container, { paddingTop: isWide ? 8 : insets.top }]}>
+    <View style={[styles.container, { paddingTop: isTV ? 8 : insets.top }]}>
       <View style={[styles.header, { paddingHorizontal: horizontalPadding }]}>
         <View>
           <FrostHeading serif size={26} lineHeight={30}>
@@ -581,7 +581,13 @@ export default function DownloadsScreen() {
               </View>
             }
             columnWrapperStyle={[styles.columnWrapper, { gap: cardSpacing }]}
-            contentContainerStyle={[styles.gridContent, { paddingHorizontal: horizontalPadding }]}
+            contentContainerStyle={[
+              styles.gridContent,
+              {
+                paddingHorizontal: horizontalPadding,
+                paddingBottom: getFloatingDockClearance(insets.bottom, isTV),
+              },
+            ]}
             renderItem={renderSavedItem}
           />
         ) : (
@@ -633,7 +639,10 @@ export default function DownloadsScreen() {
           }
           contentContainerStyle={[
             styles.listContent,
-            { paddingHorizontal: horizontalPadding, paddingBottom: insets.bottom + 24 },
+            {
+              paddingHorizontal: horizontalPadding,
+              paddingBottom: getFloatingDockClearance(insets.bottom, isTV),
+            },
           ]}
           showsVerticalScrollIndicator={false}
         />

@@ -27,7 +27,7 @@ import {
   UpdateModal,
 } from '@/components';
 import { THEME } from '@/constants/theme';
-import { useResponsiveLayout } from '@/utils/responsive';
+import { getFloatingDockClearance, useResponsiveLayout } from '@/utils/responsive';
 
 const PLAYER_LABELS = {
   builtin: 'CineBox 60fps',
@@ -571,7 +571,7 @@ export default function SettingsScreen() {
   );
 
   return (
-    <View style={[styles.container, { paddingTop: isWide ? 8 : insets.top }]}>
+    <View style={[styles.container, { paddingTop: isTV ? 8 : insets.top }]}>
       <View style={[styles.header, { paddingHorizontal: horizontalPadding }]}>
         <FrostHeading serif size={26} lineHeight={30}>
           Settings
@@ -582,7 +582,10 @@ export default function SettingsScreen() {
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingHorizontal: horizontalPadding, paddingBottom: insets.bottom + 36 },
+          {
+            paddingHorizontal: horizontalPadding,
+            paddingBottom: getFloatingDockClearance(insets.bottom, isTV),
+          },
         ]}
         showsVerticalScrollIndicator={false}>
         {statusNotice ? (

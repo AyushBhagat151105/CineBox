@@ -16,6 +16,7 @@ import {
   Platform,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -23,6 +24,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import {
   ContinueWatchingCard,
   GlowingCapsule,
@@ -49,7 +51,7 @@ import {
   optimizeImageUrl,
   sortReleasesByPreference,
 } from '@/utils';
-import { useResponsiveLayout } from '@/utils/responsive';
+import { getFloatingDockClearance, useResponsiveLayout } from '@/utils/responsive';
 
 const ANDROID_FADE_DURATION = Platform.OS === 'android' ? 0 : undefined;
 const HERO_AUTO_ADVANCE_MS = 6000;
@@ -144,6 +146,7 @@ interface HeroShowcaseProps {
   isScreenFocused: boolean;
   isLoading: boolean;
   isRefreshing: boolean;
+  width: number;
   isWide: boolean;
   isTV: boolean;
   horizontalPadding: number;
@@ -158,6 +161,7 @@ const HeroShowcase = React.memo(
       isScreenFocused,
       isLoading,
       isRefreshing,
+      width,
       isWide,
       isTV,
       horizontalPadding,
@@ -170,16 +174,39 @@ const HeroShowcase = React.memo(
     const preferredQuality = useAppStore((s) => s.preferredQuality);
     const preferredLanguage = useAppStore((s) => s.preferredLanguage);
     const toggleFavorite = useAppStore((s) => s.toggleFavorite);
+    const favorites = useAppStore((s) => s.favorites);
+    const downloads = useAppStore((s) => s.downloads);
 
     const [slideIndex, setSlideIndex] = useState(0);
     const [manualInteractionTick, setManualInteractionTick] = useState(0);
     const [focusedHero, setFocusedHero] = useState<HeroTarget | null>(null);
     const [isHeroLaunching, setIsHeroLaunching] = useState(false);
-    const [failedBackdropUri, setFailedBackdropUri] = useState<string | undefined>(undefined);
-    const [failedPosterUri, setFailedPosterUri] = useState<string | undefined>(undefined);
+    const [isDragging, setIsDragging] = useState(false);
+    const [failedUris, setFailedUris] = useState<Record<string, true>>({});
 
     const mountedRef = useRef(true);
     const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const heroScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+    const slideIndexRef = useRef(0);
+
+    const safeIndex =
+      spotlightTargets.length > 0 ? Math.min(slideIndex, spotlightTargets.length - 1) : 0;
+    slideIndexRef.current = safeIndex;
+    const hero = focusedHero ?? spotlightTargets[safeIndex] ?? null;
+
+    const cardWidth = Math.max(260, width - horizontalPadding * 2);
+    const heroHeight = isTV
+      ? 380
+      : isWide
+        ? 340
+        : Math.min(Math.max(Math.round(cardWidth * 1.16), 372), 432);
+
+    const savedIdSet = useMemo(() => new Set(favorites.map((f) => f.mediaId)), [favorites]);
+
+    const markFailedUri = useCallback((uri?: string) => {
+      if (!uri) return;
+      setFailedUris((prev) => (prev[uri] ? prev : { ...prev, [uri]: true }));
+    }, []);
 
     useEffect(() => {
       mountedRef.current = true;
@@ -196,17 +223,27 @@ const HeroShowcase = React.memo(
     }, [spotlightTargets.length]);
 
     useEffect(() => {
+      if (isTV || focusedHero !== null || spotlightTargets.length <= 1) return;
+      heroScrollRef.current?.scrollTo({ x: slideIndexRef.current * width, animated: false });
+    }, [width, isTV, focusedHero, spotlightTargets.length]);
+
+    useEffect(() => {
       if (
         !isScreenFocused ||
         focusedHero !== null ||
         spotlightTargets.length <= 1 ||
-        isHeroLaunching
+        isHeroLaunching ||
+        isDragging
       ) {
         return;
       }
 
       const timer = setInterval(() => {
-        setSlideIndex((prev) => (prev + 1) % spotlightTargets.length);
+        const next = (slideIndexRef.current + 1) % spotlightTargets.length;
+        setSlideIndex(next);
+        if (!isTV && heroScrollRef.current) {
+          heroScrollRef.current.scrollTo({ x: next * width, animated: true });
+        }
       }, HERO_AUTO_ADVANCE_MS);
 
       return () => clearInterval(timer);
@@ -215,6 +252,9 @@ const HeroShowcase = React.memo(
       focusedHero,
       spotlightTargets.length,
       isHeroLaunching,
+      isDragging,
+      isTV,
+      width,
       manualInteractionTick,
     ]);
 
@@ -236,180 +276,435 @@ const HeroShowcase = React.memo(
       []
     );
 
-    const safeIndex =
-      spotlightTargets.length > 0 ? Math.min(slideIndex, spotlightTargets.length - 1) : 0;
-    const hero = focusedHero ?? spotlightTargets[safeIndex] ?? null;
-
     const selectSlide = useCallback(
-      (idx: number) => {
+      (idx: number, shouldScroll = true) => {
         if (spotlightTargets.length === 0) return;
         const wrapped = ((idx % spotlightTargets.length) + spotlightTargets.length) % spotlightTargets.length;
         setFocusedHero(null);
         setSlideIndex(wrapped);
         setManualInteractionTick((t) => t + 1);
+        if (shouldScroll && !isTV && heroScrollRef.current) {
+          heroScrollRef.current.scrollTo({ x: wrapped * width, animated: true });
+        }
       },
-      [spotlightTargets.length]
+      [spotlightTargets.length, isTV, width]
     );
 
-    const heroSaved = useAppStore(
-      useCallback(
-        (s) => (hero ? s.favorites.some((f) => f.mediaId === hero.mediaId) : false),
-        [hero]
-      )
+    const matchingOfflineFor = useCallback(
+      (target: HeroTarget) =>
+        downloads.length > 0
+          ? findMatchingOfflineDownload(downloads, {
+              mediaId: target.mediaId,
+              title: target.title,
+              mediaType: target.mediaType,
+              season: target.historyItem?.season,
+              episode: target.historyItem?.episode,
+              releaseName: target.historyItem?.releaseName,
+            })
+          : undefined,
+      [downloads]
     );
 
-    const heroOfflineDownload = useAppStore(
-      useCallback(
-        (s) =>
-          hero && s.downloads.length > 0
-            ? findMatchingOfflineDownload(s.downloads, {
-                mediaId: hero.mediaId,
-                title: hero.title,
-                mediaType: hero.mediaType,
-                season: hero.historyItem?.season,
-                episode: hero.historyItem?.episode,
-                releaseName: hero.historyItem?.releaseName,
-              })
-            : undefined,
-        [hero]
-      )
-    );
-
-    const openHeroDetails = useCallback(() => {
-      if (!hero) return;
-      router.push({
-        pathname: '/details',
-        params: {
-          provider: hero.provider,
-          id: hero.mediaId,
-          title: hero.title,
-          year: hero.year || '',
-          posterUrl: hero.posterUrl || '',
-          mediaType: hero.mediaType,
-          ...(hero.providerIds ? { providerIds: JSON.stringify(hero.providerIds) } : {}),
-          ...(hero.historyItem
-            ? { resumeSeconds: hero.historyItem.positionSeconds.toString() }
-            : {}),
-        },
-      });
-    }, [hero, router]);
-
-    const handleHeroPrimaryPress = useCallback(async () => {
-      if (!hero || isHeroLaunching) return;
-      if (hero.historyItem) {
-        setIsHeroLaunching(true);
-        await resumeHistoryItem(hero.historyItem, {
-          offlineDownload: heroOfflineDownload,
-          preferredQuality,
-          preferredLanguage,
-          onFallbackDetails: openHeroDetails,
+    const openHeroDetails = useCallback(
+      (target: HeroTarget) => {
+        router.push({
+          pathname: '/details',
+          params: {
+            provider: target.provider,
+            id: target.mediaId,
+            title: target.title,
+            year: target.year || '',
+            posterUrl: target.posterUrl || '',
+            mediaType: target.mediaType,
+            ...(target.providerIds ? { providerIds: JSON.stringify(target.providerIds) } : {}),
+            ...(target.historyItem
+              ? { resumeSeconds: target.historyItem.positionSeconds.toString() }
+              : {}),
+          },
         });
-        if (mountedRef.current) {
-          setIsHeroLaunching(false);
+      },
+      [router]
+    );
+
+    const handleHeroPrimaryPress = useCallback(
+      async (target: HeroTarget) => {
+        if (isHeroLaunching) return;
+        const offline = matchingOfflineFor(target);
+        if (target.historyItem) {
+          setIsHeroLaunching(true);
+          await resumeHistoryItem(target.historyItem, {
+            offlineDownload: offline,
+            preferredQuality,
+            preferredLanguage,
+            onFallbackDetails: () => openHeroDetails(target),
+          });
+          if (mountedRef.current) {
+            setIsHeroLaunching(false);
+          }
+          return;
         }
-        return;
-      }
 
-      if (hero.mediaType === 'series') {
-        openHeroDetails();
-        return;
-      }
-
-      setIsHeroLaunching(true);
-      try {
-        if (heroOfflineDownload) {
-          const launchedOffline = await downloaderService.playOffline(heroOfflineDownload, 0);
-          if (launchedOffline) return;
+        if (target.mediaType === 'series') {
+          openHeroDetails(target);
+          return;
         }
 
-        const targets: { provider: ProviderId; id: string }[] = [
-          { provider: hero.provider, id: hero.mediaId },
-        ];
-        if (hero.providerIds) {
-          for (const [prov, val] of Object.entries(hero.providerIds)) {
-            if (
-              typeof val === 'string' &&
-              val.length > 0 &&
-              !targets.some((t) => t.provider === prov && t.id === val)
-            ) {
-              targets.push({ provider: prov as ProviderId, id: val });
+        setIsHeroLaunching(true);
+        try {
+          if (offline) {
+            const launchedOffline = await downloaderService.playOffline(offline, 0);
+            if (launchedOffline) return;
+          }
+
+          const targets: { provider: ProviderId; id: string }[] = [
+            { provider: target.provider, id: target.mediaId },
+          ];
+          if (target.providerIds) {
+            for (const [prov, val] of Object.entries(target.providerIds)) {
+              if (
+                typeof val === 'string' &&
+                val.length > 0 &&
+                !targets.some((t) => t.provider === prov && t.id === val)
+              ) {
+                targets.push({ provider: prov as ProviderId, id: val });
+              }
             }
           }
+
+          const releases = await aggregator.getAllReleases(targets, 0, 0);
+          if (releases.length > 0) {
+            const sorted = sortReleasesByPreference(releases, preferredQuality, preferredLanguage);
+            const source = await aggregator.resolveWithFallback(sorted);
+            const launched = await vlcService.launch({
+              streamUrl: source.url,
+              title: target.title,
+              mediaId: target.mediaId,
+              provider: target.provider,
+              posterUrl: target.posterUrl || '',
+              backdropUrl: target.backdropUrl || target.posterUrl || '',
+              releaseName: source.title || sorted[0]?.filename,
+              resumeSeconds: 0,
+              isSeekable: source.isSeekable,
+              candidates: sorted,
+              allReleases: releases,
+              headers: source.headers,
+            });
+            if (launched) return;
+          }
+        } catch {
+          // Fall through to Details on any resolution issue
+        } finally {
+          if (mountedRef.current) {
+            setIsHeroLaunching(false);
+          }
         }
-
-        const releases = await aggregator.getAllReleases(targets, 0, 0);
-        if (releases.length > 0) {
-          const sorted = sortReleasesByPreference(releases, preferredQuality, preferredLanguage);
-          const source = await aggregator.resolveWithFallback(sorted);
-          const launched = await vlcService.launch({
-            streamUrl: source.url,
-            title: hero.title,
-            mediaId: hero.mediaId,
-            provider: hero.provider,
-            posterUrl: hero.posterUrl || '',
-            backdropUrl: hero.backdropUrl || hero.posterUrl || '',
-            releaseName: source.title || sorted[0]?.filename,
-            resumeSeconds: 0,
-            isSeekable: source.isSeekable,
-            candidates: sorted,
-            allReleases: releases,
-            headers: source.headers,
-          });
-          if (launched) return;
-        }
-      } catch {
-        // Fall through to Details on any resolution issue
-      } finally {
-        if (mountedRef.current) {
-          setIsHeroLaunching(false);
-        }
-      }
-      openHeroDetails();
-    }, [
-      hero,
-      isHeroLaunching,
-      heroOfflineDownload,
-      preferredQuality,
-      preferredLanguage,
-      openHeroDetails,
-    ]);
-
-    const handleHeroToggleSave = useCallback(() => {
-      if (!hero) return;
-      toggleFavorite({
-        mediaId: hero.mediaId,
-        provider: hero.provider,
-        title: hero.title,
-        posterUrl: hero.posterUrl,
-        year: hero.year,
-        mediaType: hero.mediaType,
-      });
-    }, [hero, toggleFavorite]);
-
-    const heroPosterWidth = isWide ? 124 : 98;
-    const heroPosterHeight = Math.round(heroPosterWidth * 1.48);
-
-    const useTrueBackdrop = Boolean(
-      hero?.backdropUrl && failedBackdropUri !== hero.backdropUrl
+        openHeroDetails(target);
+      },
+      [isHeroLaunching, matchingOfflineFor, preferredQuality, preferredLanguage, openHeroDetails]
     );
-    const rawHeroBackdrop = useTrueBackdrop
-      ? hero?.backdropUrl
-      : hero?.posterUrl && failedPosterUri !== hero.posterUrl
-        ? hero.posterUrl
-        : undefined;
-    const heroBackdrop = optimizeImageUrl(rawHeroBackdrop, 'w780');
-    const rawHeroPoster =
-      hero?.posterUrl && failedPosterUri !== hero.posterUrl
-        ? hero.posterUrl
-        : hero?.backdropUrl && failedBackdropUri !== hero.backdropUrl
-          ? hero.backdropUrl
-          : undefined;
-    const heroPoster = optimizeImageUrl(rawHeroPoster, 'w342');
-    const heroProgress = useMemo(() => {
-      const h = hero?.historyItem;
-      if (!h || !h.durationSeconds || h.durationSeconds <= 0) return 0;
-      return Math.max(0.04, Math.min(1, h.positionSeconds / h.durationSeconds));
-    }, [hero?.historyItem]);
+
+    const handleHeroToggleSave = useCallback(
+      (target: HeroTarget) => {
+        toggleFavorite({
+          mediaId: target.mediaId,
+          provider: target.provider,
+          title: target.title,
+          posterUrl: target.posterUrl,
+          year: target.year,
+          mediaType: target.mediaType,
+        });
+      },
+      [toggleFavorite]
+    );
+
+    const renderHeroSlide = (target: HeroTarget, slideKey: string, autoFocus: boolean) => {
+      const offline = matchingOfflineFor(target);
+      const isSaved = savedIdSet.has(target.mediaId);
+      const safePoster = target.posterUrl && !failedUris[target.posterUrl] ? target.posterUrl : undefined;
+      const safeBackdrop =
+        target.backdropUrl && !failedUris[target.backdropUrl] ? target.backdropUrl : undefined;
+      const hasTrueWideBackdrop = Boolean(safeBackdrop);
+      const rawArtUri = isWide ? (safeBackdrop ?? safePoster) : (safePoster ?? safeBackdrop);
+      const heroArtUri = optimizeImageUrl(rawArtUri, 'w780');
+      const asidePosterUri =
+        isWide && !hasTrueWideBackdrop && safePoster ? optimizeImageUrl(safePoster, 'w342') : undefined;
+
+      const history = target.historyItem;
+      const progress =
+        history && history.durationSeconds > 0
+          ? Math.max(0.04, Math.min(1, history.positionSeconds / history.durationSeconds))
+          : 0;
+
+      const scrimId = `heroScrim_${slideKey.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+      const wideSideScrimId = `heroWideLeft_${slideKey.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+
+      const episodeSuffix =
+        history?.season !== undefined && history?.episode !== undefined
+          ? ` · S${history.season} E${history.episode < 10 ? `0${history.episode}` : history.episode}`
+          : '';
+      const eyebrowLabel = `${target.eyebrow}${episodeSuffix}`;
+      const metaSummary = [
+        target.year,
+        target.mediaType === 'series' ? 'Series' : 'Film',
+        history ? formatRemainingLabel(history) : null,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      const primaryLabel = isHeroLaunching ? 'Preparing...' : history ? 'Resume' : 'Watch Now';
+
+      return (
+        <View
+          style={[
+            styles.heroCard,
+            {
+              width: cardWidth,
+              height: heroHeight,
+              borderRadius: isWide ? 24 : 28,
+            },
+          ]}>
+          {heroArtUri ? (
+            <Image
+              source={{ uri: heroArtUri }}
+              style={[
+                StyleSheet.absoluteFill,
+                isWide && !hasTrueWideBackdrop ? styles.heroWideAmbientImage : null,
+              ]}
+              resizeMode="cover"
+              resizeMethod="resize"
+              fadeDuration={ANDROID_FADE_DURATION}
+              onError={() => markFailedUri(rawArtUri)}
+            />
+          ) : null}
+
+          <View pointerEvents="none" style={styles.heroScrimWrap}>
+            <Svg width="100%" height="100%">
+              <Defs>
+                {isWide ? (
+                  <LinearGradient id={scrimId} x1="0" y1="0" x2="0" y2="1">
+                    <Stop offset="0%" stopColor="#11141a" stopOpacity="0.1" />
+                    <Stop offset="48%" stopColor="#11141a" stopOpacity="0.44" />
+                    <Stop offset="100%" stopColor="#11141a" stopOpacity="0.96" />
+                  </LinearGradient>
+                ) : (
+                  <LinearGradient id={scrimId} x1="0" y1="0" x2="0" y2="1">
+                    <Stop offset="0%" stopColor="#11141a" stopOpacity="0.3" />
+                    <Stop offset="16%" stopColor="#11141a" stopOpacity="0" />
+                    <Stop offset="46%" stopColor="#11141a" stopOpacity="0" />
+                    <Stop offset="66%" stopColor="#11141a" stopOpacity="0.46" />
+                    <Stop offset="85%" stopColor="#11141a" stopOpacity="0.88" />
+                    <Stop offset="100%" stopColor="#11141a" stopOpacity="0.98" />
+                  </LinearGradient>
+                )}
+                {isWide ? (
+                  <LinearGradient id={wideSideScrimId} x1="0" y1="0" x2="1" y2="0">
+                    <Stop offset="0%" stopColor="#11141a" stopOpacity="0.86" />
+                    <Stop offset="48%" stopColor="#11141a" stopOpacity="0.42" />
+                    <Stop offset="78%" stopColor="#11141a" stopOpacity="0" />
+                  </LinearGradient>
+                ) : null}
+              </Defs>
+              <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${scrimId})`} />
+              {isWide ? (
+                <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${wideSideScrimId})`} />
+              ) : null}
+            </Svg>
+          </View>
+
+          <Pressable
+            focusable={false}
+            accessibilityRole="button"
+            accessibilityLabel={`Open details for ${target.title}`}
+            onPress={() => openHeroDetails(target)}
+            style={StyleSheet.absoluteFill}
+          />
+
+          <View pointerEvents="none" style={styles.heroTopRow}>
+            <View style={styles.eyebrowPill}>
+              <View style={styles.eyebrowDot} />
+              <Text numberOfLines={1} style={styles.eyebrowText}>
+                {eyebrowLabel}
+              </Text>
+            </View>
+            {offline ? (
+              <View style={styles.offlineChip}>
+                <Ionicons name="checkmark-circle" size={12} color={THEME.colors.success} />
+                <Text style={styles.offlineChipText}>Offline</Text>
+              </View>
+            ) : null}
+          </View>
+
+          {isWide ? (
+            <View pointerEvents="box-none" style={styles.heroWideStage}>
+              <View
+                pointerEvents="box-none"
+                style={[styles.heroWideCopy, asidePosterUri ? { maxWidth: cardWidth * 0.62 } : null]}>
+                <View pointerEvents="none" style={styles.heroWideTextBlock}>
+                  <Text style={styles.heroTitleWide} numberOfLines={2}>
+                    {target.title}
+                  </Text>
+                  <View style={styles.metaLineLeft}>
+                    {target.rating ? (
+                      <View style={styles.heroStarInline}>
+                        <Ionicons name="star" size={12} color={THEME.colors.primary} />
+                        <Text style={styles.heroStarText}>{Number(target.rating).toFixed(1)}</Text>
+                      </View>
+                    ) : null}
+                    {target.rating && metaSummary ? <Text style={styles.heroMetaDot}>·</Text> : null}
+                    {metaSummary ? <Text style={styles.heroMetaText}>{metaSummary}</Text> : null}
+                  </View>
+                  {target.description ? (
+                    <Text style={styles.heroSummary} numberOfLines={2}>
+                      {target.description}
+                    </Text>
+                  ) : null}
+                  {history ? (
+                    <View style={styles.heroProgressWrap}>
+                      <ScaleProgressBar
+                        progress={progress}
+                        height={3.5}
+                        fillColor={THEME.colors.primary}
+                        trackColor="rgba(237, 233, 223, 0.22)"
+                        animated={false}
+                      />
+                    </View>
+                  ) : null}
+                </View>
+
+                <View style={styles.heroActionsWide}>
+                  <GlowingCapsule
+                    label={primaryLabel}
+                    icon={history || target.mediaType === 'movie' ? 'play' : 'film-outline'}
+                    variant="primary"
+                    size="lg"
+                    disabled={isHeroLaunching}
+                    hasTVPreferredFocus={autoFocus && (isTV || isWide)}
+                    onFocus={onScrollToTop}
+                    onPress={() => void handleHeroPrimaryPress(target)}
+                  />
+                  <GlowingCapsule
+                    label="Details"
+                    accessibilityLabel="Details"
+                    icon="information-circle-outline"
+                    size="lg"
+                    onFocus={onScrollToTop}
+                    onPress={() => openHeroDetails(target)}
+                  />
+                  <GlowingCapsule
+                    label={isSaved ? 'Saved' : 'Watchlist'}
+                    accessibilityLabel={isSaved ? 'Remove from watchlist' : 'Add to watchlist'}
+                    icon={isSaved ? 'bookmark' : 'bookmark-outline'}
+                    active={isSaved}
+                    size="lg"
+                    onFocus={onScrollToTop}
+                    onPress={() => handleHeroToggleSave(target)}
+                  />
+                  {isTV ? (
+                    <GlowingCapsule
+                      accessibilityLabel="Refresh feed"
+                      icon="refresh"
+                      size="lg"
+                      disabled={isRefreshing}
+                      onFocus={onScrollToTop}
+                      onPress={onRefresh}
+                    />
+                  ) : null}
+                </View>
+              </View>
+
+              {asidePosterUri ? (
+                <View pointerEvents="none" style={styles.heroWideAsidePosterWrap}>
+                  <Image
+                    source={{ uri: asidePosterUri }}
+                    style={styles.heroWideAsidePoster}
+                    resizeMode="cover"
+                  />
+                </View>
+              ) : null}
+            </View>
+          ) : (
+            <View pointerEvents="box-none" style={styles.heroPhoneBottom}>
+              <View pointerEvents="none" style={styles.heroPhoneTextBlock}>
+                <Text style={styles.heroPhoneTitle} numberOfLines={2}>
+                  {target.title}
+                </Text>
+                {target.rating || metaSummary ? (
+                  <View style={styles.heroPhoneMetaRow}>
+                    {target.rating ? (
+                      <View style={styles.heroStarInline}>
+                        <Ionicons name="star" size={12} color={THEME.colors.primary} />
+                        <Text style={styles.heroStarText}>{Number(target.rating).toFixed(1)}</Text>
+                      </View>
+                    ) : null}
+                    {target.rating && metaSummary ? <Text style={styles.heroMetaDot}>·</Text> : null}
+                    {metaSummary ? <Text style={styles.heroMetaText}>{metaSummary}</Text> : null}
+                  </View>
+                ) : null}
+                {history ? (
+                  <View style={styles.heroPhoneProgressWrap}>
+                    <ScaleProgressBar
+                      progress={progress}
+                      height={3.5}
+                      fillColor={THEME.colors.primary}
+                      trackColor="rgba(237, 233, 223, 0.24)"
+                      animated={false}
+                    />
+                  </View>
+                ) : null}
+              </View>
+
+              <View style={styles.heroPhoneActions}>
+                <Pressable
+                  hitSlop={4}
+                  accessibilityRole="button"
+                  accessibilityLabel={isSaved ? 'Remove from watchlist' : 'Add to watchlist'}
+                  onPress={() => handleHeroToggleSave(target)}
+                  style={({ pressed }) => [
+                    styles.heroCircleBtn,
+                    isSaved && styles.heroCircleBtnSaved,
+                    pressed && styles.heroCtaPressed,
+                  ]}>
+                  <Ionicons
+                    name={isSaved ? 'bookmark' : 'bookmark-outline'}
+                    size={18}
+                    color={isSaved ? THEME.colors.primary : THEME.colors.text}
+                  />
+                </Pressable>
+
+                <Pressable
+                  disabled={isHeroLaunching}
+                  accessibilityRole="button"
+                  accessibilityLabel={primaryLabel}
+                  onPress={() => void handleHeroPrimaryPress(target)}
+                  style={({ pressed }) => [
+                    styles.heroPrimaryCta,
+                    isHeroLaunching && styles.heroPrimaryCtaDisabled,
+                    pressed && styles.heroCtaPressed,
+                  ]}>
+                  <Ionicons
+                    name={history || target.mediaType === 'movie' ? 'play' : 'film-outline'}
+                    size={16}
+                    color="#14161a"
+                  />
+                  <Text style={styles.heroPrimaryCtaText}>{primaryLabel}</Text>
+                </Pressable>
+
+                <Pressable
+                  hitSlop={4}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Details for ${target.title}`}
+                  onPress={() => openHeroDetails(target)}
+                  style={({ pressed }) => [
+                    styles.heroCircleBtn,
+                    pressed && styles.heroCtaPressed,
+                  ]}>
+                  <Ionicons name="information-circle-outline" size={20} color={THEME.colors.text} />
+                </Pressable>
+              </View>
+            </View>
+          )}
+        </View>
+      );
+    };
 
     if (isLoading && !hero) {
       return (
@@ -418,240 +713,100 @@ const HeroShowcase = React.memo(
             styles.heroSkeleton,
             {
               marginHorizontal: horizontalPadding,
-              minHeight: isWide ? 228 : 244,
+              height: heroHeight,
+              borderRadius: isWide ? 24 : 28,
             },
           ]}>
           <View style={styles.heroSkeletonInfo}>
             <View style={[styles.skeletonBar, { width: 120, height: 14 }]} />
-            <View style={[styles.skeletonBar, { width: '78%', height: 32 }]} />
-            <View style={[styles.skeletonBar, { width: '52%', height: 18 }]} />
+            <View style={[styles.skeletonBar, { width: '74%', height: 32 }]} />
+            <View style={[styles.skeletonBar, { width: '48%', height: 18 }]} />
             <View style={styles.skeletonCtas}>
-              <View style={[styles.skeletonBar, { width: 132, height: 48, borderRadius: 24 }]} />
-              <View style={[styles.skeletonBar, { width: 108, height: 48, borderRadius: 24 }]} />
+              <View style={[styles.skeletonBar, { width: 132, height: 44, borderRadius: 22 }]} />
+              <View style={[styles.skeletonBar, { width: 44, height: 44, borderRadius: 22 }]} />
             </View>
           </View>
-          <View
-            style={[
-              styles.skeletonPoster,
-              { width: heroPosterWidth, height: heroPosterHeight },
-            ]}
-          />
         </View>
       );
     }
 
     if (!hero) return null;
 
+    const useHorizontalPager = !isTV && !focusedHero && spotlightTargets.length > 1;
+
     return (
-      <View
-        style={[
-          styles.heroCard,
-          {
-            marginHorizontal: horizontalPadding,
-            minHeight: isWide ? 228 : undefined,
-          },
-        ]}>
-        {heroBackdrop ? (
-          <Image
-            source={{ uri: heroBackdrop }}
-            style={[
-              StyleSheet.absoluteFill,
-              useTrueBackdrop ? styles.heroBackdropImage : styles.heroFallbackBackdropImage,
-            ]}
-            resizeMode="cover"
-            resizeMethod="resize"
-            fadeDuration={ANDROID_FADE_DURATION}
-            onError={() => {
-              if (rawHeroBackdrop === hero?.backdropUrl) {
-                setFailedBackdropUri(hero.backdropUrl);
-              } else if (rawHeroBackdrop === hero?.posterUrl) {
-                setFailedPosterUri(hero.posterUrl);
-              }
+      <View style={styles.heroWrap}>
+        {useHorizontalPager ? (
+          <ScrollView
+            ref={heroScrollRef}
+            horizontal
+            pagingEnabled
+            decelerationRate="fast"
+            showsHorizontalScrollIndicator={false}
+            onScrollBeginDrag={() => {
+              setIsDragging(true);
+              setManualInteractionTick((t) => t + 1);
             }}
-          />
-        ) : null}
-
-        <View pointerEvents="none" style={styles.heroScrimFull} />
-
-        <View style={[styles.heroInner, isWide ? styles.heroInnerWide : styles.heroInnerPhone]}>
-          <View style={styles.heroContentCol}>
-            <View style={styles.heroTopMeta}>
-              <View style={styles.eyebrowPill}>
-                <View style={styles.eyebrowDot} />
-                <Text style={styles.eyebrowText}>{hero.eyebrow}</Text>
+            onMomentumScrollEnd={(e) => {
+              setIsDragging(false);
+              const nextIdx = Math.round(e.nativeEvent.contentOffset.x / Math.max(1, width));
+              selectSlide(nextIdx, false);
+            }}>
+            {spotlightTargets.map((slide, idx) => (
+              <View key={slide.key} style={{ width, paddingHorizontal: horizontalPadding }}>
+                {renderHeroSlide(slide, `${slide.key}_${idx}`, false)}
               </View>
-              {hero.historyItem?.season !== undefined && hero.historyItem?.episode !== undefined ? (
-                <View style={styles.episodeChip}>
-                  <Text style={styles.episodeChipText}>
-                    S{hero.historyItem.season} · E
-                    {hero.historyItem.episode < 10
-                      ? `0${hero.historyItem.episode}`
-                      : hero.historyItem.episode}
-                  </Text>
-                </View>
-              ) : null}
-              {heroOfflineDownload ? (
-                <View style={styles.offlineChip}>
-                  <Ionicons name="checkmark-circle" size={12} color={THEME.colors.success} />
-                  <Text style={styles.offlineChipText}>Offline</Text>
-                </View>
-              ) : null}
-            </View>
+            ))}
+          </ScrollView>
+        ) : (
+          <View style={{ paddingHorizontal: horizontalPadding }}>
+            {renderHeroSlide(hero, hero.key, true)}
+          </View>
+        )}
 
-            <Text style={[styles.heroTitle, isWide && styles.heroTitleWide]} numberOfLines={2}>
-              {hero.title}
-            </Text>
-
-            <View style={styles.metaBadgesRow}>
-              {hero.rating ? (
-                <View style={styles.ratingBadge}>
-                  <Ionicons name="star" size={12} color={THEME.colors.primary} />
-                  <Text style={styles.ratingText}>{hero.rating}</Text>
-                </View>
-              ) : null}
-              {hero.year ? <Text style={styles.metaLabel}>{hero.year}</Text> : null}
-              {hero.year ? <Text style={styles.metaDot}>·</Text> : null}
-              <Text style={styles.metaLabel}>
-                {hero.mediaType === 'series' ? 'Series' : 'Film'}
-              </Text>
-              {hero.historyItem ? (
-                <>
-                  <Text style={styles.metaDot}>·</Text>
-                  <Text style={styles.metaRemaining}>
-                    {formatRemainingLabel(hero.historyItem)}
-                  </Text>
-                </>
-              ) : null}
-            </View>
-
-            {hero.description ? (
-              <Text style={styles.heroSummary} numberOfLines={2}>
-                {hero.description}
-              </Text>
+        {spotlightTargets.length > 1 && !focusedHero ? (
+          <View style={styles.heroCarouselControls}>
+            {isTV ? (
+              <Pressable
+                focusable
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Previous spotlight"
+                onPress={() => selectSlide(safeIndex - 1)}
+                style={styles.slideNavBtn}>
+                <Ionicons name="chevron-back" size={14} color={THEME.colors.textSecondary} />
+              </Pressable>
             ) : null}
 
-            {hero.historyItem ? (
-              <View style={styles.heroProgressWrap}>
-                <ScaleProgressBar
-                  progress={heroProgress}
-                  height={4}
-                  fillColor={THEME.colors.primary}
-                  trackColor="rgba(237, 233, 223, 0.2)"
-                  animated={false}
-                />
-              </View>
-            ) : null}
-
-            <View style={styles.heroActions}>
-              <GlowingCapsule
-                label={
-                  isHeroLaunching
-                    ? 'Preparing...'
-                    : hero.historyItem
-                      ? 'Resume'
-                      : 'Watch now'
-                }
-                icon={hero.historyItem || hero.mediaType === 'movie' ? 'play' : 'film-outline'}
-                variant="primary"
-                size={isWide ? 'lg' : 'sm'}
-                disabled={isHeroLaunching}
-                hasTVPreferredFocus={isTV || isWide}
-                onFocus={onScrollToTop}
-                onPress={() => void handleHeroPrimaryPress()}
-              />
-              <GlowingCapsule
-                label="Details"
-                icon="information-circle-outline"
-                size={isWide ? 'lg' : 'sm'}
-                onFocus={onScrollToTop}
-                onPress={openHeroDetails}
-              />
-              <GlowingCapsule
-                label={isWide ? (heroSaved ? 'Saved' : 'Watchlist') : undefined}
-                accessibilityLabel={heroSaved ? 'Remove from watchlist' : 'Add to watchlist'}
-                icon={heroSaved ? 'bookmark' : 'bookmark-outline'}
-                active={heroSaved}
-                size={isWide ? 'lg' : 'sm'}
-                onFocus={onScrollToTop}
-                onPress={handleHeroToggleSave}
-              />
-              {isTV ? (
-                <GlowingCapsule
-                  accessibilityLabel="Refresh feed"
-                  icon="refresh"
-                  size="lg"
-                  disabled={isRefreshing}
-                  onFocus={onScrollToTop}
-                  onPress={onRefresh}
-                />
-              ) : null}
+            <View style={styles.slideDotsRow}>
+              {spotlightTargets.map((slide, idx) => {
+                const active = idx === safeIndex;
+                return (
+                  <Pressable
+                    key={slide.key}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Spotlight ${idx + 1}: ${slide.eyebrow}`}
+                    onPress={() => selectSlide(idx)}
+                    style={[styles.slideDot, active && styles.slideDotActive]}
+                  />
+                );
+              })}
             </View>
 
-            {spotlightTargets.length > 1 && !focusedHero ? (
-              <View style={styles.heroCarouselControls}>
-                <Pressable
-                  focusable
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel="Previous spotlight"
-                  onPress={() => selectSlide(safeIndex - 1)}
-                  style={styles.slideNavBtn}>
-                  <Ionicons name="chevron-back" size={14} color={THEME.colors.textSecondary} />
-                </Pressable>
-                <View style={styles.slideDotsRow}>
-                  {spotlightTargets.map((slide, idx) => {
-                    const active = idx === safeIndex;
-                    return (
-                      <Pressable
-                        key={slide.key}
-                        hitSlop={6}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Spotlight ${idx + 1}: ${slide.eyebrow}`}
-                        onPress={() => selectSlide(idx)}
-                        style={[styles.slideDot, active && styles.slideDotActive]}
-                      />
-                    );
-                  })}
-                </View>
-                <Pressable
-                  focusable
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel="Next spotlight"
-                  onPress={() => selectSlide(safeIndex + 1)}
-                  style={styles.slideNavBtn}>
-                  <Ionicons name="chevron-forward" size={14} color={THEME.colors.textSecondary} />
-                </Pressable>
-              </View>
+            {isTV ? (
+              <Pressable
+                focusable
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Next spotlight"
+                onPress={() => selectSlide(safeIndex + 1)}
+                style={styles.slideNavBtn}>
+                <Ionicons name="chevron-forward" size={14} color={THEME.colors.textSecondary} />
+              </Pressable>
             ) : null}
           </View>
-
-          {heroPoster ? (
-            <View
-              style={[
-                styles.heroPosterFrame,
-                {
-                  width: heroPosterWidth,
-                  height: heroPosterHeight,
-                },
-              ]}>
-              <Image
-                source={{ uri: heroPoster }}
-                style={styles.heroPosterImage}
-                resizeMode="cover"
-                resizeMethod="resize"
-                fadeDuration={ANDROID_FADE_DURATION}
-                onError={() => {
-                  if (rawHeroPoster === hero?.posterUrl) {
-                    setFailedPosterUri(hero.posterUrl);
-                  } else if (rawHeroPoster === hero?.backdropUrl) {
-                    setFailedBackdropUri(hero.backdropUrl);
-                  }
-                }}
-              />
-            </View>
-          ) : null}
-        </View>
+        ) : null}
       </View>
     );
   })
@@ -843,7 +998,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const isScreenFocused = useIsFocused();
   const insets = useSafeAreaInsets();
-  const { isWide, isTV, horizontalPadding, cardSpacing, cardWidth, cardHeight } =
+  const { width, isWide, isTV, horizontalPadding, cardSpacing, cardWidth, cardHeight } =
     useResponsiveLayout();
 
   const watchHistory = useAppStore((s) => s.watchHistory);
@@ -933,13 +1088,24 @@ export default function HomeScreen() {
     heroRef.current?.schedulePreview(historyToHero(cwItem));
   }, []);
 
+  const goSearch = useCallback(() => {
+    router.push('/(tabs)/search');
+  }, [router]);
+
+  const goDiscoverCategory = useCallback(
+    (category: 'all' | 'series' | '4k' | 'gujarati' | 'trending') => {
+      router.push({ pathname: '/(tabs)/discover', params: { category } });
+    },
+    [router]
+  );
+
   const goDiscover = useCallback(() => {
     router.push('/(tabs)/discover');
   }, [router]);
 
   const goDiscoverGujarati = useCallback(() => {
-    router.push({ pathname: '/(tabs)/discover', params: { category: 'gujarati' } });
-  }, [router]);
+    goDiscoverCategory('gujarati');
+  }, [goDiscoverCategory]);
 
   const goVault = useCallback(() => {
     router.push('/(tabs)/favorites');
@@ -1083,12 +1249,96 @@ export default function HomeScreen() {
   const listHeader = useMemo(
     () => (
       <View style={styles.headerBlock}>
+        {!isTV ? (
+          <View pointerEvents="none" style={styles.ambientGlowWrap}>
+            <Svg width="100%" height="100%">
+              <Defs>
+                <RadialGradient id="homeAmbientGlow" cx="50%" cy="24%" rx="68%" ry="60%">
+                  <Stop offset="0%" stopColor="#6c4920" stopOpacity="0.34" />
+                  <Stop offset="55%" stopColor="#2c241d" stopOpacity="0.16" />
+                  <Stop offset="100%" stopColor="#171a20" stopOpacity="0" />
+                </RadialGradient>
+              </Defs>
+              <Rect x="0" y="0" width="100%" height="100%" fill="url(#homeAmbientGlow)" />
+            </Svg>
+          </View>
+        ) : null}
+
+        {!isTV ? (
+          <View style={styles.topUtilityWrap}>
+            <View style={[styles.topBrandRow, { paddingHorizontal: horizontalPadding }]}>
+              <View style={styles.topBrandLeft}>
+                <View style={styles.brandHeaderLine}>
+                  <View style={styles.brandMark} />
+                  <Text style={styles.brandTitle}>CineBox</Text>
+                </View>
+                <Text style={styles.brandSubtitle}>4K cinema, series & Gujarati</Text>
+              </View>
+
+              <View style={styles.topActionsRow}>
+                <Pressable
+                  hitSlop={4}
+                  accessibilityRole="button"
+                  accessibilityLabel="Search movies, series, and Gujarati releases"
+                  onPress={goSearch}
+                  style={({ pressed }) => [styles.topCircleBtn, pressed && { opacity: 0.78 }]}>
+                  <Ionicons name="search-outline" size={19} color={THEME.colors.text} />
+                </Pressable>
+                <Pressable
+                  hitSlop={4}
+                  accessibilityRole="button"
+                  accessibilityLabel="Open catalog filters"
+                  onPress={goDiscover}
+                  style={({ pressed }) => [styles.topCircleBtn, pressed && { opacity: 0.78 }]}>
+                  <Ionicons name="options-outline" size={19} color={THEME.colors.text} />
+                </Pressable>
+              </View>
+            </View>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={[
+                styles.quickChipsRow,
+                { paddingHorizontal: horizontalPadding },
+              ]}>
+              {(
+                [
+                  { id: 'all', label: 'All', active: true },
+                  { id: 'trending', label: 'Top IMDb', active: false },
+                  { id: 'series', label: 'Series', active: false },
+                  { id: '4k', label: '4K UHD', active: false },
+                  { id: 'gujarati', label: 'Gujarati', active: false },
+                ] as const
+              ).map((chip) => (
+                <Pressable
+                  key={chip.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={chip.label}
+                  onPress={() => {
+                    if (chip.id !== 'all') goDiscoverCategory(chip.id);
+                  }}
+                  style={({ pressed }) => [
+                    styles.quickChip,
+                    chip.active && styles.quickChipActive,
+                    pressed && { opacity: 0.8 },
+                  ]}>
+                  <Text style={[styles.quickChipText, chip.active && styles.quickChipTextActive]}>
+                    {chip.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        ) : null}
+
         <HeroShowcase
           ref={heroRef}
           spotlightTargets={spotlightTargets}
           isScreenFocused={isScreenFocused}
           isLoading={isLoading}
           isRefreshing={isRefreshing}
+          width={width}
           isWide={isWide}
           isTV={isTV}
           horizontalPadding={horizontalPadding}
@@ -1121,12 +1371,16 @@ export default function HomeScreen() {
       isScreenFocused,
       isLoading,
       isRefreshing,
+      width,
       isWide,
       isTV,
       horizontalPadding,
       handleRefresh,
       scrollToHero,
       loadFailed,
+      goSearch,
+      goDiscover,
+      goDiscoverCategory,
     ]
   );
 
@@ -1202,12 +1456,15 @@ export default function HomeScreen() {
   );
 
   const listContentStyle = useMemo(
-    () => [styles.scrollContent, { paddingBottom: isWide ? 48 : 34 }],
-    [isWide]
+    () => [
+      styles.scrollContent,
+      { paddingBottom: getFloatingDockClearance(insets.bottom, isTV) },
+    ],
+    [insets.bottom, isTV]
   );
 
   return (
-    <View style={[styles.screen, { paddingTop: isWide ? 4 : insets.top }]}>
+    <View style={[styles.screen, { paddingTop: isTV ? 4 : insets.top }]}>
       <FlatList
         ref={listRef}
         data={homeSections}
@@ -1244,65 +1501,139 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.colors.background,
   },
   scrollContent: {
-    paddingTop: 10,
-    gap: 18,
+    paddingTop: 6,
+    gap: 20,
   },
   headerBlock: {
+    position: 'relative',
     gap: 14,
   },
-  heroCard: {
-    borderRadius: THEME.borderRadius.lg,
-    overflow: 'hidden',
-    backgroundColor: THEME.colors.surface,
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
-    position: 'relative',
+  ambientGlowWrap: {
+    position: 'absolute',
+    top: -40,
+    left: 0,
+    right: 0,
+    height: 380,
   },
-  heroBackdropImage: {
-    opacity: 0.56,
+  topUtilityWrap: {
+    gap: 12,
+    paddingTop: 2,
   },
-  heroFallbackBackdropImage: {
-    opacity: 0.22,
-  },
-  heroScrimFull: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(23, 26, 32, 0.72)',
-  },
-  heroInner: {
+  topBrandRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 18,
+    gap: 12,
   },
-  heroInnerWide: {
-    paddingHorizontal: 24,
-    paddingVertical: 14,
-    gap: 22,
+  topBrandLeft: {
+    gap: 2,
   },
-  heroInnerPhone: {
-    paddingHorizontal: 16,
-    paddingVertical: 18,
-    gap: 14,
+  brandHeaderLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
   },
-  heroContentCol: {
-    flex: 1,
+  brandMark: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: THEME.colors.primary,
+  },
+  brandTitle: {
+    color: THEME.colors.text,
+    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+    fontSize: 21,
+    fontWeight: '700',
+    letterSpacing: -0.2,
+  },
+  brandSubtitle: {
+    color: 'rgba(237, 233, 223, 0.6)',
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  topActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
   },
-  heroTopMeta: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+  topCircleBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  quickChipsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  quickChip: {
+    height: 36,
+    paddingHorizontal: 16,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.09)',
+  },
+  quickChipActive: {
+    backgroundColor: THEME.colors.primary,
+    borderColor: THEME.colors.primary,
+  },
+  quickChipText: {
+    color: 'rgba(237, 233, 223, 0.88)',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  quickChipTextActive: {
+    color: '#14161a',
+    fontWeight: '700',
+  },
+  heroWrap: {
+    gap: 12,
+  },
+  heroCard: {
+    overflow: 'hidden',
+    backgroundColor: '#13161c',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    position: 'relative',
+    justifyContent: 'space-between',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.48,
+    shadowRadius: 24,
+    elevation: 14,
+  },
+  heroWideAmbientImage: {
+    opacity: 0.24,
+  },
+  heroScrimWrap: {
+    ...StyleSheet.absoluteFill,
+  },
+  heroTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 14,
     gap: 8,
   },
   eyebrowPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(23, 26, 32, 0.8)',
+    maxWidth: '75%',
+    backgroundColor: 'rgba(17, 20, 26, 0.62)',
     borderWidth: 1,
-    borderColor: THEME.colors.borderSubtle,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: THEME.borderRadius.full,
   },
   eyebrowDot: {
@@ -1312,32 +1643,19 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.colors.primary,
   },
   eyebrowText: {
-    color: THEME.colors.primary,
-    fontSize: 11.5,
-    fontWeight: '700',
-    letterSpacing: 0.3,
-  },
-  episodeChip: {
-    backgroundColor: 'rgba(41, 45, 52, 0.9)',
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 4,
-  },
-  episodeChipText: {
     color: THEME.colors.text,
     fontSize: 11.5,
     fontWeight: '700',
+    letterSpacing: 0.2,
   },
   offlineChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(23, 26, 32, 0.85)',
+    backgroundColor: 'rgba(17, 20, 26, 0.72)',
     borderWidth: 1,
-    borderColor: 'rgba(84, 184, 128, 0.4)',
-    paddingHorizontal: 8,
+    borderColor: 'rgba(63, 192, 122, 0.42)',
+    paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: THEME.borderRadius.full,
   },
@@ -1346,127 +1664,203 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
   },
-  heroTitle: {
+  heroPhoneBottom: {
+    alignItems: 'center',
+    paddingHorizontal: 18,
+    paddingBottom: 20,
+    gap: 14,
+  },
+  heroPhoneTextBlock: {
+    alignItems: 'center',
+    gap: 6,
+  },
+  heroPhoneTitle: {
     fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
-    fontSize: 24,
-    lineHeight: 30,
+    fontSize: 27,
+    lineHeight: 32,
+    fontWeight: '700',
+    color: '#f8f5ed',
+    textAlign: 'center',
+    textShadowColor: 'rgba(0, 0, 0, 0.72)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 8,
+  },
+  heroPhoneMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  heroPhoneProgressWrap: {
+    width: 152,
+    marginTop: 4,
+  },
+  heroPhoneActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  heroPrimaryCta: {
+    height: 46,
+    borderRadius: 23,
+    paddingHorizontal: 26,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: THEME.colors.primary,
+    shadowColor: THEME.colors.primary,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.34,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  heroPrimaryCtaDisabled: {
+    opacity: 0.6,
+  },
+  heroPrimaryCtaText: {
+    color: '#14161a',
+    fontSize: 14.5,
+    fontWeight: '800',
+    letterSpacing: -0.1,
+  },
+  heroCircleBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+  },
+  heroCircleBtnSaved: {
+    backgroundColor: 'rgba(246, 199, 82, 0.18)',
+    borderColor: 'rgba(246, 199, 82, 0.45)',
+  },
+  heroCtaPressed: {
+    opacity: 0.82,
+    transform: [{ scale: 0.96 }],
+  },
+  heroWideStage: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    paddingHorizontal: 26,
+    paddingBottom: 24,
+    gap: 24,
+  },
+  heroWideCopy: {
+    flex: 1,
+    gap: 14,
+  },
+  heroWideTextBlock: {
+    gap: 8,
+  },
+  heroTitleWide: {
+    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+    fontSize: 36,
+    lineHeight: 42,
     fontWeight: '700',
     color: THEME.colors.text,
   },
-  heroTitleWide: {
-    fontSize: 34,
-    lineHeight: 41,
-  },
-  metaBadgesRow: {
+  metaLineLeft: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 8,
+    flexWrap: 'wrap',
+    gap: 7,
   },
-  ratingBadge: {
+  heroStarInline: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(246, 199, 82, 0.14)',
-    borderWidth: 1,
-    borderColor: 'rgba(246, 199, 82, 0.35)',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 4,
   },
-  ratingText: {
+  heroStarText: {
     color: THEME.colors.primary,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  metaLabel: {
-    color: THEME.colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  metaDot: {
-    color: THEME.colors.textMuted,
     fontSize: 13,
     fontWeight: '700',
   },
-  metaRemaining: {
-    color: THEME.colors.text,
-    fontSize: 12.5,
+  heroMetaText: {
+    color: 'rgba(237, 233, 223, 0.86)',
+    fontSize: 13,
     fontWeight: '600',
+  },
+  heroMetaDot: {
+    color: 'rgba(237, 233, 223, 0.48)',
+    fontSize: 13,
+    fontWeight: '700',
   },
   heroSummary: {
     color: THEME.colors.textSecondary,
     fontSize: 13.5,
     lineHeight: 19,
-    maxWidth: 640,
+    maxWidth: 600,
   },
   heroProgressWrap: {
-    maxWidth: 340,
+    maxWidth: 320,
     marginTop: 2,
   },
-  heroActions: {
+  heroActionsWide: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: 10,
-    marginTop: 6,
+  },
+  heroWideAsidePosterWrap: {
+    width: 176,
+    aspectRatio: 2 / 3,
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    backgroundColor: THEME.colors.surface,
+  },
+  heroWideAsidePoster: {
+    width: '100%',
+    height: '100%',
   },
   heroCarouselControls: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginTop: 4,
+    justifyContent: 'center',
+    gap: 10,
   },
   slideNavBtn: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(23, 26, 32, 0.72)',
+    backgroundColor: THEME.colors.surface,
     borderWidth: 1,
-    borderColor: THEME.colors.borderSubtle,
+    borderColor: 'rgba(237, 233, 223, 0.08)',
   },
   slideDotsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
   },
   slideDot: {
     width: 6,
-    height: 6,
-    borderRadius: 3,
+    height: 5,
+    borderRadius: 2.5,
     backgroundColor: 'rgba(237, 233, 223, 0.28)',
   },
   slideDotActive: {
-    width: 18,
+    width: 22,
     backgroundColor: THEME.colors.primary,
   },
-  heroPosterFrame: {
-    borderRadius: THEME.borderRadius.md,
-    overflow: 'hidden',
-    backgroundColor: THEME.colors.surfaceElevated,
-    borderWidth: 1.5,
-    borderColor: 'rgba(237, 233, 223, 0.22)',
-  },
-  heroPosterImage: {
-    width: '100%',
-    height: '100%',
-  },
   heroSkeleton: {
-    borderRadius: THEME.borderRadius.lg,
     backgroundColor: THEME.colors.surface,
     borderWidth: 1,
     borderColor: THEME.colors.borderSubtle,
-    padding: 22,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 18,
+    padding: 20,
+    justifyContent: 'flex-end',
   },
   heroSkeletonInfo: {
-    flex: 1,
-    gap: 12,
+    gap: 10,
   },
   skeletonBar: {
     backgroundColor: THEME.colors.surfaceElevated,
@@ -1476,10 +1870,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 10,
     marginTop: 6,
-  },
-  skeletonPoster: {
-    borderRadius: THEME.borderRadius.md,
-    backgroundColor: THEME.colors.surfaceElevated,
   },
   skeletonCard: {
     borderRadius: THEME.borderRadius.md,

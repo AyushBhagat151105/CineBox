@@ -16,7 +16,7 @@ import { aggregator } from '@/providers';
 import { CatalogItem } from '@/types';
 import { GlowingCapsule, MovieCard, RuledEyebrow } from '@/components';
 import { THEME } from '@/constants/theme';
-import { useResponsiveLayout } from '@/utils/responsive';
+import { getFloatingDockClearance, useResponsiveLayout } from '@/utils/responsive';
 
 export type HomeCategory =
   | 'all'
@@ -75,6 +75,7 @@ export default function DiscoverScreen() {
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
   const {
+    isTV,
     isWide,
     numColumns,
     cardSpacing,
@@ -370,7 +371,7 @@ export default function DiscoverScreen() {
   }, [loadingMore, hasMore, catalogItems.length]);
 
   return (
-    <View style={[styles.container, { paddingTop: isWide ? 8 : insets.top }]}>
+    <View style={[styles.container, { paddingTop: isTV ? 8 : insets.top }]}>
       <View style={[styles.pageHeader, { paddingHorizontal: horizontalPadding }]}>
         <Text style={styles.pageTitle}>Discover</Text>
         <Text style={styles.pageSubtitle}>Browse catalog by category and genre</Text>
@@ -434,7 +435,10 @@ export default function DiscoverScreen() {
               styles.columnWrapper,
               { paddingHorizontal: horizontalPadding, gap: cardSpacing },
             ]}
-            contentContainerStyle={styles.listContent}
+            contentContainerStyle={[
+              styles.listContent,
+              { paddingBottom: getFloatingDockClearance(insets.bottom, isTV) },
+            ]}
             showsVerticalScrollIndicator={false}
             ListHeaderComponent={renderListHeader}
             ListFooterComponent={renderFooter}

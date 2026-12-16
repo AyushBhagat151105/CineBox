@@ -17,7 +17,7 @@ import { CatalogItem, MediaType } from '@/types';
 import { GlowingCapsule, MovieCard, RuledEyebrow } from '@/components';
 import { THEME } from '@/constants/theme';
 import { useAppStore } from '@/store';
-import { useResponsiveLayout } from '@/utils/responsive';
+import { getFloatingDockClearance, useResponsiveLayout } from '@/utils/responsive';
 
 type IntentFilter = 'all' | '4k' | 'gujarati' | 'hindi';
 const DISPLAY_FONT = Platform.OS === 'ios' ? 'Georgia' : 'serif';
@@ -48,7 +48,7 @@ function matchesIntentFilter(item: CatalogItem, filter: IntentFilter): boolean {
 
 export default function SearchScreen() {
   const insets = useSafeAreaInsets();
-  const { isWide, numColumns, cardSpacing, horizontalPadding, cardWidth, cardHeight } =
+  const { isTV, isWide, numColumns, cardSpacing, horizontalPadding, cardWidth, cardHeight } =
     useResponsiveLayout(16);
 
   const [query, setQuery] = useState('');
@@ -172,7 +172,7 @@ export default function SearchScreen() {
   );
 
   return (
-    <View style={[styles.container, { paddingTop: isWide ? 8 : insets.top }]}>
+    <View style={[styles.container, { paddingTop: isTV ? 8 : insets.top }]}>
       <View style={[styles.header, { paddingHorizontal: horizontalPadding }]}>
         {!isWide && <Text style={styles.pageTitle}>Search</Text>}
         <View style={[styles.searchBox, inputFocused && styles.searchBoxFocused]}>
@@ -289,7 +289,13 @@ export default function SearchScreen() {
             </View>
           }
           columnWrapperStyle={[styles.columnWrapper, { gap: cardSpacing }]}
-          contentContainerStyle={[styles.gridContent, { paddingHorizontal: horizontalPadding }]}
+          contentContainerStyle={[
+            styles.gridContent,
+            {
+              paddingHorizontal: horizontalPadding,
+              paddingBottom: getFloatingDockClearance(insets.bottom, isTV),
+            },
+          ]}
           initialNumToRender={numColumns * 2}
           maxToRenderPerBatch={numColumns}
           windowSize={isWide ? 3 : 5}
@@ -327,7 +333,13 @@ export default function SearchScreen() {
           style={styles.historyContainer}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          contentContainerStyle={[styles.historyContent, { paddingHorizontal: horizontalPadding }]}>
+          contentContainerStyle={[
+            styles.historyContent,
+            {
+              paddingHorizontal: horizontalPadding,
+              paddingBottom: getFloatingDockClearance(insets.bottom, isTV),
+            },
+          ]}>
           {searchHistory.length > 0 ? (
             <View style={styles.historySection}>
               <RuledEyebrow

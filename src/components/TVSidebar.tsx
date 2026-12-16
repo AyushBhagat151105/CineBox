@@ -1,18 +1,23 @@
 import React, { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { THEME } from '@/constants/theme';
 
 const DISPLAY_FONT = Platform.OS === 'ios' ? 'Georgia' : 'serif';
 
-const destinations = [
-  ['Home', '/'],
-  ['Discover', '/discover'],
-  ['Search', '/search'],
-  ['Library', '/downloads'],
-  ['Settings', '/settings'],
-] as const;
+const DESTINATIONS: {
+  label: string;
+  path: '/' | '/discover' | '/search' | '/downloads' | '/settings';
+  icon: keyof typeof Ionicons.glyphMap;
+}[] = [
+  { label: 'Home', path: '/', icon: 'home-outline' },
+  { label: 'Discover', path: '/discover', icon: 'compass-outline' },
+  { label: 'Search', path: '/search', icon: 'search-outline' },
+  { label: 'Library', path: '/downloads', icon: 'download-outline' },
+  { label: 'Settings', path: '/settings', icon: 'settings-outline' },
+];
 
 export function TVSidebar() {
   const router = useRouter();
@@ -21,10 +26,14 @@ export function TVSidebar() {
   const [focus, setFocus] = useState('');
 
   return (
-    <View style={[styles.bar, { paddingTop: Math.max(insets.top, 8) }]}>
-      <Text style={styles.brand}>CineBox</Text>
-      <View style={styles.tabs}>
-        {destinations.map(([label, path]) => {
+    <View style={[styles.bar, { paddingTop: Math.max(insets.top, 10) }]}>
+      <View style={styles.brandRow}>
+        <View style={styles.brandMark} />
+        <Text style={styles.brand}>CineBox</Text>
+      </View>
+
+      <View style={styles.pillRail}>
+        {DESTINATIONS.map(({ label, path, icon }) => {
           const active = pathname === path || (path === '/downloads' && pathname === '/favorites');
           const focused = focus === path;
           return (
@@ -40,6 +49,11 @@ export function TVSidebar() {
                 if (!active) router.replace(path);
               }}
               style={[styles.tab, active && styles.active, focused && styles.focus]}>
+              <Ionicons
+                name={icon}
+                size={16}
+                color={focused || active ? THEME.colors.primary : THEME.colors.textMuted}
+              />
               <Text style={[styles.label, active && styles.selected, focused && styles.focusedLabel]}>
                 {label}
               </Text>
@@ -55,34 +69,52 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 28,
-    paddingBottom: 6,
+    paddingBottom: 10,
     gap: 16,
     backgroundColor: THEME.colors.background,
-    borderBottomWidth: 1,
-    borderColor: THEME.colors.borderSubtle,
   },
-  brand: {
-    color: THEME.colors.text,
-    fontSize: 24,
-    fontFamily: DISPLAY_FONT,
-    marginRight: 12,
-  },
-  tabs: {
+  brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
+  brandMark: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: THEME.colors.primary,
+  },
+  brand: {
+    color: THEME.colors.text,
+    fontSize: 22,
+    fontFamily: DISPLAY_FONT,
+    fontWeight: '700',
+  },
+  pillRail: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    padding: 4,
+    borderRadius: THEME.borderRadius.full,
+    backgroundColor: THEME.colors.surface,
+    borderWidth: 1,
+    borderColor: 'rgba(237, 233, 223, 0.1)',
+  },
   tab: {
-    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 15,
     minHeight: 48,
     justifyContent: 'center',
-    borderRadius: 6,
+    borderRadius: THEME.borderRadius.full,
     borderWidth: 2,
     borderColor: 'transparent',
   },
   active: {
-    borderBottomColor: THEME.colors.primary,
+    backgroundColor: THEME.colors.capsuleFillActive,
   },
   focus: {
     borderColor: THEME.colors.primary,
@@ -90,11 +122,11 @@ const styles = StyleSheet.create({
   },
   label: {
     color: THEME.colors.textMuted,
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '500',
   },
   selected: {
-    color: THEME.colors.text,
+    color: THEME.colors.primary,
     fontWeight: '600',
   },
   focusedLabel: {
