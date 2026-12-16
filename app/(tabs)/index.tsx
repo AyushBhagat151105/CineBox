@@ -49,6 +49,7 @@ const EMPTY_FEEDS: HomeCuratedFeeds = {
   actionThrillers: [],
   sciFiPicks: [],
   bollywoodHindi: [],
+  gujaratiMovies: [],
 };
 
 function hasAnyFeedItems(feeds: HomeCuratedFeeds): boolean {
@@ -793,6 +794,10 @@ export default function HomeScreen() {
     router.push('/(tabs)/discover');
   }, [router]);
 
+  const goDiscoverGujarati = useCallback(() => {
+    router.push({ pathname: '/(tabs)/discover', params: { category: 'gujarati' } });
+  }, [router]);
+
   const goVault = useCallback(() => {
     router.push('/(tabs)/favorites');
   }, [router]);
@@ -896,11 +901,30 @@ export default function HomeScreen() {
         eyebrowTag: 'Bollywood & Hindi',
       });
     }
+    if (feeds.gujaratiMovies.length > 0) {
+      sections.push({
+        id: 'gujarati',
+        type: 'shelf',
+        label: 'Gujarati Cinema',
+        actionLabel: 'All Gujarati',
+        onActionPress: goDiscoverGujarati,
+        items: feeds.gujaratiMovies,
+        eyebrowTag: 'Gujarati Cinema',
+      });
+    }
     if (isLoading && !hasAnyFeedItems(feeds)) {
       sections.push({ id: 'skeleton' });
     }
     return sections;
-  }, [activeContinueWatching.length, watchlistCatalog, feeds, isLoading, goVault, goDiscover]);
+  }, [
+    activeContinueWatching.length,
+    watchlistCatalog,
+    feeds,
+    isLoading,
+    goVault,
+    goDiscover,
+    goDiscoverGujarati,
+  ]);
 
   const listHeader = useMemo(
     () => (

@@ -45,11 +45,13 @@ export interface HomeCuratedFeeds {
   actionThrillers: CatalogItem[];
   sciFiPicks: CatalogItem[];
   bollywoodHindi: CatalogItem[];
+  gujaratiMovies: CatalogItem[];
 }
 
 interface PersistedHomeFeeds {
   timestamp: number;
   data: HomeCuratedFeeds;
+  hasGujaratiField?: boolean;
 }
 
 let cachedFeeds: PersistedHomeFeeds | null = null;
@@ -80,8 +82,15 @@ function normalizePersistedFeeds(raw: unknown): PersistedHomeFeeds | null {
     actionThrillers: Array.isArray(d.actionThrillers) ? d.actionThrillers : [],
     sciFiPicks: Array.isArray(d.sciFiPicks) ? d.sciFiPicks : [],
     bollywoodHindi: Array.isArray(d.bollywoodHindi) ? d.bollywoodHindi : [],
+    gujaratiMovies: Array.isArray(d.gujaratiMovies) ? d.gujaratiMovies : [],
   };
-  return hasAnyFeedContent(normalized) ? { timestamp: candidate.timestamp, data: normalized } : null;
+  return hasAnyFeedContent(normalized)
+    ? {
+        timestamp: candidate.timestamp,
+        data: normalized,
+        hasGujaratiField: Array.isArray(d.gujaratiMovies),
+      }
+    : null;
 }
 
 async function readPersistedHomeFeeds(): Promise<PersistedHomeFeeds | null> {
@@ -287,6 +296,7 @@ async function fetchFreshHomeFeedsFromNetwork(): Promise<HomeCuratedFeeds> {
     aggregator.browseCategory('all', 1),
     aggregator.browseCategory('4k', 1),
     aggregator.browseCategory('bollywood', 1),
+    aggregator.browseCategory('gujarati', 1),
   ]);
 
   const [
@@ -317,7 +327,7 @@ async function fetchFreshHomeFeedsFromNetwork(): Promise<HomeCuratedFeeds> {
     .filter(Boolean);
 
   // Start Pingora matching as soon as Cinemeta + domain settle while browse scrapes finish in parallel.
-  const [playableMap, [latestRes, fourKRes, bollywoodRes]] = await Promise.all([
+  const [playableMap, [latestRes, fourKRes, bollywoodRes, gujaratiRes]] = await Promise.all([
     matchImdbIdsToPingora(allImdbIds, activeDomain),
     browsePromise,
   ]);
@@ -325,6 +335,7 @@ async function fetchFreshHomeFeedsFromNetwork(): Promise<HomeCuratedFeeds> {
   const latestRaw = latestRes.status === 'fulfilled' ? latestRes.value : [];
   const fourKRaw = fourKRes.status === 'fulfilled' ? fourKRes.value : [];
   const bollywoodRaw = bollywoodRes.status === 'fulfilled' ? bollywoodRes.value : [];
+  const gujaratiRaw = gujaratiRes.status === 'fulfilled' ? gujaratiRes.value : [];
 
   const seenKeys = new Set<string>();
   const trendingMovies = takeUniqueForShelf(
@@ -346,6 +357,7 @@ async function fetchFreshHomeFeedsFromNetwork(): Promise<HomeCuratedFeeds> {
     seenKeys
   );
   const bollywoodHindi = takeUniqueForShelf(bollywoodRaw, seenKeys);
+  const gujaratiMovies = takeUniqueForShelf(gujaratiRaw, seenKeys);
 
   if (popularSeries.length === 0) {
     const seriesFallback = await aggregator.browseCategory('series', 1).catch(() => []);
@@ -360,12 +372,13 @@ async function fetchFreshHomeFeedsFromNetwork(): Promise<HomeCuratedFeeds> {
     actionThrillers,
     sciFiPicks,
     bollywoodHindi,
+    gujaratiMovies,
   };
 
   if (hasAnyFeedContent(data)) {
-    const entry: PersistedHomeFeeds = { timestamp: Date.now(), data };
+    const entry: PersistedHomeFeeds = { timestamp: Date.now(), data, hasGujaratiField: true };
     cachedFeeds = entry;
-    await writePersistedHomeFeeds(entry);
+    await writePersistedHomeFeeds({ timestamp: entry.timestamp, data: entry.data });
   }
 
   return data;
@@ -415,7 +428,10 @@ export async function fetchHomeCuratedFeeds(
       const persisted = await readPersistedHomeFeeds();
       if (persisted) {
         cachedFeeds = persisted;
-        if (Date.now() - persisted.timestamp < CACHE_TTL_MS) {
+        if (
+          persisted.hasGujaratiField !== false &&
+          Date.now() - persisted.timestamp < CACHE_TTL_MS
+        ) {
           return persisted.data;
         }
         // Serve persisted stale feeds immediately and revalidate in the background.

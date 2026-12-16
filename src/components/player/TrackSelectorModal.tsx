@@ -13,7 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '@/constants/theme';
 import { Release } from '@/types';
-import { parseReleaseTags } from '@/utils';
+import { getProviderLabel, parseReleaseTags } from '@/utils';
 import {
   type NativeAudioTrack,
   type NativeSubtitleTrack,
@@ -94,7 +94,7 @@ function getMirrorDisplayTags(rel: Release): MirrorTag[] {
   if (rel.size) {
     tags.push({ label: rel.size });
   }
-  tags.push({ label: rel.provider === 'fourkhdhub' ? '4KHDHub' : 'HDHub4u' });
+  tags.push({ label: getProviderLabel(rel.provider) });
 
   return tags;
 }

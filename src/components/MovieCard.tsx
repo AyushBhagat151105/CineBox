@@ -15,7 +15,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { CatalogItem } from '@/types';
 import { useAppStore } from '@/store';
 import { THEME } from '@/constants/theme';
-import { cleanDisplayTitle, findMatchingOfflineDownload, optimizeImageUrl } from '@/utils';
+import {
+  cleanDisplayTitle,
+  findMatchingOfflineDownload,
+  getProviderLabel,
+  optimizeImageUrl,
+} from '@/utils';
 
 interface MovieCardProps {
   item: CatalogItem;
@@ -87,9 +92,7 @@ export const MovieCard: React.FC<MovieCardProps> = React.memo(function MovieCard
 
   const providerLabel =
     showProviders && item.availableProviders?.length
-      ? item.availableProviders[0] === 'fourkhdhub'
-        ? '4KHDHub'
-        : 'HDHub4u'
+      ? getProviderLabel(item.availableProviders[0])
       : null;
 
   const typeLabel = item.mediaType === 'series' ? 'Series' : 'Movie';

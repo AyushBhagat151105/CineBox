@@ -36,6 +36,7 @@ import { useAppStore } from '@/store';
 import {
   cleanDisplayTitle,
   findMatchingOfflineDownload,
+  getProviderLabel,
   parseDurationSeconds,
   pickInitialSeason,
   selectQuickPlayCandidates,
@@ -72,7 +73,7 @@ function parseProviderTargets(
     const parsed = JSON.parse(rawProviderIds) as Partial<Record<ProviderId, string>>;
     for (const [prov, val] of Object.entries(parsed)) {
       if (
-        (prov === 'hdhub4u' || prov === 'fourkhdhub') &&
+        (prov === 'hdhub4u' || prov === 'fourkhdhub' || prov === 'dudefilms') &&
         typeof val === 'string' &&
         val.length > 0 &&
         !targets.some((t) => t.provider === prov && t.id === val)
@@ -1362,7 +1363,7 @@ export default function DetailsScreen() {
                   {[
                     currentSelection.quality,
                     preferredLanguage,
-                    currentSelection.provider === 'fourkhdhub' ? '4KHDHub' : 'HDHub4u',
+                    getProviderLabel(currentSelection.provider),
                     currentSelection.size,
                   ]
                     .filter(Boolean)

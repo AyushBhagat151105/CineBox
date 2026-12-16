@@ -229,6 +229,7 @@ export default function SearchScreen() {
               { id: 'all', label: 'All sources' },
               { id: 'fourkhdhub', label: '4KHDHub' },
               { id: 'hdhub4u', label: 'HDHub4u' },
+              { id: 'dudefilms', label: 'DudeFilms' },
             ] as const
           ).map((p) => (
             <GlowingCapsule
@@ -250,7 +251,7 @@ export default function SearchScreen() {
             color={loading ? THEME.colors.primary : THEME.colors.textMuted}
           />
           <Text style={styles.centerText}>
-            {loading ? 'Querying HDHub4u & 4KHDHub...' : 'Waiting to search...'}
+            {loading ? 'Querying catalog providers...' : 'Waiting to search...'}
           </Text>
         </View>
       ) : filteredResults.length > 0 ? (

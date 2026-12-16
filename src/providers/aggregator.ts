@@ -1,7 +1,13 @@
 import { MediaProvider } from './base';
 import { HDHub4uProvider } from './hdhub4u/client';
 import { FourKHdHubProvider } from './fourkhdhub/client';
-import { createAbortError, probeRangeTransport, withAbortSignal } from './hdhub4u/resolver';
+import { DudeFilmsProvider } from './dudefilms/client';
+import {
+  createAbortError,
+  isIntermediateWebUrl,
+  probeRangeTransport,
+  withAbortSignal,
+} from './hdhub4u/resolver';
 import {
   CatalogItem,
   MediaDetails,
@@ -41,9 +47,11 @@ export class AggregatorService {
   constructor() {
     const hdhub = new HDHub4uProvider();
     const fourk = new FourKHdHubProvider();
+    const dudefilms = new DudeFilmsProvider();
 
     this.providers.set(hdhub.id, hdhub);
     this.providers.set(fourk.id, fourk);
+    this.providers.set(dudefilms.id, dudefilms);
   }
 
   getProvider(id: ProviderId): MediaProvider | undefined {
@@ -111,25 +119,8 @@ export class AggregatorService {
     const lower = url.toLowerCase();
 
     // Reject ad redirectors, shortener landing pages, drive web pages, and login gates
-    if (
-      lower.includes('cryptonewz.online') ||
-      lower.includes('snvhost.com') ||
-      lower.includes('greenmotors.') ||
-      lower.includes('greenmountmotors.') ||
-      lower.includes('technical-now.') ||
-      lower.includes('login.php') ||
-      lower.includes('gamerxyt.com') ||
-      lower.includes('hubcloud.php') ||
-      lower.includes('hubdrive.') ||
-      (lower.includes('hubcloud.') && (lower.includes('/drive/') || lower.includes('/file/')))
-    ) {
+    if (isIntermediateWebUrl(lower)) {
       console.warn(`[Aggregator] ⚠️ Preflight probe rejected intermediate / shortener landing page: ${url}`);
-      return { isHealthy: false, isSeekable: false, status: 0 };
-    }
-
-    // Reject HTML/PHP web pages immediately
-    if (lower.endsWith('.html') || lower.endsWith('.php')) {
-      console.warn(`[Aggregator] ⚠️ Preflight probe rejected HTML/PHP endpoint: ${url}`);
       return { isHealthy: false, isSeekable: false, status: 0 };
     }
 
@@ -339,12 +330,13 @@ export class AggregatorService {
 
   // 5. Infinite Scroll Category Browser
   async browseCategory(
-    category: 'all' | 'movies' | 'series' | '4k' | 'bollywood' | 'trending',
+    category: 'all' | 'movies' | 'series' | '4k' | 'bollywood' | 'gujarati' | 'trending',
     page = 1,
     genre?: string
   ): Promise<CatalogItem[]> {
     const hdhub = this.providers.get('hdhub4u') as HDHub4uProvider;
     const fourk = this.providers.get('fourkhdhub') as FourKHdHubProvider;
+    const dudefilms = this.providers.get('dudefilms') as DudeFilmsProvider;
 
     const currentYear = String(new Date().getFullYear());
     const hasGenre = Boolean(genre && genre !== 'all');
@@ -411,6 +403,12 @@ export class AggregatorService {
         }
         if (fourk) {
           promises.push(fourk.search(hasGenre ? `${fourkQuery} hindi` : 'hindi', page));
+        }
+        break;
+      }
+      case 'gujarati': {
+        if (dudefilms) {
+          promises.push(hasGenre ? dudefilms.search(genre!, page) : dudefilms.browse(page));
         }
         break;
       }

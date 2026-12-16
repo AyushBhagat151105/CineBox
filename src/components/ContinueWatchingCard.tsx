@@ -21,6 +21,7 @@ import { DownloadItem, PreferredQuality, WatchHistoryItem } from '@/types';
 import {
   cleanDisplayTitle,
   findMatchingOfflineDownload,
+  getProviderLabel,
   optimizeImageUrl,
   sortReleasesByPreference,
 } from '@/utils';
@@ -348,9 +349,7 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
                   ? 'Preparing stream...'
                   : item.episodeTitle
                     ? item.episodeTitle
-                    : item.provider === 'fourkhdhub'
-                      ? '4KHDHub'
-                      : 'HDHub4u'}
+                    : getProviderLabel(item.provider)}
               </Text>
             </Pressable>
 

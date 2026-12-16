@@ -1,4 +1,15 @@
-import { PreferredQuality, Release } from '@/types';
+import { PreferredQuality, ProviderId, Release } from '@/types';
+
+const PROVIDER_LABELS: Record<ProviderId, string> = {
+  hdhub4u: 'HDHub4u',
+  fourkhdhub: '4KHDHub',
+  dudefilms: 'DudeFilms',
+};
+
+/** Returns the human-readable display name for a provider identifier. */
+export function getProviderLabel(provider: ProviderId | string): string {
+  return PROVIDER_LABELS[provider as ProviderId] ?? provider;
+}
 
 /**
  * Parses human-readable duration strings (e.g. "2h 46m", "142 min", "01:45:20") into seconds.

@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import { useAppStore } from '@/store';
 import { getActiveHDHub4uDomain } from '@/providers/hdhub4u/domain';
+import { getActiveDudeFilmsDomain } from '@/providers/dudefilms/domain';
 import { ADS_ENABLED } from '@/services/ads';
 import { updaterService, UpdateInfo } from '@/services/updater';
 import {
@@ -60,6 +61,7 @@ export default function SettingsScreen() {
   const setAutoFailoverEnabled = useAppStore((s) => s.setAutoFailoverEnabled);
 
   const [hdhubDomain, setHdhubDomain] = useState<string>('Probing...');
+  const [dudeFilmsDomain, setDudeFilmsDomain] = useState<string>('Probing...');
   const [focusedRow, setFocusedRow] = useState<string | null>(null);
   const [probing, setProbing] = useState<boolean>(true);
   const [checkingUpdate, setCheckingUpdate] = useState<boolean>(false);
@@ -69,10 +71,18 @@ export default function SettingsScreen() {
   const checkDomains = useCallback(async () => {
     setProbing(true);
     try {
-      const active = await getActiveHDHub4uDomain();
-      setHdhubDomain(active.replace(/^https?:\/\//, ''));
-    } catch {
-      setHdhubDomain('hdhub4u.ms');
+      const [hdhubRes, dudeRes] = await Promise.allSettled([
+        getActiveHDHub4uDomain(),
+        getActiveDudeFilmsDomain(true),
+      ]);
+      setHdhubDomain(
+        hdhubRes.status === 'fulfilled' ? hdhubRes.value.replace(/^https?:\/\//, '') : 'hdhub4u.ms'
+      );
+      setDudeFilmsDomain(
+        dudeRes.status === 'fulfilled'
+          ? dudeRes.value.replace(/^https?:\/\//, '')
+          : 'dudefilms.tours'
+      );
     } finally {
       setProbing(false);
     }
@@ -80,12 +90,19 @@ export default function SettingsScreen() {
 
   useEffect(() => {
     let mounted = true;
-    getActiveHDHub4uDomain()
-      .then((active) => {
-        if (mounted) setHdhubDomain(active.replace(/^https?:\/\//, ''));
-      })
-      .catch(() => {
-        if (mounted) setHdhubDomain('hdhub4u.ms');
+    Promise.allSettled([getActiveHDHub4uDomain(), getActiveDudeFilmsDomain()])
+      .then(([hdhubRes, dudeRes]) => {
+        if (!mounted) return;
+        setHdhubDomain(
+          hdhubRes.status === 'fulfilled'
+            ? hdhubRes.value.replace(/^https?:\/\//, '')
+            : 'hdhub4u.ms'
+        );
+        setDudeFilmsDomain(
+          dudeRes.status === 'fulfilled'
+            ? dudeRes.value.replace(/^https?:\/\//, '')
+            : 'dudefilms.tours'
+        );
       })
       .finally(() => {
         if (mounted) setProbing(false);
@@ -198,7 +215,7 @@ export default function SettingsScreen() {
             Auto-selected when the stream exposes language metadata
           </Text>
           <View style={styles.wrapRow}>
-            {['Hindi', 'English', 'Tamil', 'Telugu', 'Japanese'].map((lang) => (
+            {['Hindi', 'English', 'Gujarati', 'Tamil', 'Telugu', 'Japanese'].map((lang) => (
               <GlowingCapsule
                 key={lang}
                 size="sm"
@@ -345,6 +362,21 @@ export default function SettingsScreen() {
           </View>
           <View style={styles.statusChip}>
             <Text style={[styles.statusChipText, { color: THEME.colors.success }]}>Online</Text>
+          </View>
+        </View>
+
+        <View style={styles.divider} />
+
+        <View style={styles.toggleRow}>
+          <View style={styles.settingTextWrap}>
+            <View style={styles.inlineStatus}>
+              <View style={[styles.statusDot, { backgroundColor: THEME.colors.success }]} />
+              <Text style={styles.settingTitle}>DudeFilms Gujarati</Text>
+            </View>
+            <Text style={styles.settingSubtitle}>Active mirror host: {dudeFilmsDomain}</Text>
+          </View>
+          <View style={styles.statusChip}>
+            <Text style={[styles.statusChipText, { color: THEME.colors.success }]}>Gujarati</Text>
           </View>
         </View>
 
