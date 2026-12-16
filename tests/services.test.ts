@@ -26,6 +26,7 @@ import {
 } from '../src/providers/hdhub4u/resolver';
 import { PageHtmlCache } from '../src/utils/pageCache';
 import {
+  buildHomeSpotlightDeck,
   clearHomeCuratedFeedsCache,
   fetchHomeCuratedFeeds,
   mergeCinemetaWithPlayable,
@@ -1218,7 +1219,7 @@ describe('Cancellable Resolution, Grace Timeout, Native HTML Transport & Cache B
       expect(feedsA).toBe(feedsB);
       expect(feedsA.trendingMovies.map((m) => m.title)).toEqual(['Parallel Movie']);
       expect(feedsA.gujaratiMovies.map((m) => m.title)).toEqual(['Gujarati Premiere']);
-      expect(cinemetaCalls).toBe(5);
+      expect(cinemetaCalls).toBe(7);
       expect(pingoraCalls).toBe(1);
       expect(pingoraStartedBeforeBrowseFinished).toBe(true);
       expect(capturedUserAgent).toContain('CineBox/2.3');
@@ -1651,6 +1652,116 @@ describe('Source-Invisible Release Merging & Neutral Labels', () => {
         expect(src.sourceLabel).toBe('Direct Link');
       }
     } finally {
+      g.__cineBoxNativePlayer = origNative;
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('builds auto-cataloging spotlight deck across Top Rated on IMDb, Series, Latest, and Gujarati without duplicate titles', () => {
+    const mk = (
+      id: string,
+      title: string,
+      opts: { rating?: string; backdropUrl?: string; provider?: 'hdhub4u' | 'dudefilms' } = {}
+    ) => ({
+      id: { provider: opts.provider || 'hdhub4u', value: id },
+      title,
+      mediaType: 'movie' as const,
+      year: '2026',
+      rating: opts.rating,
+      backdropUrl: opts.backdropUrl,
+      availableProviders: [opts.provider || ('hdhub4u' as const)],
+    });
+
+    const slides = buildHomeSpotlightDeck({
+      topRatedImdb: [
+        mk('https://a/low', 'Low Rated', { rating: '6.5' }),
+        mk('https://a/top', 'Masterpiece', { rating: '9.1', backdropUrl: 'https://img/bg.jpg' }),
+      ],
+      popularSeries: [mk('https://a/s1', 'Binge Show', { rating: '8.7', backdropUrl: 'https://img/s1.jpg' })],
+      latestReleases: [mk('https://a/new', 'Brand New Film', { rating: '7.4' })],
+      trendingMovies: [mk('https://a/top', 'Masterpiece', { rating: '9.1' }), mk('https://a/t2', 'Hit Film')],
+      fourKUhd: [mk('https://a/4k', 'UHD Epic')],
+      actionThrillers: [],
+      sciFiPicks: [],
+      bollywoodHindi: [],
+      gujaratiMovies: [mk('https://df/g1', 'Dharpakad', { provider: 'dudefilms', rating: '8.6' })],
+    });
+
+    expect(slides.map((s) => [s.eyebrow, s.item.title])).toEqual([
+      ['Top Rated on IMDb', 'Masterpiece'],
+      ['Binge-worthy series', 'Binge Show'],
+      ['Latest releases', 'Brand New Film'],
+      ['Trending cinema', 'Hit Film'],
+      ['4K Ultra HD', 'UHD Epic'],
+      ['Gujarati Cinema', 'Dharpakad'],
+    ]);
+  });
+
+  it('populates topRatedImdb sorted by IMDb rating from Cinemeta imdbRating catalogs', async () => {
+    const g = globalThis as Record<string, unknown>;
+    const origNative = g.__cineBoxNativePlayer;
+    const origFetch = globalThis.fetch;
+    const origBrowse = aggregator.browseCategory.bind(aggregator);
+
+    clearHomeCuratedFeedsCache();
+
+    try {
+      g.__cineBoxNativePlayer = {
+        fetchText: async () =>
+          JSON.stringify({ c: Buffer.from('https://hdhub4u.eco/').toString('base64') }),
+      };
+      aggregator.browseCategory = async () => [];
+
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        const u = String(input);
+        if (u.includes('/catalog/movie/imdbRating.json')) {
+          return new Response(
+            JSON.stringify({
+              metas: [
+                { id: 'tt100', imdb_id: 'tt100', type: 'movie', name: 'Solid Film', imdbRating: '8.1' },
+                { id: 'tt200', imdb_id: 'tt200', type: 'movie', name: 'Top Classic', imdbRating: '9.2' },
+              ],
+            }),
+            { status: 200 }
+          );
+        }
+        if (u.includes('/catalog/series/imdbRating.json')) {
+          return new Response(
+            JSON.stringify({
+              metas: [
+                { id: 'tt300', imdb_id: 'tt300', type: 'series', name: 'Top Series', imdbRating: '9.0' },
+              ],
+            }),
+            { status: 200 }
+          );
+        }
+        if (u.includes('v3-cinemeta.strem.io')) {
+          return new Response(JSON.stringify({ metas: [] }), { status: 200 });
+        }
+        if (u.includes('search.pingora.fyi')) {
+          return new Response(
+            JSON.stringify({
+              hits: [
+                { document: { imdb_id: 'tt100', post_title: 'Solid Film', permalink: 'https://hdhub4u.eco/solid/' } },
+                { document: { imdb_id: 'tt200', post_title: 'Top Classic', permalink: 'https://hdhub4u.eco/classic/' } },
+                { document: { imdb_id: 'tt300', post_title: 'Top Series', permalink: 'https://hdhub4u.eco/series/' } },
+              ],
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response('{}', { status: 404 });
+      }) as unknown as typeof fetch;
+
+      const feeds = await fetchHomeCuratedFeeds(true);
+      expect(feeds.topRatedImdb.map((i) => i.title)).toEqual([
+        'Top Classic',
+        'Top Series',
+        'Solid Film',
+      ]);
+    } finally {
+      clearHomeCuratedFeedsCache();
+      aggregator.browseCategory = origBrowse;
       g.__cineBoxNativePlayer = origNative;
       globalThis.fetch = origFetch;
     }

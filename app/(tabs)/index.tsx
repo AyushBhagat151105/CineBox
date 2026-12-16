@@ -14,13 +14,14 @@ import {
   NativeScrollEvent,
   NativeSyntheticEvent,
   Platform,
+  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ContinueWatchingCard,
@@ -32,15 +33,29 @@ import {
   resumeHistoryItem,
 } from '@/components';
 import { THEME } from '@/constants/theme';
-import { HomeCuratedFeeds, fetchHomeCuratedFeeds } from '@/services';
+import { aggregator } from '@/providers';
+import {
+  HomeCuratedFeeds,
+  buildHomeSpotlightDeck,
+  downloaderService,
+  fetchHomeCuratedFeeds,
+  vlcService,
+} from '@/services';
 import { useAppStore } from '@/store';
-import { CatalogItem, FavoriteItem, WatchHistoryItem } from '@/types';
-import { cleanDisplayTitle, findMatchingOfflineDownload, optimizeImageUrl } from '@/utils';
+import { CatalogItem, FavoriteItem, ProviderId, WatchHistoryItem } from '@/types';
+import {
+  cleanDisplayTitle,
+  findMatchingOfflineDownload,
+  optimizeImageUrl,
+  sortReleasesByPreference,
+} from '@/utils';
 import { useResponsiveLayout } from '@/utils/responsive';
 
 const ANDROID_FADE_DURATION = Platform.OS === 'android' ? 0 : undefined;
+const HERO_AUTO_ADVANCE_MS = 6000;
 
 const EMPTY_FEEDS: HomeCuratedFeeds = {
+  topRatedImdb: [],
   trendingMovies: [],
   popularSeries: [],
   latestReleases: [],
@@ -125,7 +140,8 @@ interface HeroShowcaseRef {
 }
 
 interface HeroShowcaseProps {
-  defaultHero: HeroTarget | null;
+  spotlightTargets: HeroTarget[];
+  isScreenFocused: boolean;
   isLoading: boolean;
   isRefreshing: boolean;
   isWide: boolean;
@@ -138,7 +154,8 @@ interface HeroShowcaseProps {
 const HeroShowcase = React.memo(
   forwardRef<HeroShowcaseRef, HeroShowcaseProps>(function HeroShowcase(
     {
-      defaultHero,
+      spotlightTargets,
+      isScreenFocused,
       isLoading,
       isRefreshing,
       isWide,
@@ -154,6 +171,8 @@ const HeroShowcase = React.memo(
     const preferredLanguage = useAppStore((s) => s.preferredLanguage);
     const toggleFavorite = useAppStore((s) => s.toggleFavorite);
 
+    const [slideIndex, setSlideIndex] = useState(0);
+    const [manualInteractionTick, setManualInteractionTick] = useState(0);
     const [focusedHero, setFocusedHero] = useState<HeroTarget | null>(null);
     const [isHeroLaunching, setIsHeroLaunching] = useState(false);
     const [failedBackdropUri, setFailedBackdropUri] = useState<string | undefined>(undefined);
@@ -171,6 +190,33 @@ const HeroShowcase = React.memo(
         }
       };
     }, []);
+
+    useEffect(() => {
+      setSlideIndex((prev) => (spotlightTargets.length > 0 ? prev % spotlightTargets.length : 0));
+    }, [spotlightTargets.length]);
+
+    useEffect(() => {
+      if (
+        !isScreenFocused ||
+        focusedHero !== null ||
+        spotlightTargets.length <= 1 ||
+        isHeroLaunching
+      ) {
+        return;
+      }
+
+      const timer = setInterval(() => {
+        setSlideIndex((prev) => (prev + 1) % spotlightTargets.length);
+      }, HERO_AUTO_ADVANCE_MS);
+
+      return () => clearInterval(timer);
+    }, [
+      isScreenFocused,
+      focusedHero,
+      spotlightTargets.length,
+      isHeroLaunching,
+      manualInteractionTick,
+    ]);
 
     useImperativeHandle(
       ref,
@@ -190,7 +236,20 @@ const HeroShowcase = React.memo(
       []
     );
 
-    const hero = focusedHero ?? defaultHero;
+    const safeIndex =
+      spotlightTargets.length > 0 ? Math.min(slideIndex, spotlightTargets.length - 1) : 0;
+    const hero = focusedHero ?? spotlightTargets[safeIndex] ?? null;
+
+    const selectSlide = useCallback(
+      (idx: number) => {
+        if (spotlightTargets.length === 0) return;
+        const wrapped = ((idx % spotlightTargets.length) + spotlightTargets.length) % spotlightTargets.length;
+        setFocusedHero(null);
+        setSlideIndex(wrapped);
+        setManualInteractionTick((t) => t + 1);
+      },
+      [spotlightTargets.length]
+    );
 
     const heroSaved = useAppStore(
       useCallback(
@@ -237,20 +296,75 @@ const HeroShowcase = React.memo(
 
     const handleHeroPrimaryPress = useCallback(async () => {
       if (!hero || isHeroLaunching) return;
-      if (!hero.historyItem) {
+      if (hero.historyItem) {
+        setIsHeroLaunching(true);
+        await resumeHistoryItem(hero.historyItem, {
+          offlineDownload: heroOfflineDownload,
+          preferredQuality,
+          preferredLanguage,
+          onFallbackDetails: openHeroDetails,
+        });
+        if (mountedRef.current) {
+          setIsHeroLaunching(false);
+        }
+        return;
+      }
+
+      if (hero.mediaType === 'series') {
         openHeroDetails();
         return;
       }
+
       setIsHeroLaunching(true);
-      await resumeHistoryItem(hero.historyItem, {
-        offlineDownload: heroOfflineDownload,
-        preferredQuality,
-        preferredLanguage,
-        onFallbackDetails: openHeroDetails,
-      });
-      if (mountedRef.current) {
-        setIsHeroLaunching(false);
+      try {
+        if (heroOfflineDownload) {
+          const launchedOffline = await downloaderService.playOffline(heroOfflineDownload, 0);
+          if (launchedOffline) return;
+        }
+
+        const targets: { provider: ProviderId; id: string }[] = [
+          { provider: hero.provider, id: hero.mediaId },
+        ];
+        if (hero.providerIds) {
+          for (const [prov, val] of Object.entries(hero.providerIds)) {
+            if (
+              typeof val === 'string' &&
+              val.length > 0 &&
+              !targets.some((t) => t.provider === prov && t.id === val)
+            ) {
+              targets.push({ provider: prov as ProviderId, id: val });
+            }
+          }
+        }
+
+        const releases = await aggregator.getAllReleases(targets, 0, 0);
+        if (releases.length > 0) {
+          const sorted = sortReleasesByPreference(releases, preferredQuality, preferredLanguage);
+          const source = await aggregator.resolveWithFallback(sorted);
+          const launched = await vlcService.launch({
+            streamUrl: source.url,
+            title: hero.title,
+            mediaId: hero.mediaId,
+            provider: hero.provider,
+            posterUrl: hero.posterUrl || '',
+            backdropUrl: hero.backdropUrl || hero.posterUrl || '',
+            releaseName: source.title || sorted[0]?.filename,
+            resumeSeconds: 0,
+            isSeekable: source.isSeekable,
+            candidates: sorted,
+            allReleases: releases,
+            headers: source.headers,
+          });
+          if (launched) return;
+        }
+      } catch {
+        // Fall through to Details on any resolution issue
+      } finally {
+        if (mountedRef.current) {
+          setIsHeroLaunching(false);
+        }
       }
+      openHeroDetails();
     }, [
       hero,
       isHeroLaunching,
@@ -437,7 +551,7 @@ const HeroShowcase = React.memo(
                       ? 'Resume'
                       : 'Watch now'
                 }
-                icon={hero.historyItem ? 'play' : 'film-outline'}
+                icon={hero.historyItem || hero.mediaType === 'movie' ? 'play' : 'film-outline'}
                 variant="primary"
                 size={isWide ? 'lg' : 'sm'}
                 disabled={isHeroLaunching}
@@ -472,6 +586,44 @@ const HeroShowcase = React.memo(
                 />
               ) : null}
             </View>
+
+            {spotlightTargets.length > 1 && !focusedHero ? (
+              <View style={styles.heroCarouselControls}>
+                <Pressable
+                  focusable
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Previous spotlight"
+                  onPress={() => selectSlide(safeIndex - 1)}
+                  style={styles.slideNavBtn}>
+                  <Ionicons name="chevron-back" size={14} color={THEME.colors.textSecondary} />
+                </Pressable>
+                <View style={styles.slideDotsRow}>
+                  {spotlightTargets.map((slide, idx) => {
+                    const active = idx === safeIndex;
+                    return (
+                      <Pressable
+                        key={slide.key}
+                        hitSlop={6}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Spotlight ${idx + 1}: ${slide.eyebrow}`}
+                        onPress={() => selectSlide(idx)}
+                        style={[styles.slideDot, active && styles.slideDotActive]}
+                      />
+                    );
+                  })}
+                </View>
+                <Pressable
+                  focusable
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Next spotlight"
+                  onPress={() => selectSlide(safeIndex + 1)}
+                  style={styles.slideNavBtn}>
+                  <Ionicons name="chevron-forward" size={14} color={THEME.colors.textSecondary} />
+                </Pressable>
+              </View>
+            ) : null}
           </View>
 
           {heroPoster ? (
@@ -689,6 +841,7 @@ type HomeSection =
 
 export default function HomeScreen() {
   const router = useRouter();
+  const isScreenFocused = useIsFocused();
   const insets = useSafeAreaInsets();
   const { isWide, isTV, horizontalPadding, cardSpacing, cardWidth, cardHeight } =
     useResponsiveLayout();
@@ -759,24 +912,16 @@ export default function HomeScreen() {
     [favorites]
   );
 
-  const defaultHero = useMemo<HeroTarget | null>(() => {
-    if (activeContinueWatching.length > 0) {
-      return historyToHero(activeContinueWatching[0]);
-    }
-    if (feeds.trendingMovies.length > 0) {
-      return catalogToHero(feeds.trendingMovies[0], 'Trending cinema');
-    }
-    if (feeds.popularSeries.length > 0) {
-      return catalogToHero(feeds.popularSeries[0], 'Popular series');
-    }
-    if (feeds.latestReleases.length > 0) {
-      return catalogToHero(feeds.latestReleases[0], 'Latest premiere');
-    }
+  const spotlightTargets = useMemo<HeroTarget[]>(() => {
+    const slides = buildHomeSpotlightDeck(feeds, 7).map((slide) =>
+      catalogToHero(slide.item, slide.eyebrow)
+    );
+    if (slides.length > 0) return slides;
     if (watchlistCatalog.length > 0) {
-      return catalogToHero(watchlistCatalog[0], 'Your watchlist');
+      return [catalogToHero(watchlistCatalog[0], 'Your watchlist')];
     }
-    return null;
-  }, [activeContinueWatching, feeds, watchlistCatalog]);
+    return [];
+  }, [feeds, watchlistCatalog]);
 
   const handleShelfItemFocus = useCallback((item: CatalogItem, focusTag?: string) => {
     if (scrollYRef.current > 140) return;
@@ -822,15 +967,15 @@ export default function HomeScreen() {
         eyebrowTag: 'In your watchlist',
       });
     }
-    if (feeds.trendingMovies.length > 0) {
+    if (feeds.topRatedImdb.length > 0) {
       sections.push({
-        id: 'trending',
+        id: 'imdb',
         type: 'shelf',
-        label: 'Trending cinema',
-        actionLabel: 'Browse all',
+        label: 'Top Rated on IMDb',
+        actionLabel: 'Discover',
         onActionPress: goDiscover,
-        items: feeds.trendingMovies,
-        eyebrowTag: 'Trending cinema',
+        items: feeds.topRatedImdb,
+        eyebrowTag: 'Top Rated on IMDb',
       });
     }
     if (feeds.popularSeries.length > 0) {
@@ -841,7 +986,7 @@ export default function HomeScreen() {
         actionLabel: 'All series',
         onActionPress: goDiscover,
         items: feeds.popularSeries,
-        eyebrowTag: 'Popular series',
+        eyebrowTag: 'Binge-worthy series',
       });
     }
     if (feeds.latestReleases.length > 0) {
@@ -852,7 +997,18 @@ export default function HomeScreen() {
         actionLabel: 'Discover',
         onActionPress: goDiscover,
         items: feeds.latestReleases,
-        eyebrowTag: 'Latest premiere',
+        eyebrowTag: 'Latest releases',
+      });
+    }
+    if (feeds.trendingMovies.length > 0) {
+      sections.push({
+        id: 'trending',
+        type: 'shelf',
+        label: 'Trending cinema',
+        actionLabel: 'Browse all',
+        onActionPress: goDiscover,
+        items: feeds.trendingMovies,
+        eyebrowTag: 'Trending cinema',
       });
     }
     if (feeds.actionThrillers.length > 0) {
@@ -929,7 +1085,8 @@ export default function HomeScreen() {
       <View style={styles.headerBlock}>
         <HeroShowcase
           ref={heroRef}
-          defaultHero={defaultHero}
+          spotlightTargets={spotlightTargets}
+          isScreenFocused={isScreenFocused}
           isLoading={isLoading}
           isRefreshing={isRefreshing}
           isWide={isWide}
@@ -952,7 +1109,7 @@ export default function HomeScreen() {
               label="Retry"
               icon="refresh"
               variant="primary"
-              hasTVPreferredFocus={!defaultHero}
+              hasTVPreferredFocus={spotlightTargets.length === 0}
               onPress={handleRefresh}
             />
           </View>
@@ -960,7 +1117,8 @@ export default function HomeScreen() {
       </View>
     ),
     [
-      defaultHero,
+      spotlightTargets,
+      isScreenFocused,
       isLoading,
       isRefreshing,
       isWide,
@@ -1252,6 +1410,37 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     marginTop: 6,
+  },
+  heroCarouselControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 4,
+  },
+  slideNavBtn: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(23, 26, 32, 0.72)',
+    borderWidth: 1,
+    borderColor: THEME.colors.borderSubtle,
+  },
+  slideDotsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  slideDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(237, 233, 223, 0.28)',
+  },
+  slideDotActive: {
+    width: 18,
+    backgroundColor: THEME.colors.primary,
   },
   heroPosterFrame: {
     borderRadius: THEME.borderRadius.md,
