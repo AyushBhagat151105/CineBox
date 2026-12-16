@@ -2,6 +2,7 @@ import { describe, it, expect } from 'bun:test';
 import { parseSeasonEpisode } from '../src/utils/seasonEpisode';
 import { cleanDisplayTitle, cleanMovieTitle } from '../src/utils/title';
 import { sanitizeStreamUrl } from '../src/utils/url';
+import { parseReleaseTags } from '../src/utils/releaseTags';
 import {
   extractGreenmotorsPayload,
   decodeGreenmotorsPayload,
@@ -324,6 +325,26 @@ Plot: Arjun sets out to uncover a scam.</p>
     expect(candidates).toHaveLength(1);
     expect(candidates[0].url).toBe('https://busycdn.instadl.rest/abc123?bytes=1000');
     expect(candidates[0].label).toBe('Instant DL [10GBPS]');
+  });
+
+  it('extracts Edition, Codec, Language, and Size traits via parseReleaseTags', () => {
+    const parsed = parseReleaseTags('Paatki.2026.1080p.WEB-DL.HEVC.DDP5.1.mkv', {
+      audioLanguage: 'Hindi, Gujarati',
+      size: '2.7GB',
+    });
+    expect(parsed.edition).toBe('WEB-DL');
+    expect(parsed.codec).toBe('HEVC');
+    expect(parsed.audio).toBe('DDP 5.1');
+    expect(parsed.language).toBe('Gujarati · Hindi');
+    expect(parsed.size).toBe('2.7GB');
+    expect(parsed.tags.map((t) => t.label)).toEqual([
+      '1080p',
+      'WEB-DL',
+      'HEVC',
+      'DDP 5.1',
+      'Gujarati · Hindi',
+      '2.7GB',
+    ]);
   });
 });
 

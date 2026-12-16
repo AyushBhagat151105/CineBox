@@ -765,61 +765,66 @@ export default function PlayerScreen() {
     router.back();
   }, [session, stopAndReleasePlayer, router]);
 
+  const trySwitchNextCandidate = useCallback(async (isCodecError: boolean): Promise<boolean> => {
+    const s = sessionRef.current;
+    const pool = s?.candidates || [];
+    if (!s || s.isOffline || failedCandidateIndexRef.current + 1 >= pool.length) {
+      return false;
+    }
+
+    const startIdx = failedCandidateIndexRef.current + 1;
+    const remainingRaw = pool.slice(startIdx);
+    const remaining =
+      isCodecError || (s.releaseName && /2160p|4k|remux|dv/i.test(s.releaseName))
+        ? [...remainingRaw].sort((a, b) => (a.resolution === 1080 ? -1 : b.resolution === 1080 ? 1 : 0))
+        : remainingRaw;
+
+    failedCandidateIndexRef.current = startIdx + Math.min(4, remainingRaw.length);
+    failoverAttemptsRef.current += 1;
+    setErrorState(null);
+    setIsBuffering(true);
+    try {
+      resolveAbortRef.current?.abort();
+      const controller = new AbortController();
+      resolveAbortRef.current = controller;
+      const fallbackSource = await aggregator.resolveWithFallback(remaining.slice(0, 5), {
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return true;
+      if (fallbackSource?.url && !triedUrlsRef.current.has(fallbackSource.url)) {
+        triedUrlsRef.current.add(fallbackSource.url);
+        const resumeSec = Math.floor(latestPosMsRef.current / 1000);
+        setSession((prev) =>
+          prev
+            ? {
+                ...prev,
+                streamUrl: fallbackSource.url,
+                headers: fallbackSource.headers,
+                releaseName: fallbackSource.title || prev.releaseName,
+                resumeSeconds: resumeSec,
+                isSeekable: fallbackSource.isSeekable ?? true,
+              }
+            : prev
+        );
+        return true;
+      }
+    } catch (failErr: any) {
+      if (resolveAbortRef.current?.signal.aborted || failErr?.name === 'AbortError') return true;
+      console.warn('[CineBoxPlayer] ⚠️ Stream failover attempt failed:', failErr?.message);
+    } finally {
+      setIsBuffering(false);
+    }
+    return false;
+  }, []);
+
   const handleNativeError = useCallback(
     async (e: { nativeEvent: NativeErrorEvent }) => {
       const { code, message, isCodecError } = e.nativeEvent;
       console.error(`[CineBoxPlayer] ❌ Native error [${code}]: ${message}`);
-      const s = sessionRef.current;
-      const pool = s?.candidates || [];
 
-      if (
-        autoFailoverEnabled &&
-        failoverAttemptsRef.current < 2 &&
-        !s?.isOffline &&
-        failedCandidateIndexRef.current + 1 < pool.length
-      ) {
-        const startIdx = failedCandidateIndexRef.current + 1;
-        const remainingRaw = pool.slice(startIdx);
-        // On codec/size failure (e.g. Dolby Vision 4K MKV), prefer lighter 1080p/720p mirrors first
-        const remaining =
-          isCodecError || (s?.releaseName && /2160p|4k|remux|dv/i.test(s.releaseName))
-            ? [...remainingRaw].sort((a, b) => (a.resolution === 1080 ? -1 : b.resolution === 1080 ? 1 : 0))
-            : remainingRaw;
-
-        failedCandidateIndexRef.current = startIdx + Math.min(4, remainingRaw.length);
-        failoverAttemptsRef.current += 1;
-        setIsBuffering(true);
-        try {
-          resolveAbortRef.current?.abort();
-          const controller = new AbortController();
-          resolveAbortRef.current = controller;
-          const fallbackSource = await aggregator.resolveWithFallback(remaining.slice(0, 5), {
-            signal: controller.signal,
-          });
-          if (controller.signal.aborted) return;
-          if (fallbackSource?.url && !triedUrlsRef.current.has(fallbackSource.url)) {
-            triedUrlsRef.current.add(fallbackSource.url);
-            const resumeSec = Math.floor(latestPosMsRef.current / 1000);
-            setSession((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    streamUrl: fallbackSource.url,
-                    headers: fallbackSource.headers,
-                    releaseName: fallbackSource.title || prev.releaseName,
-                    resumeSeconds: resumeSec,
-                    isSeekable: fallbackSource.isSeekable ?? true,
-                  }
-                : prev
-            );
-            return;
-          }
-        } catch (failErr: any) {
-          if (resolveAbortRef.current?.signal.aborted || failErr?.name === 'AbortError') return;
-          console.warn('[CineBoxPlayer] ⚠️ Auto-failover exhausted:', failErr?.message);
-        } finally {
-          setIsBuffering(false);
-        }
+      if (autoFailoverEnabled && failoverAttemptsRef.current < 3) {
+        const switched = await trySwitchNextCandidate(isCodecError);
+        if (switched) return;
       }
 
       setIsBuffering(false);
@@ -828,7 +833,7 @@ export default function PlayerScreen() {
         isCodecError,
       });
     },
-    [autoFailoverEnabled]
+    [autoFailoverEnabled, trySwitchNextCandidate]
   );
 
   // Switch mirror manually from drawer
@@ -1050,9 +1055,13 @@ export default function PlayerScreen() {
     setUpNextSecondsLeft(null);
   }, []);
 
-  const handleRetryStream = useCallback(() => {
+  const handleRetryStream = useCallback(async () => {
     const s = sessionRef.current;
     if (!s) return;
+
+    const switched = await trySwitchNextCandidate(false);
+    if (switched) return;
+
     setErrorState(null);
     setIsBuffering(true);
     const seekOk = s.isSeekable !== false;
@@ -1065,7 +1074,7 @@ export default function PlayerScreen() {
       preferredLanguage,
       seekOk
     );
-  }, [preferredLanguage]);
+  }, [preferredLanguage, trySwitchNextCandidate]);
 
   if (!session || !isBuiltinPlayerAvailable() || !CineBoxPlayerSurface) {
     return <View style={styles.root} />;

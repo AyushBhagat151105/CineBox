@@ -39,6 +39,23 @@ const PLAYER_LABELS = {
   mpv: 'mpv',
 } as const;
 
+type NodeHealthStatus = 'online' | 'degraded';
+
+interface GatewayNodeDiag {
+  id: string;
+  label: string;
+  role: string;
+  host: string;
+  latencyMs: number;
+  status: NodeHealthStatus;
+}
+
+const INITIAL_NODES: GatewayNodeDiag[] = [
+  { id: 'node1', label: 'Catalog Node 1', role: 'Primary HD catalog', host: 'Probing...', latencyMs: 0, status: 'online' },
+  { id: 'node2', label: 'Catalog Node 2', role: '4K UHD catalog', host: 'Probing...', latencyMs: 0, status: 'online' },
+  { id: 'node3', label: 'Catalog Node 3', role: 'Gujarati catalog', host: 'Probing...', latencyMs: 0, status: 'online' },
+];
+
 export default function SettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -60,49 +77,114 @@ export default function SettingsScreen() {
   const autoFailoverEnabled = useAppStore((s) => s.autoFailoverEnabled);
   const setAutoFailoverEnabled = useAppStore((s) => s.setAutoFailoverEnabled);
 
-  const [hdhubDomain, setHdhubDomain] = useState<string>('Probing...');
-  const [dudeFilmsDomain, setDudeFilmsDomain] = useState<string>('Probing...');
+  const [gatewayNodes, setGatewayNodes] = useState<GatewayNodeDiag[]>(INITIAL_NODES);
+  const [diagnosticsExpanded, setDiagnosticsExpanded] = useState<boolean>(false);
   const [focusedRow, setFocusedRow] = useState<string | null>(null);
   const [probing, setProbing] = useState<boolean>(true);
   const [checkingUpdate, setCheckingUpdate] = useState<boolean>(false);
   const [manualUpdateInfo, setManualUpdateInfo] = useState<UpdateInfo | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
+  const probeGatewayNodes = useCallback(async (forceRefresh = false): Promise<GatewayNodeDiag[]> => {
+    const probeNode1 = async (): Promise<GatewayNodeDiag> => {
+      const t0 = Date.now();
+      try {
+        const origin = await getActiveHDHub4uDomain();
+        return {
+          id: 'node1',
+          label: 'Catalog Node 1',
+          role: 'Primary HD catalog',
+          host: origin.replace(/^https?:\/\//, ''),
+          latencyMs: Date.now() - t0,
+          status: 'online',
+        };
+      } catch {
+        return {
+          id: 'node1',
+          label: 'Catalog Node 1',
+          role: 'Primary HD catalog',
+          host: 'unreachable',
+          latencyMs: Date.now() - t0,
+          status: 'degraded',
+        };
+      }
+    };
+
+    const probeNode2 = async (): Promise<GatewayNodeDiag> => {
+      const t0 = Date.now();
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4500);
+        try {
+          const res = await fetch('https://4khdhub.one/', {
+            method: 'HEAD',
+            signal: controller.signal,
+          });
+          return {
+            id: 'node2',
+            label: 'Catalog Node 2',
+            role: '4K UHD catalog',
+            host: '4khdhub.one',
+            latencyMs: Date.now() - t0,
+            status: res.ok ? 'online' : 'degraded',
+          };
+        } finally {
+          clearTimeout(timer);
+        }
+      } catch {
+        return {
+          id: 'node2',
+          label: 'Catalog Node 2',
+          role: '4K UHD catalog',
+          host: '4khdhub.one',
+          latencyMs: Date.now() - t0,
+          status: 'degraded',
+        };
+      }
+    };
+
+    const probeNode3 = async (): Promise<GatewayNodeDiag> => {
+      const t0 = Date.now();
+      try {
+        const origin = await getActiveDudeFilmsDomain(forceRefresh);
+        return {
+          id: 'node3',
+          label: 'Catalog Node 3',
+          role: 'Gujarati catalog',
+          host: origin.replace(/^https?:\/\//, ''),
+          latencyMs: Date.now() - t0,
+          status: 'online',
+        };
+      } catch {
+        return {
+          id: 'node3',
+          label: 'Catalog Node 3',
+          role: 'Gujarati catalog',
+          host: 'unreachable',
+          latencyMs: Date.now() - t0,
+          status: 'degraded',
+        };
+      }
+    };
+
+    return Promise.all([probeNode1(), probeNode2(), probeNode3()]);
+  }, []);
+
   const checkDomains = useCallback(async () => {
     setProbing(true);
     try {
-      const [hdhubRes, dudeRes] = await Promise.allSettled([
-        getActiveHDHub4uDomain(),
-        getActiveDudeFilmsDomain(true),
-      ]);
-      setHdhubDomain(
-        hdhubRes.status === 'fulfilled' ? hdhubRes.value.replace(/^https?:\/\//, '') : 'hdhub4u.ms'
-      );
-      setDudeFilmsDomain(
-        dudeRes.status === 'fulfilled'
-          ? dudeRes.value.replace(/^https?:\/\//, '')
-          : 'dudefilms.tours'
-      );
+      const nodes = await probeGatewayNodes(true);
+      setGatewayNodes(nodes);
     } finally {
       setProbing(false);
     }
-  }, []);
+  }, [probeGatewayNodes]);
 
   useEffect(() => {
     let mounted = true;
-    Promise.allSettled([getActiveHDHub4uDomain(), getActiveDudeFilmsDomain()])
-      .then(([hdhubRes, dudeRes]) => {
-        if (!mounted) return;
-        setHdhubDomain(
-          hdhubRes.status === 'fulfilled'
-            ? hdhubRes.value.replace(/^https?:\/\//, '')
-            : 'hdhub4u.ms'
-        );
-        setDudeFilmsDomain(
-          dudeRes.status === 'fulfilled'
-            ? dudeRes.value.replace(/^https?:\/\//, '')
-            : 'dudefilms.tours'
-        );
+    probeGatewayNodes(false)
+      .then((nodes) => {
+        if (mounted) setGatewayNodes(nodes);
       })
       .finally(() => {
         if (mounted) setProbing(false);
@@ -110,7 +192,7 @@ export default function SettingsScreen() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [probeGatewayNodes]);
 
   const appVersion = Constants.expoConfig?.version || '2.3.0';
 
@@ -333,52 +415,95 @@ export default function SettingsScreen() {
         </Pressable>
       </LuminousGlassCard>
 
-      <RuledEyebrow label="Gateways, updates & data" style={{ marginTop: 8 }} />
+      <RuledEyebrow label="Catalog, updates & data" style={{ marginTop: 8 }} />
       <LuminousGlassCard tone="surface" style={styles.card}>
-        <View style={styles.toggleRow}>
+        <Pressable
+          focusable
+          accessibilityRole="button"
+          accessibilityLabel="Catalog and stream health, tap to toggle diagnostics"
+          onFocus={() => setFocusedRow('health')}
+          onBlur={() => setFocusedRow((prev) => (prev === 'health' ? null : prev))}
+          onPress={() => setDiagnosticsExpanded((prev) => !prev)}
+          style={[styles.toggleRow, focusedRow === 'health' && styles.focusedRow]}>
           <View style={styles.settingTextWrap}>
             <View style={styles.inlineStatus}>
-              <View style={[styles.statusDot, { backgroundColor: THEME.colors.success }]} />
-              <Text style={styles.settingTitle}>HDHub4u gateway</Text>
+              <View
+                style={[
+                  styles.statusDot,
+                  {
+                    backgroundColor: gatewayNodes.every((n) => n.status === 'online')
+                      ? THEME.colors.success
+                      : THEME.colors.warning,
+                  },
+                ]}
+              />
+              <Text style={styles.settingTitle}>Catalog & stream health</Text>
             </View>
-            <Text style={styles.settingSubtitle}>Active mirror host: {hdhubDomain}</Text>
+            <Text style={styles.settingSubtitle}>
+              {probing
+                ? 'Checking catalog nodes...'
+                : `${gatewayNodes.filter((n) => n.status === 'online').length}/${gatewayNodes.length} active · ${
+                    diagnosticsExpanded ? 'Hide diagnostics' : 'Tap for diagnostics'
+                  }`}
+            </Text>
           </View>
           {probing ? (
             <ActivityIndicator size="small" color={THEME.colors.primary} />
           ) : (
             <GlowingCapsule size="sm" icon="refresh" label="Re-probe" onPress={checkDomains} />
           )}
-        </View>
+        </Pressable>
 
-        <View style={styles.divider} />
-
-        <View style={styles.toggleRow}>
-          <View style={styles.settingTextWrap}>
-            <View style={styles.inlineStatus}>
-              <View style={[styles.statusDot, { backgroundColor: THEME.colors.primary }]} />
-              <Text style={styles.settingTitle}>4KHDHub UHD</Text>
+        {diagnosticsExpanded ? (
+          <>
+            <View style={styles.divider} />
+            <View style={styles.diagBlock}>
+              {gatewayNodes.map((node) => (
+                <View key={node.id} style={styles.diagRow}>
+                  <View style={styles.settingTextWrap}>
+                    <View style={styles.inlineStatus}>
+                      <View
+                        style={[
+                          styles.statusDot,
+                          {
+                            backgroundColor:
+                              node.status === 'online'
+                                ? THEME.colors.success
+                                : THEME.colors.warning,
+                          },
+                        ]}
+                      />
+                      <Text style={styles.diagTitle}>{node.label}</Text>
+                      <Text style={styles.diagRole}>· {node.role}</Text>
+                    </View>
+                    <Text style={styles.diagMeta}>
+                      {node.host}
+                      {node.latencyMs > 0 ? ` · ${node.latencyMs}ms` : ''}
+                    </Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.statusChip,
+                      node.status !== 'online' && styles.statusChipDegraded,
+                    ]}>
+                    <Text
+                      style={[
+                        styles.statusChipText,
+                        {
+                          color:
+                            node.status === 'online'
+                              ? THEME.colors.success
+                              : THEME.colors.warning,
+                        },
+                      ]}>
+                      {node.status === 'online' ? 'Online' : 'Degraded'}
+                    </Text>
+                  </View>
+                </View>
+              ))}
             </View>
-            <Text style={styles.settingSubtitle}>2160p IMAX / Remux endpoint</Text>
-          </View>
-          <View style={styles.statusChip}>
-            <Text style={[styles.statusChipText, { color: THEME.colors.success }]}>Online</Text>
-          </View>
-        </View>
-
-        <View style={styles.divider} />
-
-        <View style={styles.toggleRow}>
-          <View style={styles.settingTextWrap}>
-            <View style={styles.inlineStatus}>
-              <View style={[styles.statusDot, { backgroundColor: THEME.colors.success }]} />
-              <Text style={styles.settingTitle}>DudeFilms Gujarati</Text>
-            </View>
-            <Text style={styles.settingSubtitle}>Active mirror host: {dudeFilmsDomain}</Text>
-          </View>
-          <View style={styles.statusChip}>
-            <Text style={[styles.statusChipText, { color: THEME.colors.success }]}>Gujarati</Text>
-          </View>
-        </View>
+          </>
+        ) : null}
 
         <View style={styles.divider} />
 
@@ -648,9 +773,39 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(63, 192, 122, 0.3)',
   },
+  statusChipDegraded: {
+    backgroundColor: THEME.colors.warningMuted,
+    borderColor: 'rgba(229, 169, 59, 0.35)',
+  },
   statusChipText: {
     fontSize: 11.5,
     fontWeight: '600',
+  },
+  diagBlock: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 10,
+    backgroundColor: THEME.colors.tile,
+  },
+  diagRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  diagTitle: {
+    color: THEME.colors.text,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  diagRole: {
+    color: THEME.colors.textMuted,
+    fontSize: 12,
+  },
+  diagMeta: {
+    color: THEME.colors.textMuted,
+    fontSize: 11.5,
+    paddingLeft: 13,
   },
   aboutWrap: {
     alignItems: 'center',

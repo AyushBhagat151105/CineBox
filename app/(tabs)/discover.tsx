@@ -384,7 +384,7 @@ export default function DiscoverScreen() {
             {selectedGenre !== 'all'
               ? `Loading ${activeGenreLabel} titles...`
               : selectedCategory === 'gujarati'
-                ? 'Syncing DudeFilms Gujarati...'
+                ? 'Syncing Gujarati releases...'
                 : 'Syncing catalog sources...'}
           </Text>
         </View>

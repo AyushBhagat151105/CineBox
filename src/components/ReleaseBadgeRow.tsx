@@ -5,18 +5,29 @@ import { parseReleaseTags } from '@/utils';
 
 interface ReleaseBadgeRowProps {
   releaseName?: string;
+  audioLanguage?: string;
+  size?: string;
   maxTags?: number;
   excludeResolutions?: boolean;
+  excludeSize?: boolean;
 }
 
 export const ReleaseBadgeRow: React.FC<ReleaseBadgeRowProps> = React.memo(
-  function ReleaseBadgeRow({ releaseName, maxTags = 3, excludeResolutions = false }) {
-    if (!releaseName) return null;
+  function ReleaseBadgeRow({
+    releaseName,
+    audioLanguage,
+    size,
+    maxTags = 4,
+    excludeResolutions = false,
+    excludeSize = false,
+  }) {
+    if (!releaseName && !audioLanguage && !size) return null;
 
-    const { tags, resolution } = parseReleaseTags(releaseName);
+    const { tags, resolution } = parseReleaseTags(releaseName, { audioLanguage, size });
     const isLowRes = resolution === '480p' || resolution === '720p';
     const candidateTags = tags.filter((t) => {
       if (excludeResolutions && t.type === 'resolution') return false;
+      if (excludeSize && t.type === 'size') return false;
       if (isLowRes && t.type === 'imax') return false;
       return true;
     });

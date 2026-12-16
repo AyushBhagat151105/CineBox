@@ -21,7 +21,6 @@ import {
   FrostHeading,
   GlowingCapsule,
   LuminousGlassCard,
-  ProviderBadge,
   QualityBadge,
   ReleaseBadgeRow,
   RuledEyebrow,
@@ -36,8 +35,8 @@ import { useAppStore } from '@/store';
 import {
   cleanDisplayTitle,
   findMatchingOfflineDownload,
-  getProviderLabel,
   parseDurationSeconds,
+  parseReleaseTags,
   pickInitialSeason,
   selectQuickPlayCandidates,
   sortReleasesByPreference,
@@ -1286,7 +1285,6 @@ export default function DetailsScreen() {
 
             <View style={isWide ? styles.wideHeroCopy : styles.phoneHeroCopy}>
               <View style={styles.metaHeaderRow}>
-                <ProviderBadge provider={provider} size="small" />
                 {details?.imdbRating ? (
                   <Text style={styles.metaTextHighlight}>
                     ★ {Number(details.imdbRating).toFixed(1)}
@@ -1360,14 +1358,20 @@ export default function DetailsScreen() {
               <View style={styles.currentSelectionText}>
                 <Text style={styles.currentSelectionEyebrow}>Current playback source</Text>
                 <Text numberOfLines={1} style={styles.currentSelectionTitle}>
-                  {[
-                    currentSelection.quality,
-                    preferredLanguage,
-                    getProviderLabel(currentSelection.provider),
-                    currentSelection.size,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
+                  {(() => {
+                    const parsed = parseReleaseTags(
+                      currentSelection.releaseName || currentSelection.filename,
+                      { audioLanguage: currentSelection.audioLanguage, size: currentSelection.size }
+                    );
+                    return [
+                      currentSelection.quality,
+                      parsed.edition,
+                      parsed.language || preferredLanguage,
+                      currentSelection.size,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ');
+                  })()}
                 </Text>
               </View>
               <GlowingCapsule
@@ -1519,7 +1523,6 @@ export default function DetailsScreen() {
                 </View>
               ) : null}
               <QualityBadge quality={rel.quality} isDualAudio={isDual} />
-              <ProviderBadge provider={rel.provider} size="small" />
               {rel.season !== undefined && rel.episode !== undefined ? (
                 <Text style={styles.epBadgeText}>
                   S{rel.season}·E{rel.episode}
@@ -1531,8 +1534,11 @@ export default function DetailsScreen() {
 
           <ReleaseBadgeRow
             releaseName={rel.releaseName || rel.filename}
-            maxTags={4}
+            audioLanguage={rel.audioLanguage}
+            size={rel.size}
+            maxTags={5}
             excludeResolutions
+            excludeSize
           />
 
           <Text numberOfLines={2} style={styles.releaseFilename}>

@@ -1,3 +1,14 @@
+export type ReleaseTagType =
+  | 'imax'
+  | 'remux'
+  | 'edition'
+  | 'resolution'
+  | 'hdr'
+  | 'codec'
+  | 'audio'
+  | 'language'
+  | 'size';
+
 export interface ParsedReleaseTags {
   isImax: boolean;
   isRemux: boolean;
@@ -6,20 +17,48 @@ export interface ParsedReleaseTags {
   isDoVi: boolean;
   isHdr: boolean;
   resolution: '4K UHD' | '1080p' | '720p' | '480p';
+  edition?: string;
   audio?: string;
+  language?: string;
   size?: string;
   codec?: string;
   primaryEdition: string;
   tags: {
     label: string;
-    type: 'imax' | 'remux' | 'resolution' | 'hdr' | 'audio' | 'size';
+    type: ReleaseTagType;
   }[];
 }
 
+export interface ReleaseTagExtras {
+  audioLanguage?: string;
+  size?: string;
+}
+
+function normalizeLanguageTag(rawLang?: string, upperFilename = ''): string | undefined {
+  const source = `${rawLang || ''} ${upperFilename}`.trim();
+  if (!source) return undefined;
+  const hasHindi = /\bhindi\b/i.test(source);
+  const hasGujarati = /\bgujarati\b/i.test(source);
+  const hasEnglish = /\b(?:english|eng)\b/i.test(source);
+  const hasTamil = /\btamil\b/i.test(source);
+  const hasTelugu = /\btelugu\b/i.test(source);
+
+  const langs: string[] = [];
+  if (hasGujarati) langs.push('Gujarati');
+  if (hasHindi) langs.push('Hindi');
+  if (hasEnglish) langs.push('Eng');
+  if (hasTamil) langs.push('Tamil');
+  if (hasTelugu) langs.push('Telugu');
+
+  if (langs.length > 0) return langs.slice(0, 2).join(' · ');
+  if (rawLang && rawLang.trim()) return rawLang.trim();
+  return undefined;
+}
+
 /**
- * Parses raw pirate release filenames into structured quality tags (IMAX, REMUX, 4K UHD, HDR, DDP 5.1).
+ * Parses raw release filenames and metadata into structured quality, edition, codec, audio, and size tags.
  */
-export function parseReleaseTags(filename?: string): ParsedReleaseTags {
+export function parseReleaseTags(filename?: string, extras?: ReleaseTagExtras): ParsedReleaseTags {
   const f = filename || '';
   const upper = f.toUpperCase();
 
@@ -35,6 +74,16 @@ export function parseReleaseTags(filename?: string): ParsedReleaseTags {
     upper.includes('WEB-DL') ||
     upper.includes('WEBRIP') ||
     upper.includes('WEB.');
+  const isHdRip = upper.includes('HDRIP') || upper.includes('DVDRIP');
+  const isHdtc = upper.includes('HDTC') || upper.includes('HDCAM') || upper.includes('PREDVD');
+
+  let edition: string | undefined;
+  if (!isRemux) {
+    if (isBluRay) edition = 'BluRay';
+    else if (isWebDl) edition = 'WEB-DL';
+    else if (isHdRip) edition = 'HDRip';
+    else if (isHdtc) edition = 'HDTC';
+  }
 
   // 2. HDR & Color Profile
   const isDoVi =
@@ -79,9 +128,12 @@ export function parseReleaseTags(filename?: string): ParsedReleaseTags {
   else if (upper.includes('HEVC') || upper.includes('X265') || upper.includes('H.265')) codec = 'HEVC';
   else if (upper.includes('X264') || upper.includes('H.264')) codec = 'x264';
 
-  // 6. Physical Size (e.g. [26.31 GB] or (5.09 GB))
+  // 6. Audio Language & Size
+  const language = normalizeLanguageTag(extras?.audioLanguage, upper);
   const sizeMatch = f.match(/(\d+(?:\.\d+)?\s*(?:GB|MB))/i);
-  const size = sizeMatch ? sizeMatch[1].toUpperCase() : undefined;
+  const size = sizeMatch
+    ? sizeMatch[1].replace(/\s+/g, '').toUpperCase()
+    : extras?.size?.replace(/\s+/g, '').toUpperCase();
 
   // Build Tags List
   const tags: ParsedReleaseTags['tags'] = [];
@@ -97,12 +149,26 @@ export function parseReleaseTags(filename?: string): ParsedReleaseTags {
 
   if (isDoVi) {
     tags.push({ label: 'Dolby Vision', type: 'hdr' });
+  } else if (isHdr10Plus) {
+    tags.push({ label: 'HDR10+', type: 'hdr' });
   } else if (isHdr) {
     tags.push({ label: 'HDR', type: 'hdr' });
   }
 
+  if (edition) {
+    tags.push({ label: edition, type: 'edition' });
+  }
+
+  if (codec) {
+    tags.push({ label: codec, type: 'codec' });
+  }
+
   if (audio) {
     tags.push({ label: audio, type: 'audio' });
+  }
+
+  if (language) {
+    tags.push({ label: language, type: 'language' });
   }
 
   if (size) {
@@ -116,6 +182,8 @@ export function parseReleaseTags(filename?: string): ParsedReleaseTags {
   else if (isRemux) primaryEdition = `${resolution} REMUX`;
   else if (isBluRay) primaryEdition = `${resolution} BluRay`;
   else if (isWebDl) primaryEdition = `${resolution} WEB-DL`;
+  else if (isHdRip) primaryEdition = `${resolution} HDRip`;
+  else if (isHdtc) primaryEdition = `${resolution} HDTC`;
 
   return {
     isImax,
@@ -125,7 +193,9 @@ export function parseReleaseTags(filename?: string): ParsedReleaseTags {
     isDoVi,
     isHdr,
     resolution,
+    edition,
     audio,
+    language,
     size,
     codec,
     primaryEdition,

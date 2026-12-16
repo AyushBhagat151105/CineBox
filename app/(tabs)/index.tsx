@@ -26,7 +26,6 @@ import {
   ContinueWatchingCard,
   GlowingCapsule,
   MovieCard,
-  ProviderBadge,
   RuledEyebrow,
   ScaleProgressBar,
   formatRemainingLabel,
@@ -409,7 +408,6 @@ const HeroShowcase = React.memo(
                   </Text>
                 </>
               ) : null}
-              <ProviderBadge provider={hero.provider} size="small" />
             </View>
 
             {hero.description ? (

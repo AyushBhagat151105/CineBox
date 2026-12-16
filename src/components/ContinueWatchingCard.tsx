@@ -21,7 +21,6 @@ import { DownloadItem, PreferredQuality, WatchHistoryItem } from '@/types';
 import {
   cleanDisplayTitle,
   findMatchingOfflineDownload,
-  getProviderLabel,
   optimizeImageUrl,
   sortReleasesByPreference,
 } from '@/utils';
@@ -86,7 +85,7 @@ export async function resumeHistoryItem(
         mediaId: item.mediaId,
         provider: item.provider,
         posterUrl: item.posterUrl || '',
-        releaseName: source.sourceLabel || item.releaseName,
+        releaseName: source.title || item.releaseName || source.sourceLabel,
         season: item.season,
         episode: item.episode,
         resumeSeconds: item.positionSeconds,
@@ -349,7 +348,9 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
                   ? 'Preparing stream...'
                   : item.episodeTitle
                     ? item.episodeTitle
-                    : getProviderLabel(item.provider)}
+                    : item.season !== undefined && item.episode !== undefined
+                      ? `Season ${item.season} · Ep ${item.episode}`
+                      : 'Resume watching'}
               </Text>
             </Pressable>
 

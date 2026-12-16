@@ -18,7 +18,6 @@ import { THEME } from '@/constants/theme';
 import {
   cleanDisplayTitle,
   findMatchingOfflineDownload,
-  getProviderLabel,
   optimizeImageUrl,
 } from '@/utils';
 
@@ -90,13 +89,8 @@ export const MovieCard: React.FC<MovieCardProps> = React.memo(function MovieCard
         ? { label: 'Series', color: THEME.colors.text, icon: undefined }
         : null;
 
-  const providerLabel =
-    showProviders && item.availableProviders?.length
-      ? getProviderLabel(item.availableProviders[0])
-      : null;
-
   const typeLabel = item.mediaType === 'series' ? 'Series' : 'Movie';
-  const metaParts = [item.year, typeLabel, providerLabel].filter(Boolean).join(' · ');
+  const metaParts = [item.year, typeLabel].filter(Boolean).join(' · ');
 
   const handlePress = useCallback(() => {
     onOpen?.();

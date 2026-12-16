@@ -13,7 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '@/constants/theme';
 import { Release } from '@/types';
-import { getProviderLabel, parseReleaseTags } from '@/utils';
+import { parseReleaseTags } from '@/utils';
 import {
   type NativeAudioTrack,
   type NativeSubtitleTrack,
@@ -56,45 +56,23 @@ interface MirrorTag {
 
 function getMirrorDisplayTags(rel: Release): MirrorTag[] {
   const combined = `${rel.releaseName || ''} ${rel.filename || ''} ${rel.quality || ''}`;
-  const parsed = parseReleaseTags(combined);
-  const resLabel =
-    rel.resolution >= 2160
-      ? '4K UHD'
-      : rel.resolution >= 1080
-        ? '1080p'
-        : rel.resolution >= 720
-          ? '720p'
-          : rel.resolution >= 480
-            ? '480p'
-            : rel.quality || parsed.resolution;
-  const isHighRes = rel.resolution >= 1080 || resLabel === '4K UHD' || resLabel === '1080p';
+  const parsed = parseReleaseTags(combined, {
+    audioLanguage: rel.audioLanguage,
+    size: rel.size,
+  });
 
-  const tags: MirrorTag[] = [{ label: resLabel, accent: resLabel === '4K UHD' }];
-
-  if (/\b(DOVI|DV|DOLBY[\s._-]?VISION)\b/i.test(combined)) {
-    tags.push({ label: 'Dolby Vision', accent: true });
-  } else if (/\bHDR10\+/i.test(combined) || /HDR10PLUS/i.test(combined)) {
-    tags.push({ label: 'HDR10+', accent: true });
-  } else if (/\bHDR(?:10)?\b/i.test(combined) || /\b10[\s._-]?BIT\b/i.test(combined)) {
-    tags.push({ label: 'HDR', accent: true });
+  const tags: MirrorTag[] = [];
+  for (const tag of parsed.tags) {
+    if (tag.type === 'imax' && parsed.resolution !== '4K UHD' && parsed.resolution !== '1080p') {
+      continue;
+    }
+    const accent =
+      tag.label === '4K UHD' ||
+      tag.type === 'hdr' ||
+      tag.type === 'remux' ||
+      tag.type === 'imax';
+    tags.push({ label: tag.label, accent });
   }
-
-  if (/\bREMUX\b/i.test(combined)) {
-    tags.push({ label: 'REMUX', accent: true });
-  }
-  if (isHighRes && /\bIMAX\b/i.test(combined)) {
-    tags.push({ label: 'IMAX', accent: true });
-  }
-  if (parsed.codec) {
-    tags.push({ label: parsed.codec });
-  }
-  if (parsed.audio) {
-    tags.push({ label: parsed.audio });
-  }
-  if (rel.size) {
-    tags.push({ label: rel.size });
-  }
-  tags.push({ label: getProviderLabel(rel.provider) });
 
   return tags;
 }

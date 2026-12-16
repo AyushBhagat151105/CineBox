@@ -263,7 +263,7 @@ export class FourKHdHubProvider implements MediaProvider {
     return {
       provider: 'fourkhdhub',
       url,
-      sourceLabel: `4KHDHub · ${label}`,
+      sourceLabel: label || 'Direct Stream',
       title: release.filename,
       headers: headers || {
         'User-Agent': BROWSER_UA,

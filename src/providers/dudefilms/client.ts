@@ -421,7 +421,7 @@ export class DudeFilmsProvider implements MediaProvider {
     return {
       provider: 'dudefilms',
       url,
-      sourceLabel: `DudeFilms · ${label}`,
+      sourceLabel: label || 'Direct Stream',
       title: release.filename,
       headers: headers || {
         'User-Agent': BROWSER_UA,

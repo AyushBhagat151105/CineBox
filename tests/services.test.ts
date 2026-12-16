@@ -12,8 +12,9 @@ import {
   pickInitialSeason,
   selectQuickPlayCandidates,
 } from '../src/utils';
-import { AggregatorService, aggregator } from '../src/providers/aggregator';
+import { AggregatorService, aggregator, mergeDuplicateReleases } from '../src/providers/aggregator';
 import { FourKHdHubProvider } from '../src/providers/fourkhdhub/client';
+import { HDHub4uProvider } from '../src/providers/hdhub4u/client';
 import { DudeFilmsProvider } from '../src/providers/dudefilms/client';
 import { resetDudeFilmsDomainCache } from '../src/providers/dudefilms/domain';
 import {
@@ -1562,6 +1563,93 @@ describe('DudeFilms Gujarati Provider & GDFlix Fallback', () => {
       ]);
       expect(resolved.url).toBe('https://video-downloads.googleusercontent.com/stream.mkv');
       expect(resolved.isSeekable).toBe(true);
+    } finally {
+      g.__cineBoxNativePlayer = origNative;
+      globalThis.fetch = origFetch;
+    }
+  });
+});
+
+describe('Source-Invisible Release Merging & Neutral Labels', () => {
+  it('merges matching releases across providers with combined mirrors while keeping distinct editions separate', () => {
+    const relA: Release = {
+      provider: 'hdhub4u',
+      filename: 'Paatki.2026.1080p.WEB-DL.HEVC.mkv',
+      quality: '1080p FHD',
+      resolution: 1080,
+      size: '2.7GB',
+      audioLanguage: 'Hindi, Gujarati',
+      mirrors: [{ label: 'HubCloud', resolverUrl: 'https://hubcloud.mov/drive/a1' }],
+    };
+    const relB: Release = {
+      provider: 'dudefilms',
+      filename: 'Paatki (2026) 1080p WEB-DL HEVC [2.7GB]',
+      quality: '1080p FHD',
+      resolution: 1080,
+      size: '2.7 GB',
+      audioLanguage: 'Hindi, Gujarati',
+      mirrors: [
+        { label: 'HubCloud', resolverUrl: 'https://hubcloud.mov/drive/a1' },
+        { label: 'Download Link', resolverUrl: 'https://dflinks.cc/archives/34162' },
+      ],
+    };
+    const relC: Release = {
+      provider: 'fourkhdhub',
+      filename: 'Paatki.2026.1080p.BluRay.x264.mkv',
+      quality: '1080p FHD',
+      resolution: 1080,
+      size: '6.2GB',
+      audioLanguage: 'Hindi',
+      mirrors: [{ label: 'Mirror C', resolverUrl: 'https://hubcloud.one/drive/c1' }],
+    };
+
+    const merged = mergeDuplicateReleases([relA, relB, relC]);
+    expect(merged).toHaveLength(2);
+    expect(merged[0].mirrors.map((m) => m.resolverUrl)).toEqual([
+      'https://hubcloud.mov/drive/a1',
+      'https://dflinks.cc/archives/34162',
+    ]);
+    expect(merged[1].size).toBe('6.2GB');
+  });
+
+  it('returns neutral CDN sourceLabel without provider names across all three providers', async () => {
+    const g = globalThis as Record<string, unknown>;
+    const origNative = g.__cineBoxNativePlayer;
+    const origFetch = globalThis.fetch;
+
+    try {
+      g.__cineBoxNativePlayer = undefined;
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        const u = String(input);
+        if (u.startsWith('https://cdn.r2.dev/')) {
+          return new Response(new Uint8Array([0x1a, 0x45, 0xdf, 0xa3]), {
+            status: 206,
+            headers: {
+              'content-type': 'video/x-matroska',
+              'content-range': 'bytes 0-3/1000',
+              'accept-ranges': 'bytes',
+            },
+          });
+        }
+        return new Response('Not found', { status: 404 });
+      }) as unknown as typeof fetch;
+
+      const sampleRelease = (provider: Release['provider']): Release => ({
+        provider,
+        filename: 'Sample.2026.1080p.WEB-DL.mkv',
+        quality: '1080p FHD',
+        resolution: 1080,
+        mirrors: [{ label: 'Cloudflare R2', resolverUrl: 'https://cdn.r2.dev/movie.mkv' }],
+      });
+
+      const hdhubSource = await new HDHub4uProvider().resolveStream(sampleRelease('hdhub4u'));
+      const fourkSource = await new FourKHdHubProvider().resolveStream(sampleRelease('fourkhdhub'));
+      const dudeSource = await new DudeFilmsProvider().resolveStream(sampleRelease('dudefilms'));
+
+      for (const src of [hdhubSource, fourkSource, dudeSource]) {
+        expect(src.sourceLabel).not.toMatch(/HDHub4u|4KHDHub|DudeFilms/i);
+        expect(src.sourceLabel).toBe('Direct Link');
+      }
     } finally {
       g.__cineBoxNativePlayer = origNative;
       globalThis.fetch = origFetch;
