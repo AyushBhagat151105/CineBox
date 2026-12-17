@@ -38,7 +38,14 @@ export const ReleaseBadgeRow: React.FC<ReleaseBadgeRowProps> = React.memo(
     return (
       <View style={styles.container}>
         {visibleTags.map((tag, idx) => {
-          const isHighlight = tag.type === 'imax' || tag.type === 'remux' || tag.label.includes('4K');
+          const isHighlight =
+            tag.type === 'imax' ||
+            tag.type === 'remux' ||
+            tag.label === 'DS4K' ||
+            tag.label === '60fps' ||
+            tag.label === '10-Bit' ||
+            tag.label === 'Dolby Vision' ||
+            tag.label.includes('4K');
           return (
             <View
               key={`${tag.label}_${idx}`}

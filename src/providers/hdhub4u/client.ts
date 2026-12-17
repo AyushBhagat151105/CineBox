@@ -6,7 +6,7 @@ import {
   PlaybackSource,
   Release
 } from '@/types';
-import { cleanDisplayTitle, cleanMovieTitle } from '@/utils';
+import { cleanDisplayTitle, cleanMovieTitle, isSeriesTitle, normalizeArtworkUrl, parseReleaseTags } from '@/utils';
 import { MediaProvider } from '../base';
 import { getActiveHDHub4uDomain } from './domain';
 import { fetchHtmlText, hasNativeFetchText, resolveMirrorsInParallel } from './resolver';
@@ -71,7 +71,7 @@ export class HDHub4uProvider implements MediaProvider {
 
           const yearMatch = rawTitle.match(/\b(19\d\d|20\d\d)\b/);
           const year = yearMatch ? yearMatch[1] : undefined;
-          const isSeries = /season|s\d+|series|episodes/i.test(rawTitle);
+          const isSeries = isSeriesTitle(rawTitle);
 
           return {
             id: {
@@ -144,7 +144,7 @@ export class HDHub4uProvider implements MediaProvider {
         const yearMatch = rawTitle.match(/\b(19\d\d|20\d\d)\b/);
         const year = yearMatch ? yearMatch[1] : undefined;
 
-        const isSeries = /season|s\d+|series|episodes/i.test(rawTitle);
+        const isSeries = isSeriesTitle(rawTitle);
 
         items.push({
           id: {
@@ -192,38 +192,134 @@ export class HDHub4uProvider implements MediaProvider {
     const yearMatch = rawTitle.match(/\b(19\d\d|20\d\d)\b/);
     const year = yearMatch ? yearMatch[1] : undefined;
 
-    const posterUrl =
-      root.querySelector('meta[property="og:image"]')?.getAttribute('content') ||
-      root.querySelector('.entry-content img, .post-thumbnail img, img.nx-poster')?.getAttribute('src');
+    const rawPosterImg = root.querySelector('.post-thumbnail img, img.nx-poster, .entry-content img');
+    let posterUrl =
+      normalizeArtworkUrl(
+        root.querySelector('meta[property="og:image"]')?.getAttribute('content')
+      ) ||
+      normalizeArtworkUrl(
+        rawPosterImg?.getAttribute('data-src') ||
+          rawPosterImg?.getAttribute('data-lazy-src') ||
+          rawPosterImg?.getAttribute('src')
+      );
+    let fallbackPosterUrl: string | undefined;
 
     const paragraphs = root.querySelectorAll('.entry-content p');
+    const entryHtml = root.querySelector('.entry-content')?.innerHTML || '';
+    const entryText = parse(entryHtml.replace(/<br\s*\/?>/gi, '\n')).text || root.querySelector('.entry-content')?.text || '';
     const rawMetaDesc =
       root.querySelector('meta[name="description"]')?.getAttribute('content')?.trim() || '';
     const isSeoBoilerplate = /welcome to official hdhub4u|free download hd movies/i.test(rawMetaDesc);
     let description = isSeoBoilerplate ? '' : rawMetaDesc;
     if (!description && paragraphs.length > 0) {
       for (const p of paragraphs) {
-        const text = p.text.trim();
-        if (text.length > 60 && !/welcome to official hdhub4u|free download hd movies/i.test(text)) {
+        const text = p.text.replace(/\s+/g, ' ').trim();
+        if (
+          text.length > 50 &&
+          !/welcome to official hdhub4u|free download hd movies|how to download/i.test(text)
+        ) {
           description = text;
           break;
         }
       }
     }
 
-    const isSeries = /season|s\d+|series|episodes/i.test(rawTitle);
+    const fieldStop =
+      '(?=\\s*(?:IMDb|Genre|Directed|Director|Stars|Starring|Cast|Actors|Runtime|Duration|Language|Storyline|Plot|Quality|Country|\\n|$))';
+    let imdbRating = entryText.match(
+      new RegExp(`IMDb\\s*Rating\\s*[:\\-]?\\s*([0-9]+(?:\\.[0-9]+)?)`, 'i')
+    )?.[1];
+    let director = entryText
+      .match(new RegExp(`(?:Directed(?:\\s*by)?|Director)\\s*[:\\-]\\s*([^\\n\\r]+?)${fieldStop}`, 'i'))?.[1]
+      ?.trim();
+    let stars = entryText
+      .match(new RegExp(`(?:Stars|Starring|Cast|Actors)\\s*[:\\-]\\s*([^\\n\\r]+?)${fieldStop}`, 'i'))?.[1]
+      ?.trim();
+    let duration = entryText
+      .match(new RegExp(`(?:Runtime|Duration)\\s*[:\\-]\\s*([^\\n\\r]+?)${fieldStop}`, 'i'))?.[1]
+      ?.trim();
+    const rawGenres = entryText
+      .match(new RegExp(`Genre(?:s)?\\s*[:\\-]\\s*([^\\n\\r]+?)${fieldStop}`, 'i'))?.[1]
+      ?.trim();
+    let genres = rawGenres
+      ? rawGenres
+          .split(/[,|/]/)
+          .map((g) => g.trim())
+          .filter(Boolean)
+          .slice(0, 5)
+      : [];
+    let backdropUrl: string | undefined;
+
+    const isSeries = isSeriesTitle(rawTitle) || /season-\d+|series/i.test(targetUrl);
+
+    const imdbId = html.match(/imdb\.com\/title\/(tt\d+)/i)?.[1];
+    if (imdbId && (!description || !imdbRating || !stars || !duration || genres.length === 0 || !posterUrl)) {
+      try {
+        const metaType = isSeries ? 'series' : 'movie';
+        const cinemetaRaw = await fetchHtmlText(
+          `https://v3-cinemeta.strem.io/meta/${metaType}/${imdbId}.json`,
+          { timeoutMs: 2500 }
+        );
+        const parsedMeta = JSON.parse(cinemetaRaw)?.meta as
+          | {
+              description?: string;
+              imdbRating?: string;
+              cast?: string[];
+              director?: string[];
+              writer?: string[];
+              runtime?: string;
+              genres?: string[];
+              poster?: string;
+              background?: string;
+            }
+          | undefined;
+        if (parsedMeta) {
+          if (!description && parsedMeta.description) description = parsedMeta.description;
+          if (!imdbRating && parsedMeta.imdbRating) imdbRating = parsedMeta.imdbRating;
+          if (!stars && Array.isArray(parsedMeta.cast) && parsedMeta.cast.length > 0) {
+            stars = parsedMeta.cast.join(', ');
+          }
+          if (!director && Array.isArray(parsedMeta.director) && parsedMeta.director.length > 0) {
+            director = parsedMeta.director.join(', ');
+          } else if (!director && Array.isArray(parsedMeta.writer) && parsedMeta.writer.length > 0) {
+            director = parsedMeta.writer.slice(0, 2).join(', ');
+          }
+          if (!duration && parsedMeta.runtime) duration = parsedMeta.runtime;
+          if (genres.length === 0 && Array.isArray(parsedMeta.genres) && parsedMeta.genres.length > 0) {
+            genres = parsedMeta.genres.slice(0, 5);
+          }
+          if (parsedMeta.poster) {
+            const cleanMetaPoster = normalizeArtworkUrl(parsedMeta.poster);
+            if (cleanMetaPoster) {
+              if (!posterUrl) posterUrl = cleanMetaPoster;
+              else if (cleanMetaPoster !== posterUrl) fallbackPosterUrl = cleanMetaPoster;
+            }
+          }
+          if (parsedMeta.background) backdropUrl = normalizeArtworkUrl(parsedMeta.background);
+        }
+      } catch {
+        // Optional Cinemeta enrichment; fall back silently to HTML details
+      }
+    }
 
     return {
       id: {
         provider: 'hdhub4u',
         value: postUrl,
       },
+      imdbId,
       title,
       mediaType: isSeries ? 'series' : 'movie',
       year,
       posterUrl,
+      fallbackPosterUrl,
+      backdropUrl,
       description,
-      genres: ['Bollywood', 'Regional', 'Hindi Dubbed'],
+      imdbRating,
+      director,
+      stars,
+      duration,
+      genres: genres.length > 0 ? genres : ['Hindi', 'Regional'],
       dubs: [],
       seasons: [],
     };
@@ -242,6 +338,7 @@ export class HDHub4uProvider implements MediaProvider {
       'HDHub4u Stream';
     const fallbackTitle = cleanDisplayTitle(rawTitle);
 
+    const isSeriesPost = isSeriesTitle(rawTitle) || /season-\d+|series/i.test(postUrl);
     const postSeasonMatch = rawTitle.match(/season\s*(\d+)/i) || postUrl.match(/season-(\d+)/i);
     const defaultSeason = postSeasonMatch ? parseInt(postSeasonMatch[1], 10) : undefined;
 
@@ -252,9 +349,11 @@ export class HDHub4uProvider implements MediaProvider {
     let activeSeason: number | undefined = defaultSeason;
     let activeQuality = '1080p FHD';
     let activeResolution = 1080;
+    let activeReleaseContext = '';
 
     for (const el of blocks) {
-      const text = el.text.trim();
+      const text = el.text.replace(/\s+/g, ' ').trim();
+      if (!text) continue;
 
       // Check if this block defines a Season
       const seasonHeadingMatch = text.match(/\b(?:Season|S)[\s.:_-]*(\d+)\b/i);
@@ -266,14 +365,20 @@ export class HDHub4uProvider implements MediaProvider {
         }
       }
 
-      // Check if this block defines quality for following episodes (e.g. ": Single Episode 720p 10Bit HEVC :")
-      const qualityHeadingMatch = text.match(/\b(480p|720p|1080p|2160p|4k)\b/i);
-      if (qualityHeadingMatch && text.length < 60 && !el.querySelector('a[href]')) {
+      // Track technical print headings (e.g. "1080p 10Bit HEVC", "DS4K WEB-DL", "1080p 60FPS")
+      const qualityHeadingMatch = text.match(/\b(480p|360p|720p|1080p|2160p|4k|ds4k)\b/i);
+      const hasLinksInBlock = Boolean(el.querySelector('a[href]'));
+      if (qualityHeadingMatch && text.length < 120 && !hasLinksInBlock) {
         const q = qualityHeadingMatch[1].toLowerCase();
-        if (q.includes('480')) { activeQuality = '480p'; activeResolution = 480; }
+        if (q.includes('480') || q.includes('360')) { activeQuality = '480p'; activeResolution = 480; }
         else if (q.includes('720')) { activeQuality = '720p HD'; activeResolution = 720; }
         else if (q.includes('1080')) { activeQuality = '1080p FHD'; activeResolution = 1080; }
-        else if (q.includes('2160') || q.includes('4k')) { activeQuality = '4K UHD'; activeResolution = 2160; }
+        else if (q.includes('2160') || q === '4k' || q === 'ds4k') { activeQuality = '4K UHD'; activeResolution = 2160; }
+        if (!/welcome to|disclaimer|how to download/i.test(text)) {
+          activeReleaseContext = text;
+        }
+      } else if (!hasLinksInBlock && /\b(?:hevc|x265|x264|10bit|60fps|web-dl|bluray|imax|remux|dual audio|ds4k)\b/i.test(text) && text.length < 120) {
+        activeReleaseContext = text;
       }
 
       // Check for download links in this block
@@ -312,13 +417,23 @@ export class HDHub4uProvider implements MediaProvider {
       }
 
       // Check if block or links specify an episode (e.g. "E01 - Drive", "EPiSODE 1 | WATCH", "Ep 02")
-      const blockEpMatch = text.match(/\b(?:EPiSODE|Episode|Ep|E)[\s.:_-]*(\d{1,4})\b/i);
+      const canScanLooseEp =
+        isSeriesPost ||
+        activeSeason !== undefined ||
+        /\b(?:EPiSODE|Episode|Ep)\b/i.test(text) ||
+        /\bS\d{1,2}[\s._-]*E\d{1,3}\b/i.test(text);
+      const blockEpMatch = canScanLooseEp
+        ? text.match(/\b(?:EPiSODE|Episode|Ep|E)[\s.:_-]*(\d{1,4})\b/i)
+        : null;
       if (blockEpMatch) {
         currentEpisode = parseInt(blockEpMatch[1], 10);
       } else {
         for (const l of dlLinks) {
-          const lText = `${l.text} ${l.getAttribute('href') || ''}`;
-          const lEpMatch = lText.match(/\b(?:EPiSODE|Episode|Ep|E)[\s.:_-]*(\d{1,4})\b/i);
+          const linkText = l.text.trim();
+          const linkHref = l.getAttribute('href') || '';
+          const lEpMatch =
+            linkText.match(/\b(?:EPiSODE|Episode|Ep|E)[\s.:_-]*(\d{1,4})\b/i) ||
+            linkHref.match(/\bS\d{1,2}E(\d{1,3})\b/i);
           if (lEpMatch) {
             currentEpisode = parseInt(lEpMatch[1], 10);
             break;
@@ -341,8 +456,19 @@ export class HDHub4uProvider implements MediaProvider {
         else if (/MB|MiB/i.test(sizeStr)) sizeInMB = num;
       }
 
-      // Determine quality strictly from link anchor text or short heading block
-      const targetText = (text.length < 160 ? text : dlLinks.map((l) => l.text).join(' ')).toLowerCase();
+      const linkLabelJoined = dlLinks.map((l) => l.text.trim()).join(' ');
+      const blockResRe = /\b(?:360p|480p|720p|1080p|2160p|4k|ds4k)\b/i;
+      const textRes = text.match(blockResRe)?.[0]?.toLowerCase();
+      const ctxRes = activeReleaseContext.match(blockResRe)?.[0]?.toLowerCase();
+      const contextCompatible =
+        Boolean(activeReleaseContext) && (!textRes || !ctxRes || textRes === ctxRes);
+      const targetText = (
+        blockResRe.test(linkLabelJoined)
+          ? linkLabelJoined
+          : textRes
+            ? text
+            : activeReleaseContext || text
+      ).toLowerCase();
 
       let quality = activeQuality;
       let resolution = activeResolution;
@@ -356,7 +482,7 @@ export class HDHub4uProvider implements MediaProvider {
       } else if (/\b1080p\b/.test(targetText)) {
         quality = '1080p FHD';
         resolution = 1080;
-      } else if (/\b(?:4k|2160p|uhd)\b/.test(targetText) && (!sizeInMB || sizeInMB >= 1500)) {
+      } else if (/\b(?:4k|ds4k|2160p|uhd)\b/.test(targetText) && (!sizeInMB || sizeInMB >= 1500)) {
         quality = '4K UHD';
         resolution = 2160;
       } else if (sizeInMB !== undefined) {
@@ -376,13 +502,34 @@ export class HDHub4uProvider implements MediaProvider {
         }
       }
 
+      const rawDescriptor = [contextCompatible ? activeReleaseContext : '', text]
+        .filter(Boolean)
+        .join(' · ')
+        .replace(/\b(?:instant\s*download|direct\s*download|watch\s*online|download\s*links?|drive|mirror|server\s*\d+)\b/gi, '')
+        .replace(/^[\s\-–—|:·]+|[\s\-–—|:·]+$/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const rawPrintSource = [rawDescriptor, linkLabelJoined].filter(Boolean).join(' ').trim();
+      const titleLang = parseReleaseTags(rawTitle).language;
+      const parsedPrint = parseReleaseTags(rawPrintSource || rawTitle, {
+        audioLanguage: titleLang,
+        size: sizeStr,
+      });
+      const traitSummary = parsedPrint.tags
+        .filter((t) => t.type !== 'resolution' && t.type !== 'size')
+        .map((t) => t.label)
+        .slice(0, 4)
+        .join(' · ');
+
       let filename: string;
       if (currentEpisode !== undefined) {
         const epStr = `E${currentEpisode < 10 ? '0' + currentEpisode : currentEpisode}`;
         filename = `${fallbackTitle} · ${epStr} (${quality}${sizeStr ? ` [${sizeStr}]` : ''})`;
       } else {
-        const cleanedBlock = cleanDisplayTitle(text.replace(/drive|instant|watch|download/gi, '').trim());
-        filename = cleanedBlock ? `${fallbackTitle} · ${cleanedBlock} (${quality})` : `${fallbackTitle} (${quality})`;
+        const labelDetails = [traitSummary, sizeStr].filter(Boolean).join(' · ');
+        filename = labelDetails
+          ? `${fallbackTitle} · ${labelDetails} (${quality})`
+          : `${fallbackTitle} (${quality})`;
       }
 
       const mirrors = dlLinks
@@ -398,10 +545,12 @@ export class HDHub4uProvider implements MediaProvider {
       releases.push({
         provider: 'hdhub4u',
         filename,
+        releaseName: rawPrintSource || undefined,
         quality,
         resolution,
         season: activeSeason,
         episode: currentEpisode,
+        audioLanguage: parsedPrint.language || titleLang,
         size: sizeStr,
         mirrors,
       });

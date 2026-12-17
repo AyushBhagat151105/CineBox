@@ -11,6 +11,11 @@ import {
   sortReleasesByPreference,
   pickInitialSeason,
   selectQuickPlayCandidates,
+  selectContinueWatchingItems,
+  buildHeroImageCandidates,
+  computeFloatingDockGeometry,
+  getDockIndicatorX,
+  parseReleaseTags,
 } from '../src/utils';
 import { AggregatorService, aggregator, mergeDuplicateReleases } from '../src/providers/aggregator';
 import { FourKHdHubProvider } from '../src/providers/fourkhdhub/client';
@@ -33,6 +38,13 @@ import {
   takeUniqueForShelf,
 } from '../src/services/recommendations';
 import { TrailerService } from '../src/services/trailer';
+import {
+  clearCastPhotosCache,
+  fetchCastPhotos,
+  fetchTitleCredits,
+  parseWikidataCredits,
+  parseWikipediaCastThumbs,
+} from '../src/services/castImages';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DownloadItem, Release } from '../src/types';
 
@@ -790,6 +802,106 @@ describe('Details Series Resume Selection', () => {
       { season: 2, episode: 4, completed: false, positionSeconds: 420 }
     );
     expect(selected).toEqual([s2e4]);
+  });
+
+  it('deduplicates Continue Watching so each series keeps only its newest active episode', () => {
+    const items = selectContinueWatchingItems([
+      {
+        mediaId: 'reacher-s4',
+        provider: 'fourkhdhub',
+        title: 'Reacher (Season 4)',
+        season: 4,
+        episode: 8,
+        positionSeconds: 120,
+        durationSeconds: 3000,
+        timestamp: 300,
+        completed: false,
+      },
+      {
+        mediaId: 'reacher-s4',
+        provider: 'fourkhdhub',
+        title: 'Reacher (Season 4)',
+        season: 4,
+        episode: 2,
+        positionSeconds: 80,
+        durationSeconds: 3000,
+        timestamp: 200,
+        completed: false,
+      },
+      {
+        mediaId: 'reacher-s3',
+        provider: 'hdhub4u',
+        title: 'Reacher (Season 3)',
+        season: 3,
+        episode: 5,
+        positionSeconds: 300,
+        durationSeconds: 3000,
+        timestamp: 150,
+        completed: false,
+      },
+      {
+        mediaId: 'scene-2026',
+        provider: 'hdhub4u',
+        title: 'Scene (2026)',
+        positionSeconds: 500,
+        durationSeconds: 7200,
+        timestamp: 100,
+        completed: false,
+      },
+      {
+        mediaId: 'done-film',
+        provider: 'hdhub4u',
+        title: 'Done Film',
+        positionSeconds: 5000,
+        durationSeconds: 5000,
+        timestamp: 90,
+        completed: true,
+      },
+    ]);
+
+    expect(items.map((i) => `${i.mediaId}:${i.episode ?? 'm'}`)).toEqual([
+      'reacher-s4:8',
+      'scene-2026:m',
+    ]);
+  });
+
+  it('orders deduplicated hero artwork candidates with poster and Metahub fallbacks', () => {
+    const phoneOrder = buildHeroImageCandidates({
+      backdropUrl: 'https://images.metahub.space/background/medium/tt8014982/img',
+      posterUrl: '//image.tmdb.org/t/p/w500/poster.jpg',
+      fallbackPosterUrl: 'https://images.metahub.space/poster/medium/tt8014982/img',
+      paramPosterUrl: 'https://image.tmdb.org/t/p/w500/poster.jpg',
+      imdbId: 'tt8014982',
+    });
+
+    expect(phoneOrder).toEqual([
+      'https://images.metahub.space/background/medium/tt8014982/img',
+      'https://image.tmdb.org/t/p/w500/poster.jpg',
+      'https://images.metahub.space/poster/medium/tt8014982/img',
+    ]);
+
+    const wideOrder = buildHeroImageCandidates({
+      backdropUrl: 'https://images.metahub.space/background/medium/tt8014982/img',
+      posterUrl: 'https://hdhub4u.eco/wp-content/uploads/hdhub4ulogo.png',
+      imdbId: 'tt8014982',
+      preferPosterFirst: true,
+    });
+
+    expect(wideOrder).toEqual([
+      'https://images.metahub.space/background/medium/tt8014982/img',
+      'https://images.metahub.space/poster/medium/tt8014982/img',
+    ]);
+  });
+
+  it('computes invariant floating dock geometry across phone and tablet widths', () => {
+    for (const width of [320, 360, 390, 768]) {
+      const g = computeFloatingDockGeometry(width, 5);
+      const occupied = 4 * g.circleSize + g.activeWidth + 4 * g.gap + g.paddingHorizontal * 2;
+      expect(occupied).toBe(g.dockWidth);
+      expect(g.activeWidth).toBeGreaterThanOrEqual(108);
+      expect(getDockIndicatorX(g, 0)).toBe(g.paddingHorizontal);
+      expect(getDockIndicatorX(g, 4) + g.activeWidth).toBe(g.dockWidth - g.paddingHorizontal);
+    }
   });
 });
 
@@ -1763,6 +1875,345 @@ describe('Source-Invisible Release Merging & Neutral Labels', () => {
       clearHomeCuratedFeedsCache();
       aggregator.browseCategory = origBrowse;
       g.__cineBoxNativePlayer = origNative;
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('classifies HDHub4u DS4K movie titles and details as movie, not series', async () => {
+    const g = globalThis as Record<string, unknown>;
+    const origFetch = globalThis.fetch;
+    const origNative = g.__cineBoxNativePlayer;
+    g.__cineBoxNativePlayer = undefined;
+
+    try {
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        const u = String(input);
+        if (u.includes('cdn.jsdelivr.net')) {
+          return new Response(
+            JSON.stringify({ c: Buffer.from('https://hdhub4u.eco/').toString('base64') }),
+            { status: 200 }
+          );
+        }
+        if (u.includes('?s=Scene')) {
+          return new Response(
+            `<html><body>
+              <a href="https://hdhub4u.eco/scene-2026-ds4k-movie/" title="Scene (2026) DS4K 2160p WEB-DL">
+                <img alt="Scene (2026) DS4K 2160p WEB-DL" src="https://cdn.test/scene.jpg" />
+              </a>
+            </body></html>`,
+            { status: 200 }
+          );
+        }
+        if (u.includes('scene-2026-ds4k')) {
+          return new Response(
+            `<html><head>
+              <meta property="og:image" content="https://cdn.test/scene.jpg" />
+            </head><body>
+              <h1 class="entry-title">Scene (2026) DS4K WEB-DL [Hindi + Tamil]</h1>
+              <div class="entry-content">
+                <p>IMDb Rating: 7.4/10</p>
+                <p>Genre: Action, Thriller</p>
+                <p>Directed: Kartik Subbaraj</p>
+                <p>Stars: Suriya, Pooja Hegde, Joju George</p>
+                <p>Runtime: 2h 18m</p>
+                <p>A former enforcer tries to walk away from a violent syndicate in this high-stakes action thriller.</p>
+                <h3>DS4K 2160p [4.2 GB]</h3>
+                <p><a href="https://hubcloud.one/drive/scene-ds4k-e42">Instant Download</a></p>
+              </div>
+            </body></html>`,
+            { status: 200 }
+          );
+        }
+        return new Response('{}', { status: 404 });
+      }) as unknown as typeof fetch;
+
+      const provider = new HDHub4uProvider();
+      const hits = await provider.search('Scene DS4K');
+      expect(hits).toHaveLength(1);
+      expect(hits[0].mediaType).toBe('movie');
+
+      const details = await provider.details('https://hdhub4u.eco/scene-2026-ds4k-movie/');
+      expect(details.mediaType).toBe('movie');
+      expect(details.imdbRating).toBe('7.4');
+      expect(details.genres).toEqual(['Action', 'Thriller']);
+      expect(details.director).toBe('Kartik Subbaraj');
+      expect(details.stars).toBe('Suriya, Pooja Hegde, Joju George');
+      expect(details.duration).toBe('2h 18m');
+
+      const rels = await provider.releases('https://hdhub4u.eco/scene-2026-ds4k-movie/');
+      expect(rels).toHaveLength(1);
+      expect(rels[0].season).toBeUndefined();
+      expect(rels[0].episode).toBeUndefined();
+      expect(rels[0].quality).toBe('4K UHD');
+      expect(rels[0].releaseName).toContain('DS4K');
+    } finally {
+      g.__cineBoxNativePlayer = origNative;
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('preserves multi-print HDHub4u codec, 60fps, and size differences on 1080p releases', async () => {
+    const g = globalThis as Record<string, unknown>;
+    const origFetch = globalThis.fetch;
+    const origNative = g.__cineBoxNativePlayer;
+    g.__cineBoxNativePlayer = undefined;
+
+    try {
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        const u = String(input);
+        if (u.includes('cdn.jsdelivr.net')) {
+          return new Response(
+            JSON.stringify({ c: Buffer.from('https://hdhub4u.eco/').toString('base64') }),
+            { status: 200 }
+          );
+        }
+        if (u.includes('multi-print-test')) {
+          return new Response(
+            `<html><body>
+              <h1 class="entry-title">Scene (2026) DS4K [Hindi + Tamil]</h1>
+              <div class="entry-content">
+                <h4>1080p 10Bit HEVC [Hindi]</h4>
+                <p><a href="https://hubcloud.one/drive/hevc1">Drive [2.1GB]</a></p>
+                <h4>1080p 60FPS x264 [Hindi + Tamil]</h4>
+                <p><a href="https://hubcloud.one/drive/x2641">Drive [2.5GB]</a></p>
+                <p>720p HEVC [950MB] <a href="https://hubcloud.one/drive/720p1">Instant</a></p>
+              </div>
+            </body></html>`,
+            { status: 200 }
+          );
+        }
+        return new Response('{}', { status: 404 });
+      }) as unknown as typeof fetch;
+
+      const rels = await new HDHub4uProvider().releases('https://hdhub4u.eco/multi-print-test/');
+      expect(rels).toHaveLength(3);
+      const tagsList = rels.map((r) => parseReleaseTags(r.releaseName || r.filename, { size: r.size }));
+      expect(tagsList[0].codec).toBe('HEVC');
+      expect(tagsList[0].tags.map((t) => t.label)).toContain('10-Bit');
+      expect(tagsList[1].codec).toBe('x264');
+      expect(tagsList[1].tags.map((t) => t.label)).toContain('60fps');
+      expect(rels[2].quality).toBe('720p HD');
+      expect(tagsList[2].tags.map((t) => t.label)).not.toContain('60fps');
+    } finally {
+      g.__cineBoxNativePlayer = origNative;
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('resolves Wikipedia actor headshots across batch lookup, redirects, search fallback, and cache', async () => {
+    const origFetch = globalThis.fetch;
+    clearCastPhotosCache();
+    let fetchCount = 0;
+
+    try {
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        fetchCount++;
+        const u = String(input);
+        if (u.includes('titles=')) {
+          return new Response(
+            JSON.stringify({
+              query: {
+                normalized: [{ from: 'harold perrineau', to: 'Harold perrineau' }],
+                redirects: [{ from: 'Harold perrineau', to: 'Harold Perrineau' }],
+                pages: {
+                  '101': {
+                    title: 'Harold Perrineau',
+                    thumbnail: { source: 'https://thumb.wikimedia.org/harold.jpg' },
+                  },
+                  '102': {
+                    title: 'David Alpay',
+                    thumbnail: { source: 'https://thumb.wikimedia.org/david.jpg' },
+                  },
+                  '-1': {
+                    title: 'Yash',
+                    missing: '',
+                  },
+                },
+              },
+            }),
+            { status: 200 }
+          );
+        }
+        if (u.includes('generator=search')) {
+          return new Response(
+            JSON.stringify({
+              query: {
+                pages: {
+                  '555': {
+                    title: 'Yash (actor)',
+                    thumbnail: { source: 'https://thumb.wikimedia.org/yash.jpg' },
+                  },
+                },
+              },
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response('{}', { status: 404 });
+      }) as unknown as typeof fetch;
+
+      const parsed = parseWikipediaCastThumbs(
+        {
+          query: {
+            redirects: [{ from: 'Suriya Sivakumar', to: 'Suriya' }],
+            pages: { '1': { title: 'Suriya', thumbnail: { source: 'https://thumb.wikimedia.org/suriya.jpg' } } },
+          },
+        },
+        ['Suriya Sivakumar']
+      );
+      expect(parsed['Suriya Sivakumar']).toBe('https://thumb.wikimedia.org/suriya.jpg');
+
+      const photos = await fetchCastPhotos(['harold perrineau', 'David Alpay', 'Yash']);
+      expect(photos).toEqual({
+        'harold perrineau': 'https://thumb.wikimedia.org/harold.jpg',
+        'David Alpay': 'https://thumb.wikimedia.org/david.jpg',
+        Yash: 'https://thumb.wikimedia.org/yash.jpg',
+      });
+      const countAfterFirstLoad = fetchCount;
+
+      const cachedPhotos = await fetchCastPhotos(['Harold Perrineau', 'David Alpay', 'Yash']);
+      expect(cachedPhotos).toEqual({
+        'Harold Perrineau': 'https://thumb.wikimedia.org/harold.jpg',
+        'David Alpay': 'https://thumb.wikimedia.org/david.jpg',
+        Yash: 'https://thumb.wikimedia.org/yash.jpg',
+      });
+      expect(fetchCount).toBe(countAfterFirstLoad);
+    } finally {
+      clearCastPhotosCache();
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('expands full IMDb/Wikidata director and cast credits with Commons and Wikipedia headshots', async () => {
+    const origFetch = globalThis.fetch;
+    clearCastPhotosCache();
+
+    try {
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        const u = String(input);
+        if (u.includes('v3-cinemeta.strem.io/catalog/movie/top/search=')) {
+          return new Response(
+            JSON.stringify({
+              metas: [
+                {
+                  imdb_id: 'tt3566834',
+                  name: 'A Minecraft Movie',
+                  year: '2025',
+                  cast: ['Jason Momoa', 'Jack Black', 'Emma Myers'],
+                  director: ['Jared Hess'],
+                },
+              ],
+            }),
+            { status: 200 }
+          );
+        }
+        if (u.includes('query.wikidata.org/sparql')) {
+          return new Response(
+            JSON.stringify({
+              results: {
+                bindings: [
+                  {
+                    role: { value: 'Director' },
+                    personLabel: { value: 'Jared Hess' },
+                    img: { value: 'http://commons.wikimedia.org/wiki/Special:FilePath/Jared_Hess.jpg' },
+                  },
+                  {
+                    role: { value: 'Cast' },
+                    personLabel: { value: 'Jennifer Coolidge' },
+                    img: { value: 'http://commons.wikimedia.org/wiki/Special:FilePath/Jennifer_Coolidge.jpg' },
+                  },
+                  {
+                    role: { value: 'Cast' },
+                    personLabel: { value: 'Danielle Brooks' },
+                  },
+                  {
+                    role: { value: 'Cast' },
+                    personLabel: { value: 'Kate McKinnon' },
+                  },
+                ],
+              },
+            }),
+            { status: 200 }
+          );
+        }
+        if (u.includes('commons.wikimedia.org/w/api.php')) {
+          return new Response(
+            JSON.stringify({
+              query: {
+                pages: {
+                  '1': {
+                    title: 'File:Jared Hess.jpg',
+                    imageinfo: [{ thumburl: 'https://thumb.wikimedia.org/250px-Jared_Hess.jpg' }],
+                  },
+                  '2': {
+                    title: 'File:Jennifer Coolidge.jpg',
+                    imageinfo: [{ thumburl: 'https://thumb.wikimedia.org/250px-Jennifer_Coolidge.jpg' }],
+                  },
+                },
+              },
+            }),
+            { status: 200 }
+          );
+        }
+        if (u.includes('en.wikipedia.org/w/api.php') && u.includes('titles=')) {
+          return new Response(
+            JSON.stringify({
+              query: {
+                pages: {
+                  '10': {
+                    title: 'Jason Momoa',
+                    thumbnail: { source: 'https://thumb.wikimedia.org/250px-Jason.jpg' },
+                  },
+                  '11': {
+                    title: 'Jack Black',
+                    thumbnail: { source: 'https://thumb.wikimedia.org/250px-Jack.jpg' },
+                  },
+                },
+              },
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response(JSON.stringify({ query: { pages: {} } }), { status: 200 });
+      }) as unknown as typeof fetch;
+
+      const parsed = parseWikidataCredits({
+        results: {
+          bindings: [
+            {
+              role: { value: 'Director' },
+              personLabel: { value: 'Jared Hess' },
+              img: { value: 'http://commons.wikimedia.org/wiki/Special:FilePath/Jared%20Hess.jpg' },
+            },
+            { role: { value: 'Cast' }, personLabel: { value: 'Q123456' } },
+            { role: { value: 'Cast' }, personLabel: { value: 'Jason Momoa' } },
+          ],
+        },
+      });
+      expect(parsed.directors).toEqual(['Jared Hess']);
+      expect(parsed.cast).toEqual(['Jason Momoa']);
+      expect(parsed.commonsFilesByPerson['jared hess']).toBe('File:Jared Hess.jpg');
+
+      const result = await fetchTitleCredits({
+        title: 'A Minecraft Movie',
+        year: '2025',
+        mediaType: 'movie',
+      });
+      expect(result.imdbId).toBe('tt3566834');
+      expect(result.people.length).toBeGreaterThanOrEqual(6);
+      expect(result.people[0]).toEqual({
+        name: 'Jared Hess',
+        role: 'Director',
+        photoUrl: 'https://thumb.wikimedia.org/250px-Jared_Hess.jpg',
+      });
+      expect(result.people.find((p) => p.name === 'Jason Momoa')?.photoUrl).toBe(
+        'https://thumb.wikimedia.org/250px-Jason.jpg'
+      );
+      expect(result.people.find((p) => p.name === 'Jennifer Coolidge')?.photoUrl).toBe(
+        'https://thumb.wikimedia.org/250px-Jennifer_Coolidge.jpg'
+      );
+    } finally {
+      clearCastPhotosCache();
       globalThis.fetch = origFetch;
     }
   });

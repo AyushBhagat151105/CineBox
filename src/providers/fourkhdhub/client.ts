@@ -8,7 +8,7 @@ import {
 } from '@/types';
 import { fetchHtmlText, resolveMirrorsInParallel } from '../hdhub4u/resolver';
 import { PageHtmlCache } from '../../utils/pageCache';
-import { parseSeasonEpisode } from '@/utils';
+import { isSeriesTitle, parseSeasonEpisode } from '@/utils';
 
 const DEFAULT_BASE_URL = 'https://4khdhub.one';
 const BROWSER_UA =
@@ -45,7 +45,7 @@ export class FourKHdHubProvider implements MediaProvider {
       const year = yearMatch ? yearMatch[1] : undefined;
 
       const posterUrl = el.querySelector('img')?.getAttribute('src');
-      const isSeries = href.includes('-series-') || /season|series/i.test(title);
+      const isSeries = href.includes('-series-') || isSeriesTitle(title);
 
       items.push({
         id: {
@@ -104,19 +104,32 @@ export class FourKHdHubProvider implements MediaProvider {
       root.querySelector('meta[name="description"]')?.getAttribute('content') ||
       '';
 
-    const posterUrl =
+    const rawPoster =
       root.querySelector('meta[property="og:image"]')?.getAttribute('content') ||
-      root.querySelector('.poster-container img, .movie-poster img')?.getAttribute('src');
+      (() => {
+        const img = root.querySelector('.poster-container img, .movie-poster img');
+        return (
+          img?.getAttribute('data-src') ||
+          img?.getAttribute('data-lazy-src') ||
+          img?.getAttribute('src')
+        );
+      })();
+    const posterUrl =
+      rawPoster && rawPoster.trim().startsWith('//')
+        ? `https:${rawPoster.trim()}`
+        : rawPoster?.trim() || undefined;
 
     const yearMatch = title.match(/\b(19\d\d|20\d\d)\b/);
     const year = yearMatch ? yearMatch[1] : undefined;
-    const isSeries = postUrl.includes('-series-');
+    const isSeries = postUrl.includes('-series-') || isSeriesTitle(title);
+    const imdbId = html.match(/imdb\.com\/title\/(tt\d+)/i)?.[1];
 
     return {
       id: {
         provider: 'fourkhdhub',
         value: postUrl,
       },
+      imdbId,
       title,
       mediaType: isSeries ? 'series' : 'movie',
       year,
@@ -135,7 +148,7 @@ export class FourKHdHubProvider implements MediaProvider {
 
     const isSeriesPost =
       postUrl.includes('-series-') ||
-      /season|series/i.test(root.querySelector('h1')?.text || '');
+      isSeriesTitle(root.querySelector('h1')?.text || '');
     const epElements = root.querySelectorAll('.episode-download-item');
     const hasEpisodes = epElements.length > 0;
 

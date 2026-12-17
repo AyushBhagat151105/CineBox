@@ -80,6 +80,7 @@ export interface Season {
 
 export interface MediaDetails {
   id: ProviderMediaId;
+  imdbId?: string;
   title: string;
   mediaType: MediaType;
   year?: string;
@@ -91,6 +92,7 @@ export interface MediaDetails {
   duration?: string;
   genres?: string[];
   posterUrl?: string;
+  fallbackPosterUrl?: string;
   backdropUrl?: string;
   dubs?: AudioTrackOption[];
   seasons?: Season[];

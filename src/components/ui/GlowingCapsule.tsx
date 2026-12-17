@@ -26,6 +26,7 @@ interface GlowingCapsuleProps {
   badge?: string | number;
   onPress?: () => void;
   onFocus?: () => void;
+  onBlur?: () => void;
   style?: StyleProp<ViewStyle>;
   textStyle?: StyleProp<TextStyle>;
   focusable?: boolean;
@@ -44,6 +45,7 @@ export function GlowingCapsule({
   badge,
   onPress,
   onFocus,
+  onBlur,
   style,
   textStyle,
   focusable = true,
@@ -104,7 +106,10 @@ export function GlowingCapsule({
         setFocused(true);
         onFocus?.();
       }}
-      onBlur={() => setFocused(false)}
+      onBlur={() => {
+        setFocused(false);
+        onBlur?.();
+      }}
       style={({ pressed }) => [
         styles.capsule,
         {
@@ -113,9 +118,11 @@ export function GlowingCapsule({
           paddingHorizontal,
           backgroundColor: bgColor,
           borderColor,
+          borderWidth: focused ? 2.5 : 2,
           opacity: disabled ? 0.45 : 1,
-          transform: focused && Platform.isTV ? [{ scale: 1.04 }] : undefined,
+          transform: focused && Platform.isTV ? [{ scale: 1.06 }] : undefined,
         },
+        focused && isPrimary && styles.focusedPrimaryRing,
         pressed && { opacity: 0.8 },
         style,
       ]}>
@@ -178,5 +185,12 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
+  },
+  focusedPrimaryRing: {
+    shadowColor: '#ffffff',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.45,
+    shadowRadius: 8,
+    elevation: 8,
   },
 });

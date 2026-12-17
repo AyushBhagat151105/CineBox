@@ -42,6 +42,8 @@ function normalizeLanguageTag(rawLang?: string, upperFilename = ''): string | un
   const hasEnglish = /\b(?:english|eng)\b/i.test(source);
   const hasTamil = /\btamil\b/i.test(source);
   const hasTelugu = /\btelugu\b/i.test(source);
+  const hasMalayalam = /\bmalayalam\b/i.test(source);
+  const hasKannada = /\bkannada\b/i.test(source);
 
   const langs: string[] = [];
   if (hasGujarati) langs.push('Gujarati');
@@ -49,6 +51,8 @@ function normalizeLanguageTag(rawLang?: string, upperFilename = ''): string | un
   if (hasEnglish) langs.push('Eng');
   if (hasTamil) langs.push('Tamil');
   if (hasTelugu) langs.push('Telugu');
+  if (hasMalayalam) langs.push('Malayalam');
+  if (hasKannada) langs.push('Kannada');
 
   if (langs.length > 0) return langs.slice(0, 2).join(' · ');
   if (rawLang && rawLang.trim()) return rawLang.trim();
@@ -62,9 +66,13 @@ export function parseReleaseTags(filename?: string, extras?: ReleaseTagExtras): 
   const f = filename || '';
   const upper = f.toUpperCase();
 
-  // 1. Edition Detection
   const isImax = upper.includes('IMAX');
   const isRemux = upper.includes('REMUX');
+  const isDs4k = upper.includes('DS4K');
+  const is60Fps = upper.includes('60FPS') || upper.includes('60 FPS');
+  const is10Bit = upper.includes('10BIT') || upper.includes('10-BIT') || upper.includes('10 BIT');
+  const isUncut = /\bUNCUT\b/.test(upper);
+  const isHq = /\bHQ\b/.test(upper) && !upper.includes('HDTC');
   const isBluRay =
     upper.includes('BLURAY') ||
     upper.includes('BLU-RAY') ||
@@ -79,7 +87,8 @@ export function parseReleaseTags(filename?: string, extras?: ReleaseTagExtras): 
 
   let edition: string | undefined;
   if (!isRemux) {
-    if (isBluRay) edition = 'BluRay';
+    if (isDs4k) edition = 'DS4K';
+    else if (isBluRay) edition = 'BluRay';
     else if (isWebDl) edition = 'WEB-DL';
     else if (isHdRip) edition = 'HDRip';
     else if (isHdtc) edition = 'HDTC';
@@ -157,6 +166,17 @@ export function parseReleaseTags(filename?: string, extras?: ReleaseTagExtras): 
 
   if (edition) {
     tags.push({ label: edition, type: 'edition' });
+  }
+  if (is60Fps) {
+    tags.push({ label: '60fps', type: 'edition' });
+  }
+  if (is10Bit) {
+    tags.push({ label: '10-Bit', type: 'codec' });
+  }
+  if (isUncut) {
+    tags.push({ label: 'Uncut', type: 'edition' });
+  } else if (isHq) {
+    tags.push({ label: 'HQ', type: 'edition' });
   }
 
   if (codec) {

@@ -15,7 +15,10 @@ export function cleanDisplayTitle(title: string): string {
   return base
     .replace(/^\[(?:18\+|\d+\+)\]\s*/i, '') // remove [18+]
     .replace(/\|\s*(?:Full Movie|TVSeries.*|All Episodes.*)$/i, '') // remove trailing pipeline tags
-    .replace(/\b(?:Dual Audio.*|BluRay.*|WEB[- ]?DL.*|HDRip.*|DVDRip.*|HDTV.*|HDTC.*)$/i, '') // strip technical tags
+    .replace(
+      /\b(?:Dual Audio.*|BluRay.*|WEB[- ]?DL.*|HDRip.*|DVDRip.*|HDTV.*|HDTC.*|(?:HQ[- ]?)?DS4K.*|4K\s*UHD.*|2160p.*|1080p.*|720p.*|480p.*|HEVC.*|x265.*|x264.*)$/i,
+      ''
+    ) // strip technical print/codec tags
     .replace(/[\s\-_|:]+$/, '') // strip trailing separators
     .replace(/\s+/g, ' ')
     .trim();

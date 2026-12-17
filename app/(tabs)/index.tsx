@@ -22,9 +22,9 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useIsFocused, useRouter } from 'expo-router';
+import { useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import {
   ContinueWatchingCard,
   GlowingCapsule,
@@ -49,6 +49,7 @@ import {
   cleanDisplayTitle,
   findMatchingOfflineDownload,
   optimizeImageUrl,
+  selectContinueWatchingItems,
   sortReleasesByPreference,
 } from '@/utils';
 import { getFloatingDockClearance, useResponsiveLayout } from '@/utils/responsive';
@@ -143,7 +144,6 @@ interface HeroShowcaseRef {
 
 interface HeroShowcaseProps {
   spotlightTargets: HeroTarget[];
-  isScreenFocused: boolean;
   isLoading: boolean;
   isRefreshing: boolean;
   width: number;
@@ -158,7 +158,6 @@ const HeroShowcase = React.memo(
   forwardRef<HeroShowcaseRef, HeroShowcaseProps>(function HeroShowcase(
     {
       spotlightTargets,
-      isScreenFocused,
       isLoading,
       isRefreshing,
       width,
@@ -171,6 +170,7 @@ const HeroShowcase = React.memo(
     ref
   ) {
     const router = useRouter();
+    const navigation = useNavigation();
     const preferredQuality = useAppStore((s) => s.preferredQuality);
     const preferredLanguage = useAppStore((s) => s.preferredLanguage);
     const toggleFavorite = useAppStore((s) => s.toggleFavorite);
@@ -182,6 +182,8 @@ const HeroShowcase = React.memo(
     const [focusedHero, setFocusedHero] = useState<HeroTarget | null>(null);
     const [isHeroLaunching, setIsHeroLaunching] = useState(false);
     const [isDragging, setIsDragging] = useState(false);
+    const [isHeroFocused, setIsHeroFocused] = useState(false);
+    const [focusedSlideNav, setFocusedSlideNav] = useState<'prev' | 'next' | null>(null);
     const [failedUris, setFailedUris] = useState<Record<string, true>>({});
 
     const mountedRef = useRef(true);
@@ -200,6 +202,15 @@ const HeroShowcase = React.memo(
       : isWide
         ? 340
         : Math.min(Math.max(Math.round(cardWidth * 1.16), 372), 432);
+
+    const handleHeroActionFocus = useCallback(() => {
+      setIsHeroFocused(true);
+      onScrollToTop();
+    }, [onScrollToTop]);
+
+    const handleHeroActionBlur = useCallback(() => {
+      setIsHeroFocused(false);
+    }, []);
 
     const savedIdSet = useMemo(() => new Set(favorites.map((f) => f.mediaId)), [favorites]);
 
@@ -229,7 +240,6 @@ const HeroShowcase = React.memo(
 
     useEffect(() => {
       if (
-        !isScreenFocused ||
         focusedHero !== null ||
         spotlightTargets.length <= 1 ||
         isHeroLaunching ||
@@ -239,6 +249,7 @@ const HeroShowcase = React.memo(
       }
 
       const timer = setInterval(() => {
+        if (!navigation.isFocused()) return;
         const next = (slideIndexRef.current + 1) % spotlightTargets.length;
         setSlideIndex(next);
         if (!isTV && heroScrollRef.current) {
@@ -248,7 +259,7 @@ const HeroShowcase = React.memo(
 
       return () => clearInterval(timer);
     }, [
-      isScreenFocused,
+      navigation,
       focusedHero,
       spotlightTargets.length,
       isHeroLaunching,
@@ -456,6 +467,7 @@ const HeroShowcase = React.memo(
         <View
           style={[
             styles.heroCard,
+            isTV && isHeroFocused && styles.heroCardFocused,
             {
               width: cardWidth,
               height: heroHeight,
@@ -578,7 +590,8 @@ const HeroShowcase = React.memo(
                     size="lg"
                     disabled={isHeroLaunching}
                     hasTVPreferredFocus={autoFocus && (isTV || isWide)}
-                    onFocus={onScrollToTop}
+                    onFocus={handleHeroActionFocus}
+                    onBlur={handleHeroActionBlur}
                     onPress={() => void handleHeroPrimaryPress(target)}
                   />
                   <GlowingCapsule
@@ -586,7 +599,8 @@ const HeroShowcase = React.memo(
                     accessibilityLabel="Details"
                     icon="information-circle-outline"
                     size="lg"
-                    onFocus={onScrollToTop}
+                    onFocus={handleHeroActionFocus}
+                    onBlur={handleHeroActionBlur}
                     onPress={() => openHeroDetails(target)}
                   />
                   <GlowingCapsule
@@ -595,7 +609,8 @@ const HeroShowcase = React.memo(
                     icon={isSaved ? 'bookmark' : 'bookmark-outline'}
                     active={isSaved}
                     size="lg"
-                    onFocus={onScrollToTop}
+                    onFocus={handleHeroActionFocus}
+                    onBlur={handleHeroActionBlur}
                     onPress={() => handleHeroToggleSave(target)}
                   />
                   {isTV ? (
@@ -604,7 +619,8 @@ const HeroShowcase = React.memo(
                       icon="refresh"
                       size="lg"
                       disabled={isRefreshing}
-                      onFocus={onScrollToTop}
+                      onFocus={handleHeroActionFocus}
+                      onBlur={handleHeroActionBlur}
                       onPress={onRefresh}
                     />
                   ) : null}
@@ -772,9 +788,18 @@ const HeroShowcase = React.memo(
                 hitSlop={8}
                 accessibilityRole="button"
                 accessibilityLabel="Previous spotlight"
+                onFocus={() => setFocusedSlideNav('prev')}
+                onBlur={() => setFocusedSlideNav((prev) => (prev === 'prev' ? null : prev))}
                 onPress={() => selectSlide(safeIndex - 1)}
-                style={styles.slideNavBtn}>
-                <Ionicons name="chevron-back" size={14} color={THEME.colors.textSecondary} />
+                style={[
+                  styles.slideNavBtn,
+                  focusedSlideNav === 'prev' && styles.slideNavBtnFocused,
+                ]}>
+                <Ionicons
+                  name="chevron-back"
+                  size={14}
+                  color={focusedSlideNav === 'prev' ? THEME.colors.primary : THEME.colors.textSecondary}
+                />
               </Pressable>
             ) : null}
 
@@ -800,9 +825,18 @@ const HeroShowcase = React.memo(
                 hitSlop={8}
                 accessibilityRole="button"
                 accessibilityLabel="Next spotlight"
+                onFocus={() => setFocusedSlideNav('next')}
+                onBlur={() => setFocusedSlideNav((prev) => (prev === 'next' ? null : prev))}
                 onPress={() => selectSlide(safeIndex + 1)}
-                style={styles.slideNavBtn}>
-                <Ionicons name="chevron-forward" size={14} color={THEME.colors.textSecondary} />
+                style={[
+                  styles.slideNavBtn,
+                  focusedSlideNav === 'next' && styles.slideNavBtnFocused,
+                ]}>
+                <Ionicons
+                  name="chevron-forward"
+                  size={14}
+                  color={focusedSlideNav === 'next' ? THEME.colors.primary : THEME.colors.textSecondary}
+                />
               </Pressable>
             ) : null}
           </View>
@@ -996,7 +1030,6 @@ type HomeSection =
 
 export default function HomeScreen() {
   const router = useRouter();
-  const isScreenFocused = useIsFocused();
   const insets = useSafeAreaInsets();
   const { width, isWide, isTV, horizontalPadding, cardSpacing, cardWidth, cardHeight } =
     useResponsiveLayout();
@@ -1058,7 +1091,7 @@ export default function HomeScreen() {
   }, [loadFeeds]);
 
   const activeContinueWatching = useMemo(
-    () => watchHistory.filter((item) => !item.completed).slice(0, 12),
+    () => selectContinueWatchingItems(watchHistory, 12),
     [watchHistory]
   );
 
@@ -1267,12 +1300,20 @@ export default function HomeScreen() {
         {!isTV ? (
           <View style={styles.topUtilityWrap}>
             <View style={[styles.topBrandRow, { paddingHorizontal: horizontalPadding }]}>
-              <View style={styles.topBrandLeft}>
-                <View style={styles.brandHeaderLine}>
-                  <View style={styles.brandMark} />
-                  <Text style={styles.brandTitle}>CineBox</Text>
+              <View style={styles.brandHeaderLine}>
+                <View style={styles.brandLogoBadge}>
+                  <Svg width={19} height={19} viewBox="0 0 256 256">
+                    <Path
+                      fill="#ede9df"
+                      d="M 180 44 L 80 44 C 54 44 40 58 40 84 L 40 172 C 40 198 54 212 80 212 L 180 212 C 186.6 212 192 206.6 192 200 L 192 188 C 192 181.4 186.6 176 180 176 L 90 176 C 82 176 78 172 78 164 L 78 92 C 78 84 82 80 90 80 L 180 80 C 186.6 80 192 74.6 192 68 L 192 56 C 192 49.4 186.6 44 180 44 Z"
+                    />
+                    <Path
+                      fill="#f6c752"
+                      d="M 122 89.2 C 117 86.2 112 89.6 112 95.4 L 112 160.6 C 112 166.4 117 169.8 122 166.8 L 207.2 133.2 C 213.6 130.6 213.6 125.4 207.2 122.8 Z"
+                    />
+                  </Svg>
                 </View>
-                <Text style={styles.brandSubtitle}>4K cinema, series & Gujarati</Text>
+                <Text style={styles.brandTitle}>CineBox</Text>
               </View>
 
               <View style={styles.topActionsRow}>
@@ -1335,7 +1376,6 @@ export default function HomeScreen() {
         <HeroShowcase
           ref={heroRef}
           spotlightTargets={spotlightTargets}
-          isScreenFocused={isScreenFocused}
           isLoading={isLoading}
           isRefreshing={isRefreshing}
           width={width}
@@ -1368,7 +1408,6 @@ export default function HomeScreen() {
     ),
     [
       spotlightTargets,
-      isScreenFocused,
       isLoading,
       isRefreshing,
       width,
@@ -1517,7 +1556,7 @@ const styles = StyleSheet.create({
   },
   topUtilityWrap: {
     gap: 12,
-    paddingTop: 2,
+    paddingTop: 4,
   },
   topBrandRow: {
     flexDirection: 'row',
@@ -1525,19 +1564,20 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
-  topBrandLeft: {
-    gap: 2,
-  },
   brandHeaderLine: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 10,
   },
-  brandMark: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: THEME.colors.primary,
+  brandLogoBadge: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#1b1f27',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
   },
   brandTitle: {
     color: THEME.colors.text,
@@ -1545,11 +1585,6 @@ const styles = StyleSheet.create({
     fontSize: 21,
     fontWeight: '700',
     letterSpacing: -0.2,
-  },
-  brandSubtitle: {
-    color: 'rgba(237, 233, 223, 0.6)',
-    fontSize: 12,
-    fontWeight: '500',
   },
   topActionsRow: {
     flexDirection: 'row',
@@ -1609,6 +1644,10 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.48,
     shadowRadius: 24,
     elevation: 14,
+  },
+  heroCardFocused: {
+    borderColor: THEME.colors.primary,
+    borderWidth: 2,
   },
   heroWideAmbientImage: {
     opacity: 0.24,
@@ -1836,6 +1875,12 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.colors.surface,
     borderWidth: 1,
     borderColor: 'rgba(237, 233, 223, 0.08)',
+  },
+  slideNavBtnFocused: {
+    backgroundColor: THEME.colors.surfaceElevated,
+    borderColor: THEME.colors.primary,
+    borderWidth: 2,
+    transform: [{ scale: 1.1 }],
   },
   slideDotsRow: {
     flexDirection: 'row',

@@ -221,7 +221,7 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
           {
             text: 'Remove',
             style: 'destructive',
-            onPress: () => removeFromHistory(item.mediaId, item.season, item.episode),
+            onPress: () => removeFromHistory(item.mediaId),
           },
         ]
       );
