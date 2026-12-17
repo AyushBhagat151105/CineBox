@@ -4,6 +4,17 @@ export interface ParsedSeasonEpisode {
   isPack?: boolean;
 }
 
+/**
+ * Matches genuine series markers (Season 1, S01, S01E02, Web Series, Episodes)
+ * while ignoring resolution/print tokens such as DS4K, S4K, or PS4.
+ */
+export function isSeriesTitle(title?: string): boolean {
+  if (!title) return false;
+  return /\b(?:season(?:\s*\d+)?|s\d{1,2}(?:[\s._-]*e(?:p)?\d{1,3})?|web[\s-]*series|tv[\s-]*series|series|episodes?|all[\s_-]+episodes)\b/i.test(
+    title
+  );
+}
+
 export function parseSeasonEpisode(filename: string, contextTitle?: string): ParsedSeasonEpisode {
   const combined = `${contextTitle || ''} ${filename}`;
 

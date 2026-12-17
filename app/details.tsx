@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -6,6 +6,7 @@ import {
   Image,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -20,7 +21,6 @@ import {
   DownloadConfirmModal,
   FrostHeading,
   GlowingCapsule,
-  LuminousGlassCard,
   QualityBadge,
   ReleaseBadgeRow,
   RuledEyebrow,
@@ -33,8 +33,10 @@ import {
 import { THEME } from '@/constants/theme';
 import { useAppStore } from '@/store';
 import {
+  buildHeroImageCandidates,
   cleanDisplayTitle,
   findMatchingOfflineDownload,
+  isSeriesTitle,
   parseDurationSeconds,
   parseReleaseTags,
   pickInitialSeason,
@@ -42,7 +44,13 @@ import {
   sortReleasesByPreference,
 } from '@/utils';
 import { useResponsiveLayout } from '@/utils/responsive';
-import { downloaderService, vlcService } from '@/services';
+import {
+  CAST_IMAGE_HEADERS,
+  CreditPerson,
+  downloaderService,
+  fetchTitleCredits,
+  vlcService,
+} from '@/services';
 
 function isReleaseImax(r: Release, titleIndicatesImax: boolean): boolean {
   const q = (r.quality || '').toLowerCase();
@@ -57,6 +65,13 @@ function formatProgressTime(sec: number): string {
   const h = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
 function parseProviderTargets(
@@ -110,10 +125,14 @@ const LiveDownloadProgressCapsule = React.memo(function LiveDownloadProgressCaps
   downloadId,
   fallbackPercent,
   onPress,
+  onFocus,
+  onBlur,
 }: {
   downloadId: string;
   fallbackPercent: number;
   onPress: () => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
 }) {
   const livePercent = useAppStore(
     useCallback((s) => s.downloadProgress[downloadId]?.progressPercent, [downloadId])
@@ -123,13 +142,21 @@ const LiveDownloadProgressCapsule = React.memo(function LiveDownloadProgressCaps
       size="sm"
       label={`${livePercent ?? fallbackPercent}%`}
       onPress={onPress}
+      onFocus={onFocus}
+      onBlur={onBlur}
     />
   );
 });
 
+interface EpisodeItemEntry {
+  episode: number;
+  season?: number;
+}
+
 interface EpisodeRowProps {
   ep: number;
   seasonNum?: number;
+  showSeasonTag?: boolean;
   qualitiesText: string;
   sourceCount: number;
   isWatched: boolean;
@@ -137,9 +164,9 @@ interface EpisodeRowProps {
   offlineItem?: DownloadItem;
   activeDownload?: DownloadItem;
   disabled: boolean;
-  onPlay: (ep: number) => void;
-  onOpenOptions: (ep: number) => void;
-  onDownload: (ep: number) => void;
+  onPlay: (ep: number, season?: number) => void;
+  onOpenOptions: (ep: number, season?: number) => void;
+  onDownload: (ep: number, season?: number) => void;
   onPlayOffline: (item: DownloadItem, resumeSec: number) => void;
   onOpenLibrary: () => void;
 }
@@ -147,6 +174,7 @@ interface EpisodeRowProps {
 const EpisodeRow = React.memo(function EpisodeRow({
   ep,
   seasonNum,
+  showSeasonTag = false,
   qualitiesText,
   sourceCount,
   isWatched,
@@ -164,13 +192,14 @@ const EpisodeRow = React.memo(function EpisodeRow({
   const isEpResuming = !isWatched && resumeSeconds > 10;
   const isDownloading =
     activeDownload?.status === 'downloading' || activeDownload?.status === 'queued';
+  const epLabel = `E${ep < 10 ? `0${ep}` : ep}`;
 
   return (
     <View
       style={[
-        styles.episodeRowWrap,
-        isEpResuming && styles.episodeRowActive,
-        focusedBtn !== null && styles.episodeRowWrapFocused,
+        styles.episodeCard,
+        isEpResuming && styles.episodeCardResuming,
+        focusedBtn !== null && styles.episodeCardFocused,
       ]}>
       <Pressable
         focusable
@@ -178,35 +207,51 @@ const EpisodeRow = React.memo(function EpisodeRow({
         accessibilityLabel={`Play Season ${seasonNum ?? 1} Episode ${ep}`}
         onFocus={() => setFocusedBtn('play')}
         onBlur={() => setFocusedBtn((prev) => (prev === 'play' ? null : prev))}
-        onPress={() => onPlay(ep)}
+        onPress={() => onPlay(ep, seasonNum)}
         disabled={disabled}
-        style={[styles.episodeMainBtn, focusedBtn === 'play' && styles.episodeMainBtnFocused]}>
-        <View style={styles.epBadgeBox}>
-          <Text style={[styles.epNumberText, focusedBtn === 'play' && styles.epNumberFocused]}>
-            E{ep < 10 ? `0${ep}` : ep}
+        style={({ pressed }) => [
+          styles.episodeMainBtn,
+          focusedBtn === 'play' && styles.episodeMainBtnFocused,
+          pressed && { opacity: 0.85 },
+        ]}>
+        <View
+          style={[
+            styles.epBadgeBox,
+            isEpResuming && styles.epBadgeBoxResuming,
+            isWatched && styles.epBadgeBoxWatched,
+          ]}>
+          <Text
+            style={[
+              styles.epNumberText,
+              isEpResuming && styles.epNumberResuming,
+              isWatched && styles.epNumberWatched,
+              focusedBtn === 'play' && styles.epNumberFocused,
+            ]}>
+            {epLabel}
           </Text>
         </View>
+
         <View style={styles.epInfo}>
-          <Text style={styles.epTitle} numberOfLines={1}>
-            Episode {ep}
-            {isWatched ? ' · Watched' : ''}
-            {isEpResuming ? ` · Resume ${formatProgressTime(resumeSeconds)}` : ''}
-          </Text>
+          <View style={styles.epTitleRow}>
+            <Text style={styles.epTitle} numberOfLines={1}>
+              {showSeasonTag && seasonNum !== undefined ? `S${seasonNum} · ` : ''}Episode {ep}
+            </Text>
+            {isWatched ? (
+              <Text style={styles.epStatusWatched}>Watched</Text>
+            ) : isEpResuming ? (
+              <Text style={styles.epStatusResume}>Resume {formatProgressTime(resumeSeconds)}</Text>
+            ) : null}
+          </View>
           <Text style={styles.epMeta} numberOfLines={1}>
             {[
               qualitiesText,
-              `${sourceCount} source${sourceCount === 1 ? '' : 's'}`,
-              offlineItem ? 'Offline' : undefined,
+              `${sourceCount} stream${sourceCount === 1 ? '' : 's'}`,
+              offlineItem ? 'Offline ready' : undefined,
             ]
               .filter(Boolean)
               .join(' · ')}
           </Text>
         </View>
-        <Ionicons
-          name="play-circle-outline"
-          size={22}
-          color={focusedBtn === 'play' ? THEME.colors.primary : THEME.colors.textSecondary}
-        />
       </Pressable>
 
       <View style={styles.epActions}>
@@ -219,8 +264,8 @@ const EpisodeRow = React.memo(function EpisodeRow({
             onFocus={() => setFocusedBtn('dl')}
             onBlur={() => setFocusedBtn((prev) => (prev === 'dl' ? null : prev))}
             onPress={() => onPlayOffline(offlineItem, isWatched ? 0 : resumeSeconds)}
-            style={[styles.epIconBtn, focusedBtn === 'dl' && styles.epIconBtnFocused]}>
-            <Ionicons name="checkmark-circle" size={18} color={THEME.colors.success} />
+            style={[styles.epCircleBtn, styles.epCircleBtnOffline, focusedBtn === 'dl' && styles.epCircleBtnFocused]}>
+            <Ionicons name="checkmark" size={16} color={THEME.colors.success} />
           </Pressable>
         ) : isDownloading ? (
           <Pressable
@@ -231,7 +276,7 @@ const EpisodeRow = React.memo(function EpisodeRow({
             onFocus={() => setFocusedBtn('dl')}
             onBlur={() => setFocusedBtn((prev) => (prev === 'dl' ? null : prev))}
             onPress={onOpenLibrary}
-            style={[styles.epIconBtn, focusedBtn === 'dl' && styles.epIconBtnFocused]}>
+            style={[styles.epCircleBtn, focusedBtn === 'dl' && styles.epCircleBtnFocused]}>
             <LiveEpisodeDownloadPct
               downloadId={activeDownload.id}
               isQueued={activeDownload.status === 'queued'}
@@ -246,12 +291,16 @@ const EpisodeRow = React.memo(function EpisodeRow({
             accessibilityLabel={`Download Episode ${ep}`}
             onFocus={() => setFocusedBtn('dl')}
             onBlur={() => setFocusedBtn((prev) => (prev === 'dl' ? null : prev))}
-            onPress={() => onDownload(ep)}
+            onPress={() => onDownload(ep, seasonNum)}
             disabled={sourceCount === 0}
-            style={[styles.epIconBtn, focusedBtn === 'dl' && styles.epIconBtnFocused]}>
+            style={({ pressed }) => [
+              styles.epCircleBtn,
+              focusedBtn === 'dl' && styles.epCircleBtnFocused,
+              pressed && { opacity: 0.78 },
+            ]}>
             <Ionicons
               name="download-outline"
-              size={18}
+              size={16}
               color={focusedBtn === 'dl' ? THEME.colors.primary : THEME.colors.textSecondary}
             />
           </Pressable>
@@ -264,14 +313,206 @@ const EpisodeRow = React.memo(function EpisodeRow({
           accessibilityLabel={`Episode ${ep} sources and options`}
           onFocus={() => setFocusedBtn('opts')}
           onBlur={() => setFocusedBtn((prev) => (prev === 'opts' ? null : prev))}
-          onPress={() => onOpenOptions(ep)}
-          style={[styles.epIconBtn, focusedBtn === 'opts' && styles.epIconBtnFocused]}>
+          onPress={() => onOpenOptions(ep, seasonNum)}
+          style={({ pressed }) => [
+            styles.epCircleBtn,
+            focusedBtn === 'opts' && styles.epCircleBtnFocused,
+            pressed && { opacity: 0.78 },
+          ]}>
           <Ionicons
             name="options-outline"
-            size={18}
+            size={16}
             color={focusedBtn === 'opts' ? THEME.colors.primary : THEME.colors.textSecondary}
           />
         </Pressable>
+
+        <Pressable
+          focusable={false}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={`Play Episode ${ep}`}
+          onPress={() => onPlay(ep, seasonNum)}
+          disabled={disabled}
+          style={({ pressed }) => [
+            styles.epPlayCircle,
+            pressed && { opacity: 0.85, transform: [{ scale: 0.94 }] },
+          ]}>
+          <Ionicons name="play" size={14} color="#14161a" />
+        </Pressable>
+      </View>
+    </View>
+  );
+});
+
+interface ReleasePrintCardProps {
+  rel: Release;
+  isCurrentPick: boolean;
+  isResolving: boolean;
+  disabled: boolean;
+  existingDownload?: DownloadItem;
+  onPlay: (rel: Release) => void;
+  onDownload: (rel: Release) => void;
+  onPlayOffline: (item: DownloadItem, rel: Release) => void;
+  onOpenLibrary: () => void;
+}
+
+const ReleasePrintCard = React.memo(function ReleasePrintCard({
+  rel,
+  isCurrentPick,
+  isResolving,
+  disabled,
+  existingDownload,
+  onPlay,
+  onDownload,
+  onPlayOffline,
+  onOpenLibrary,
+}: ReleasePrintCardProps) {
+  const [focusedBtn, setFocusedBtn] = useState<'dl' | 'play' | null>(null);
+  const isDual = /dual|hindi/i.test(`${rel.releaseName || ''} ${rel.filename}`);
+  const parsedRelTags = parseReleaseTags(rel.releaseName || rel.filename, {
+    audioLanguage: rel.audioLanguage,
+    size: rel.size,
+  });
+  const printHeadline = [
+    parsedRelTags.edition,
+    parsedRelTags.isHdr ? (parsedRelTags.isDoVi ? 'Dolby Vision' : 'HDR') : undefined,
+    parsedRelTags.codec,
+    parsedRelTags.audio,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const cleanedPrintNote = (rel.releaseName || rel.filename)
+    .replace(/\b(?:Instant\s*Download|Direct\s*Download|Watch\s*Online)\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return (
+    <View
+      style={[
+        styles.releaseGlassCard,
+        isCurrentPick && styles.releaseGlassCardPicked,
+        focusedBtn !== null && styles.releaseGlassCardFocused,
+      ]}>
+      <View style={styles.releaseTop}>
+        <View style={styles.releaseBadges}>
+          {isCurrentPick ? (
+            <View style={styles.preferredTag}>
+              <Text style={styles.preferredTagText}>Recommended</Text>
+            </View>
+          ) : null}
+          <QualityBadge quality={rel.quality} isDualAudio={isDual} />
+          {rel.season !== undefined && rel.episode !== undefined ? (
+            <Text style={styles.epBadgeText}>
+              S{rel.season}·E{rel.episode}
+            </Text>
+          ) : null}
+        </View>
+        {rel.size ? <Text style={styles.releaseSize}>{rel.size}</Text> : null}
+      </View>
+
+      <ReleaseBadgeRow
+        releaseName={rel.releaseName || rel.filename}
+        audioLanguage={rel.audioLanguage}
+        size={rel.size}
+        maxTags={6}
+        excludeResolutions
+        excludeSize
+      />
+
+      <Text numberOfLines={2} style={styles.releaseFilename}>
+        {printHeadline && cleanedPrintNote === rel.filename
+          ? `${printHeadline}${rel.size ? ` · ${rel.size}` : ''}`
+          : cleanedPrintNote}
+      </Text>
+
+      <View style={styles.releaseBottom}>
+        <Text style={styles.mirrorCount}>
+          {rel.mirrors.length} mirror{rel.mirrors.length > 1 ? 's' : ''}
+        </Text>
+
+        <View style={styles.releaseActionsRow}>
+          {existingDownload ? (
+            existingDownload.status === 'completed' ? (
+              <Pressable
+                focusable
+                accessibilityRole="button"
+                onFocus={() => setFocusedBtn('dl')}
+                onBlur={() => setFocusedBtn((prev) => (prev === 'dl' ? null : prev))}
+                onPress={() => onPlayOffline(existingDownload, rel)}
+                style={({ pressed }) => [
+                  styles.releaseIconAction,
+                  styles.releaseOfflineBadge,
+                  focusedBtn === 'dl' && styles.releaseBtnFocused,
+                  pressed && { opacity: 0.85 },
+                ]}>
+                <Ionicons name="checkmark-circle" size={15} color={THEME.colors.success} />
+                <Text style={styles.releaseOfflineText}>Offline</Text>
+              </Pressable>
+            ) : existingDownload.status === 'downloading' ? (
+              <LiveDownloadProgressCapsule
+                downloadId={existingDownload.id}
+                fallbackPercent={existingDownload.progressPercent || 0}
+                onFocus={() => setFocusedBtn('dl')}
+                onBlur={() => setFocusedBtn((prev) => (prev === 'dl' ? null : prev))}
+                onPress={onOpenLibrary}
+              />
+            ) : (
+              <Pressable
+                focusable
+                accessibilityRole="button"
+                onFocus={() => setFocusedBtn('dl')}
+                onBlur={() => setFocusedBtn((prev) => (prev === 'dl' ? null : prev))}
+                onPress={() => onDownload(rel)}
+                style={({ pressed }) => [
+                  styles.releaseIconAction,
+                  focusedBtn === 'dl' && styles.releaseBtnFocused,
+                  pressed && { opacity: 0.85 },
+                ]}>
+                <Ionicons name="refresh" size={15} color={THEME.colors.text} />
+                <Text style={styles.releaseIconText}>Retry</Text>
+              </Pressable>
+            )
+          ) : (
+            <Pressable
+              focusable
+              accessibilityRole="button"
+              accessibilityLabel={`Save ${rel.filename}`}
+              onFocus={() => setFocusedBtn('dl')}
+              onBlur={() => setFocusedBtn((prev) => (prev === 'dl' ? null : prev))}
+              onPress={() => onDownload(rel)}
+              style={({ pressed }) => [
+                styles.releaseCircleBtn,
+                focusedBtn === 'dl' && styles.releaseBtnFocused,
+                pressed && { opacity: 0.85 },
+              ]}>
+              <Ionicons
+                name="download-outline"
+                size={16}
+                color={focusedBtn === 'dl' ? THEME.colors.primary : THEME.colors.text}
+              />
+            </Pressable>
+          )}
+
+          <Pressable
+            focusable
+            accessibilityRole="button"
+            accessibilityLabel={`Play ${rel.filename}`}
+            disabled={disabled}
+            onFocus={() => setFocusedBtn('play')}
+            onBlur={() => setFocusedBtn((prev) => (prev === 'play' ? null : prev))}
+            onPress={() => onPlay(rel)}
+            style={({ pressed }) => [
+              styles.releasePlayPill,
+              focusedBtn === 'play' && styles.releasePlayPillFocused,
+              disabled && { opacity: 0.55 },
+              pressed && { opacity: 0.85 },
+            ]}>
+            <Ionicons name={isResolving ? 'hourglass-outline' : 'play'} size={13} color="#14161a" />
+            <Text style={styles.releasePlayPillText}>
+              {isResolving ? 'Loading' : 'Play'}
+            </Text>
+          </Pressable>
+        </View>
       </View>
     </View>
   );
@@ -281,7 +522,7 @@ export default function DetailsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const isFocused = useIsFocused();
-  const { width: screenWidth, isWide, horizontalPadding } = useResponsiveLayout(16);
+  const { width: screenWidth, isWide, isTV, horizontalPadding } = useResponsiveLayout(16);
 
   const {
     provider,
@@ -333,7 +574,8 @@ export default function DetailsScreen() {
   const [selectedQuality, setSelectedQuality] = useState<string>('all');
   const [selectedSeason, setSelectedSeason] = useState<number | 'packs' | 'all'>('all');
   const [selectedEpisode, setSelectedEpisode] = useState<number | 'all'>('all');
-  const [artFailed, setArtFailed] = useState(false);
+  const [failedPosterUris, setFailedPosterUris] = useState<Record<string, true>>({});
+  const heroGradientUid = useId().replace(/[^a-zA-Z0-9_-]/g, '_');
 
   const paramsFallbackRef = useRef({
     paramTitle,
@@ -362,7 +604,7 @@ export default function DetailsScreen() {
     setSelectedSeason('all');
     setSelectedQuality('all');
     setSelectedEpisode('all');
-    setArtFailed(false);
+    setFailedPosterUris({});
     setSynopsisExpanded(false);
     setOptionsModalVisible(false);
 
@@ -430,29 +672,51 @@ export default function DetailsScreen() {
     };
   }, [provider, mediaId]);
 
-  const isSeries =
-    paramMediaType === 'series' ||
-    details?.mediaType === 'series' ||
-    releases.some((r) => r.season !== undefined || r.episode !== undefined);
+  const hasEpisodeReleases = useMemo(
+    () => releases.some((r) => r.season !== undefined || r.episode !== undefined),
+    [releases]
+  );
+
+  // Guard against stale params classifying DS4K / S4K movies as Series before/after details resolve.
+  const isSeries = useMemo(() => {
+    if (hasEpisodeReleases) return true;
+    if (details) return details.mediaType === 'series';
+    if (isSeriesTitle(paramTitle)) return true;
+    if (/\b(?:ds4k|s4k)\b/i.test(paramTitle || mediaId || '')) return false;
+    return paramMediaType === 'series';
+  }, [hasEpisodeReleases, details, paramTitle, mediaId, paramMediaType]);
 
   const availableSeasons = useMemo(() => {
     const set = new Set<number>();
     let hasPacks = false;
     for (const r of releases) {
       if (r.season !== undefined) set.add(r.season);
-      if (r.episode === undefined && /pack|complete/i.test(r.filename)) hasPacks = true;
+      if (r.episode === undefined && /\b(?:pack|complete)\b/i.test(r.filename)) hasPacks = true;
     }
     return { seasons: Array.from(set).sort((a, b) => a - b), hasPacks };
   }, [releases]);
 
-  const availableEpisodes = useMemo(() => {
-    if (selectedSeason === 'all' || selectedSeason === 'packs') return [];
-    const eps = new Set<number>();
+  const availableEpisodeItems = useMemo<EpisodeItemEntry[]>(() => {
+    if (!isSeries || selectedSeason === 'packs') return [];
+    const seen = new Set<string>();
+    const list: EpisodeItemEntry[] = [];
     for (const r of releases) {
-      if (r.season === selectedSeason && r.episode !== undefined) eps.add(r.episode);
+      if (r.episode === undefined) continue;
+      if (typeof selectedSeason === 'number' && r.season !== undefined && r.season !== selectedSeason) {
+        continue;
+      }
+      const sKey = r.season ?? 'none';
+      const key = `${sKey}_${r.episode}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.push({ season: r.season, episode: r.episode });
     }
-    return Array.from(eps).sort((a, b) => a - b);
-  }, [releases, selectedSeason]);
+    return list.sort((a, b) => {
+      const sa = a.season ?? 0;
+      const sb = b.season ?? 0;
+      return sa !== sb ? sa - sb : a.episode - b.episode;
+    });
+  }, [isSeries, releases, selectedSeason]);
 
   const isMediaImax = useMemo(() => {
     const combined = `${details?.title || ''} ${paramTitle || ''} ${mediaId || ''}`.toUpperCase();
@@ -488,7 +752,7 @@ export default function DetailsScreen() {
   }, [
     releases,
     isSeries,
-    availableSeasons,
+    availableSeasons.seasons.length,
     selectedSeason,
     selectedEpisode,
     selectedQuality,
@@ -620,9 +884,7 @@ export default function DetailsScreen() {
 
   const qualityOptions = useMemo(() => {
     const opts = [{ id: 'all', label: `All (${qualityCounts.total})` }];
-    if (qualityCounts.countImax > 0) {
-      opts.push({ id: 'imax', label: `IMAX (${qualityCounts.countImax})` });
-    }
+    if (qualityCounts.countImax > 0) opts.push({ id: 'imax', label: `IMAX (${qualityCounts.countImax})` });
     if (qualityCounts.countRemux > 0) opts.push({ id: 'remux', label: `REMUX (${qualityCounts.countRemux})` });
     if (qualityCounts.count4k > 0) opts.push({ id: '4k', label: `4K (${qualityCounts.count4k})` });
     if (qualityCounts.count1080 > 0) opts.push({ id: '1080p', label: `1080p (${qualityCounts.count1080})` });
@@ -636,7 +898,9 @@ export default function DetailsScreen() {
       (s) => ({ id: s, label: `Season ${s}` })
     );
     if (availableSeasons.hasPacks) opts.push({ id: 'packs', label: 'Complete Packs' });
-    opts.push({ id: 'all', label: 'All Seasons' });
+    if (availableSeasons.seasons.length > 1 || (availableSeasons.seasons.length === 1 && availableSeasons.hasPacks)) {
+      opts.push({ id: 'all', label: 'All Seasons' });
+    }
     return opts;
   }, [availableSeasons]);
 
@@ -654,6 +918,73 @@ export default function DetailsScreen() {
     () => sortReleasesByPreference(filteredReleases, preferredQuality, preferredLanguage),
     [filteredReleases, preferredQuality, preferredLanguage]
   );
+
+  const initialCredits = useMemo<CreditPerson[]>(() => {
+    const out: CreditPerson[] = [];
+    const seen = new Set<string>();
+    const pushPerson = (rawName: string, role: CreditPerson['role']) => {
+      const name = rawName.trim();
+      if (name.length <= 1) return;
+      const key = name.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push({ name, role });
+    };
+    if (details?.director) {
+      for (const d of details.director.split(/[,&]/)) pushPerson(d, 'Director');
+    }
+    if (details?.stars) {
+      for (const s of details.stars.split(',')) pushPerson(s, 'Cast');
+    }
+    return out;
+  }, [details?.director, details?.stars]);
+
+  const [resolvedCredits, setResolvedCredits] = useState<CreditPerson[] | null>(null);
+  const [failedCastPhotos, setFailedCastPhotos] = useState<Record<string, true>>({});
+
+  useEffect(() => {
+    setResolvedCredits(null);
+    setFailedCastPhotos({});
+  }, [provider, mediaId]);
+
+  useEffect(() => {
+    if (!details) return;
+    const initialDirectors = details.director
+      ? details.director
+          .split(/[,&]/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [];
+    const initialStars = details.stars
+      ? details.stars
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [];
+    const titleForLookup = cleanDisplayTitle(details.title || paramTitle);
+    if (!titleForLookup && initialDirectors.length === 0 && initialStars.length === 0) return;
+
+    const controller = new AbortController();
+    void fetchTitleCredits(
+      {
+        imdbId: details.imdbId,
+        title: titleForLookup,
+        year: paramYear || details.year,
+        mediaType: isSeries ? 'series' : 'movie',
+        initialStars,
+        initialDirectors,
+      },
+      controller.signal
+    ).then((res) => {
+      if (!controller.signal.aborted && res.people.length > 0) {
+        setResolvedCredits(res.people);
+      }
+    });
+    return () => controller.abort();
+  }, [details, paramTitle, paramYear, isSeries]);
+
+  const displayedCredits =
+    resolvedCredits && resolvedCredits.length > 0 ? resolvedCredits : initialCredits;
 
   const handleCancelResolve = useCallback(() => {
     resolveAbortRef.current?.abort();
@@ -779,8 +1110,9 @@ export default function DetailsScreen() {
   );
 
   const getSortedReleasesForEpisode = useCallback(
-    (epNum: number) => {
-      const seasonNum = typeof selectedSeason === 'number' ? selectedSeason : undefined;
+    (epNum: number, seasonOverride?: number) => {
+      const seasonNum =
+        seasonOverride ?? (typeof selectedSeason === 'number' ? selectedSeason : undefined);
       const epReleases = releases.filter(
         (r) =>
           r.episode === epNum &&
@@ -792,8 +1124,8 @@ export default function DetailsScreen() {
   );
 
   const handlePlayEpisode = useCallback(
-    async (epNum: number) => {
-      const sorted = getSortedReleasesForEpisode(epNum);
+    async (epNum: number, seasonOverride?: number) => {
+      const sorted = getSortedReleasesForEpisode(epNum, seasonOverride);
       if (sorted.length > 0) {
         await handlePlayRelease(sorted[0]);
       }
@@ -801,7 +1133,7 @@ export default function DetailsScreen() {
     [getSortedReleasesForEpisode, handlePlayRelease]
   );
 
-  const handleQuickPlay = async () => {
+  const handleQuickPlay = useCallback(async () => {
     if (resolvingLockRef.current) return;
     const targetPool = nextEpisodeTarget ? nextEpisodeTarget.releases : quickPlayPool;
     if (targetPool.length === 0 && !isContentOffline) return;
@@ -904,7 +1236,29 @@ export default function DetailsScreen() {
         setResolveStatusText(null);
       }
     }
-  };
+  }, [
+    nextEpisodeTarget,
+    quickPlayPool,
+    isContentOffline,
+    getProgress,
+    mediaId,
+    currentActiveProgress,
+    paramResumeSeconds,
+    isWatched,
+    details?.duration,
+    details?.title,
+    details?.posterUrl,
+    details?.backdropUrl,
+    hasWatchProgress,
+    selectedSeason,
+    selectedEpisode,
+    downloads,
+    paramTitle,
+    isSeries,
+    provider,
+    paramPosterUrl,
+    releases,
+  ]);
 
   const getExistingDownloadForRelease = useCallback(
     (rel: Release) =>
@@ -931,8 +1285,8 @@ export default function DetailsScreen() {
   }, []);
 
   const handleDownloadEpisode = useCallback(
-    (epNum: number) => {
-      const sorted = getSortedReleasesForEpisode(epNum);
+    (epNum: number, seasonOverride?: number) => {
+      const sorted = getSortedReleasesForEpisode(epNum, seasonOverride);
       if (sorted.length > 0) {
         void handleInitiateDownload(sorted[0]);
       }
@@ -940,8 +1294,9 @@ export default function DetailsScreen() {
     [getSortedReleasesForEpisode, handleInitiateDownload]
   );
 
-  const handleOpenEpisodeOptions = useCallback((epNum: number) => {
+  const handleOpenEpisodeOptions = useCallback((epNum: number, seasonOverride?: number) => {
     setSelectedQuality('all');
+    if (seasonOverride !== undefined) setSelectedSeason(seasonOverride);
     setSelectedEpisode(epNum);
     setOptionsModalVisible(true);
   }, []);
@@ -1014,10 +1369,46 @@ export default function DetailsScreen() {
     }
   };
 
-  const poster = details?.posterUrl || paramPosterUrl;
-  const backdrop = details?.backdropUrl || poster;
+  const heroImageCandidates = useMemo(
+    () =>
+      buildHeroImageCandidates({
+        backdropUrl: details?.backdropUrl,
+        posterUrl: details?.posterUrl,
+        fallbackPosterUrl: details?.fallbackPosterUrl,
+        paramPosterUrl,
+        imdbId: details?.imdbId,
+      }),
+    [
+      details?.backdropUrl,
+      details?.posterUrl,
+      details?.fallbackPosterUrl,
+      details?.imdbId,
+      paramPosterUrl,
+    ]
+  );
+  const widePosterCandidates = useMemo(
+    () =>
+      buildHeroImageCandidates({
+        backdropUrl: details?.backdropUrl,
+        posterUrl: details?.posterUrl,
+        fallbackPosterUrl: details?.fallbackPosterUrl,
+        paramPosterUrl,
+        imdbId: details?.imdbId,
+        preferPosterFirst: true,
+      }),
+    [
+      details?.backdropUrl,
+      details?.posterUrl,
+      details?.fallbackPosterUrl,
+      details?.imdbId,
+      paramPosterUrl,
+    ]
+  );
+  const activeWidePoster = widePosterCandidates.find((uri) => !failedPosterUris[uri]);
+  const poster = activeWidePoster || details?.posterUrl || paramPosterUrl;
+  const backdrop = heroImageCandidates[0] || poster;
   const displayTitle = cleanDisplayTitle(details?.title || paramTitle);
-  const bannerHeight = 206;
+  const bannerHeight = Math.min(340, Math.max(280, Math.round(screenWidth * 0.78)));
   const resumeFraction =
     hasWatchProgress && currentActiveProgress && currentActiveProgress.durationSeconds > 0
       ? Math.min(1, Math.max(0.04, currentActiveProgress.positionSeconds / currentActiveProgress.durationSeconds))
@@ -1036,20 +1427,29 @@ export default function DetailsScreen() {
           ? `Next S${nextEpisodeTarget.season} E${nextEpisodeTarget.episode}`
           : `Next Ep ${nextEpisodeTarget.episode}`
         : isWatched
-          ? 'Watch again'
+          ? 'Watch Again'
           : hasWatchProgress
             ? currentActiveProgress?.episode !== undefined
               ? `Resume S${currentActiveProgress.season ?? 1} E${currentActiveProgress.episode}`
               : `Resume (${formatProgressTime(currentActiveProgress!.positionSeconds)})`
             : isContentOffline
-              ? 'Play offline'
+              ? 'Play Offline'
               : quickPlayPool.length > 0
-                ? `Play ${quickPlayPool[0].quality}`
+                ? isSeries
+                  ? 'Watch Series'
+                  : 'Watch Now'
                 : loadingReleases
-                  ? 'Finding streams...'
-                  : 'No streams';
+                  ? 'Finding Streams...'
+                  : 'No Streams';
 
   const currentSelection = nextEpisodeTarget?.releases[0] || quickPlayPool[0] || preferredPool[0];
+  const currentSelectionTags = useMemo(() => {
+    if (!currentSelection) return null;
+    return parseReleaseTags(currentSelection.releaseName || currentSelection.filename, {
+      audioLanguage: currentSelection.audioLanguage,
+      size: currentSelection.size,
+    });
+  }, [currentSelection]);
 
   const resolvingBanner =
     resolvingRelease !== null ? (
@@ -1058,17 +1458,76 @@ export default function DetailsScreen() {
         <Text numberOfLines={1} style={styles.resolvingBannerText}>
           {resolveStatusText || 'Resolving playable mirror...'}
         </Text>
-        <GlowingCapsule
-          size="sm"
-          variant="danger"
-          icon="close"
-          label="Cancel"
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Cancel resolve"
           onPress={handleCancelResolve}
-        />
+          style={styles.cancelResolvePill}>
+          <Ionicons name="close" size={14} color={THEME.colors.error} />
+          <Text style={styles.cancelResolveText}>Cancel</Text>
+        </Pressable>
       </View>
     ) : null;
 
-  const actionButtons = (
+  const handlePlayOfflineRelease = useCallback(
+    (item: DownloadItem, rel: Release) => {
+      const epProg =
+        rel.season !== undefined && rel.episode !== undefined
+          ? getProgress(mediaId, rel.season, rel.episode)
+          : currentActiveProgress;
+      setOptionsModalVisible(false);
+      setSelectedEpisode('all');
+      downloaderService.playOffline(item, epProg?.completed ? 0 : epProg?.positionSeconds || 0);
+    },
+    [getProgress, mediaId, currentActiveProgress]
+  );
+
+  const handleOpenLibraryFromRelease = useCallback(() => {
+    setOptionsModalVisible(false);
+    setSelectedEpisode('all');
+    router.push('/(tabs)/downloads');
+  }, [router]);
+
+  const renderReleaseItem = useCallback(
+    (rel: Release, idx: number) => {
+      const isResolving = resolvingRelease === rel.filename;
+      const existingDownload = getExistingDownloadForRelease(rel);
+      const isCurrentPick = Boolean(
+        currentSelection &&
+          (currentSelection === rel ||
+            (currentSelection.provider === rel.provider &&
+              currentSelection.filename === rel.filename &&
+              currentSelection.size === rel.size &&
+              currentSelection.mirrors[0]?.resolverUrl === rel.mirrors[0]?.resolverUrl))
+      );
+
+      return (
+        <ReleasePrintCard
+          key={`${rel.provider}_${rel.season ?? 'm'}_${rel.episode ?? 'm'}_${rel.filename}_${idx}`}
+          rel={rel}
+          isCurrentPick={isCurrentPick}
+          isResolving={isResolving}
+          disabled={resolvingRelease !== null}
+          existingDownload={existingDownload}
+          onPlay={handlePlayRelease}
+          onDownload={handleInitiateDownload}
+          onPlayOffline={handlePlayOfflineRelease}
+          onOpenLibrary={handleOpenLibraryFromRelease}
+        />
+      );
+    },
+    [
+      resolvingRelease,
+      getExistingDownloadForRelease,
+      currentSelection,
+      handlePlayRelease,
+      handleInitiateDownload,
+      handlePlayOfflineRelease,
+      handleOpenLibraryFromRelease,
+    ]
+  );
+
+  const actionButtons = isWide ? (
     <View style={styles.actionsWrap}>
       <View style={styles.primaryCtaRow}>
         <View style={styles.primaryBtnWrap}>
@@ -1136,22 +1595,123 @@ export default function DetailsScreen() {
       </View>
       {resolvingBanner}
     </View>
+  ) : (
+    <View style={styles.actionsWrap}>
+      <View style={styles.phoneCtaRow}>
+        <Pressable
+          disabled={(releases.length === 0 && !isContentOffline) || resolvingRelease !== null}
+          accessibilityRole="button"
+          accessibilityLabel={primaryLabel}
+          onPress={() => void handleQuickPlay()}
+          style={({ pressed }) => [
+            styles.phonePrimaryPill,
+            ((releases.length === 0 && !isContentOffline) || resolvingRelease !== null) && {
+              opacity: 0.5,
+            },
+            pressed && { opacity: 0.85, transform: [{ scale: 0.98 }] },
+          ]}>
+          <Ionicons
+            name={
+              resolvingRelease === 'quick_play'
+                ? 'hourglass-outline'
+                : nextEpisodeTarget
+                  ? 'play-skip-forward'
+                  : hasWatchProgress
+                    ? 'play-forward'
+                    : 'play'
+            }
+            size={17}
+            color="#14161a"
+          />
+          <Text numberOfLines={1} style={styles.phonePrimaryPillText}>
+            {primaryLabel}
+          </Text>
+        </Pressable>
+
+        {!isTV ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Watch official trailer"
+            onPress={() => trailerRef.current?.openFullscreen()}
+            style={({ pressed }) => [
+              styles.phoneSecondaryPill,
+              pressed && { opacity: 0.8, transform: [{ scale: 0.97 }] },
+            ]}>
+            <Ionicons name="film-outline" size={17} color={THEME.colors.text} />
+            <Text style={styles.phoneSecondaryPillText}>Trailer</Text>
+          </Pressable>
+        ) : null}
+
+        {!isSeries && preferredPool.length > 0 ? (
+          <Pressable
+            hitSlop={4}
+            accessibilityRole="button"
+            accessibilityLabel="Download movie offline"
+            onPress={() => void handleInitiateDownload(preferredPool[0])}
+            style={({ pressed }) => [
+              styles.phoneCircleCta,
+              pressed && { opacity: 0.78, transform: [{ scale: 0.95 }] },
+            ]}>
+            <Ionicons name="download-outline" size={20} color={THEME.colors.text} />
+          </Pressable>
+        ) : (
+          <Pressable
+            hitSlop={4}
+            disabled={releases.length === 0}
+            accessibilityRole="button"
+            accessibilityLabel="Playback options"
+            onPress={() => {
+              setSelectedEpisode('all');
+              setOptionsModalVisible(true);
+            }}
+            style={({ pressed }) => [
+              styles.phoneCircleCta,
+              releases.length === 0 && { opacity: 0.45 },
+              pressed && { opacity: 0.78, transform: [{ scale: 0.95 }] },
+            ]}>
+            <Ionicons name="options-outline" size={20} color={THEME.colors.text} />
+          </Pressable>
+        )}
+      </View>
+
+      {resumeFraction > 0 && !nextEpisodeTarget ? (
+        <View style={styles.phoneResumeProgressWrap}>
+          <ScaleProgressBar
+            progress={resumeFraction}
+            height={3}
+            fillColor={THEME.colors.primary}
+            trackColor="rgba(237, 233, 223, 0.16)"
+            animated={false}
+          />
+        </View>
+      ) : null}
+
+      {resolvingBanner}
+    </View>
   );
 
-  const showEpisodeSection = isSeries && seasonOptions.length > 0;
-  const virtualizedEpisodes =
-    showEpisodeSection && !loadingReleases ? availableEpisodes : [];
+  const showEpisodeSection =
+    isSeries &&
+    (availableSeasons.seasons.length > 0 ||
+      availableEpisodeItems.length > 0 ||
+      availableSeasons.hasPacks);
+  const virtualizedEpisodes = showEpisodeSection && !loadingReleases ? availableEpisodeItems : [];
 
   const renderEpisodeRow = useCallback(
-    ({ item: ep }: { item: number }) => {
-      const seasonNum = typeof selectedSeason === 'number' ? selectedSeason : undefined;
-      const epProg = getProgress(mediaId, seasonNum, ep);
+    ({ item }: { item: EpisodeItemEntry }) => {
+      const seasonNum =
+        item.season ?? (typeof selectedSeason === 'number' ? selectedSeason : undefined);
+      const epProg = getProgress(mediaId, seasonNum, item.episode);
       const epReleases = releases.filter(
         (r) =>
-          r.episode === ep &&
+          r.episode === item.episode &&
           (seasonNum === undefined || r.season === undefined || r.season === seasonNum)
       );
-      const qualitiesText = Array.from(new Set(epReleases.map((r) => r.quality)))
+      const qualitiesText = Array.from(
+        new Set(
+          epReleases.map((r) => r.quality.replace(/\s*(?:FHD|UHD|HD)\b/gi, '').trim())
+        )
+      )
         .slice(0, 3)
         .join(' · ');
       const offlineItem = findMatchingOfflineDownload(downloads, {
@@ -1159,12 +1719,12 @@ export default function DetailsScreen() {
         title: paramTitle || details?.title,
         mediaType: 'series',
         season: seasonNum,
-        episode: ep,
+        episode: item.episode,
       });
       const activeDownload = downloads.find(
         (d) =>
           d.mediaId === mediaId &&
-          d.episode === ep &&
+          d.episode === item.episode &&
           (seasonNum === undefined || d.season === seasonNum) &&
           (d.status === 'downloading' || d.status === 'queued')
       );
@@ -1172,8 +1732,9 @@ export default function DetailsScreen() {
       return (
         <View style={[styles.episodeItemPad, { paddingHorizontal: horizontalPadding }]}>
           <EpisodeRow
-            ep={ep}
+            ep={item.episode}
             seasonNum={seasonNum}
+            showSeasonTag={selectedSeason === 'all' && availableSeasons.seasons.length > 1}
             qualitiesText={qualitiesText}
             sourceCount={epReleases.length}
             isWatched={Boolean(epProg?.completed)}
@@ -1192,6 +1753,7 @@ export default function DetailsScreen() {
     },
     [
       selectedSeason,
+      availableSeasons.seasons.length,
       getProgress,
       watchHistory,
       mediaId,
@@ -1210,9 +1772,19 @@ export default function DetailsScreen() {
   );
 
   const episodeKeyExtractor = useCallback(
-    (ep: number) => `ep_${typeof selectedSeason === 'number' ? selectedSeason : 'all'}_${ep}`,
-    [selectedSeason]
+    (item: EpisodeItemEntry) => `ep_${item.season ?? 'all'}_${item.episode}`,
+    []
   );
+
+  const moviePreviewReleases = useMemo(
+    () => (!isSeries ? sortedFilteredReleases.slice(0, 4) : []),
+    [isSeries, sortedFilteredReleases]
+  );
+
+  const genreChips = useMemo(() => {
+    const raw = details?.genres || [];
+    return raw.filter((g) => g && g.length <= 18).slice(0, 3);
+  }, [details?.genres]);
 
   const listHeader = useMemo(
     () => (
@@ -1221,26 +1793,41 @@ export default function DetailsScreen() {
           <View style={{ position: 'relative' }}>
             <TrailerPlayer
               ref={trailerRef}
-              title={cleanDisplayTitle(details?.title || paramTitle)}
+              title={displayTitle}
               year={paramYear || details?.year}
-              posterUrl={poster}
-              backdropUrl={backdrop}
+              backdropUrl={heroImageCandidates[0]}
+              posterUrl={heroImageCandidates[1]}
+              fallbackUrls={heroImageCandidates.slice(2)}
+              resetKey={mediaId}
               height={bannerHeight}
               width={screenWidth}
               borderRadius={0}
               isActive={isFocused}
-              autoPlayDelay={500}
-              showSoundToggle={true}
+              autoPlayInline={false}
+              showSoundToggle={false}
+              showFullscreenToggle={false}
             />
+            <View pointerEvents="none" style={styles.bannerFadeTop}>
+              <Svg width="100%" height="100%">
+                <Defs>
+                  <LinearGradient id={`heroTop_${heroGradientUid}`} x1="0" y1="0" x2="0" y2="1">
+                    <Stop offset="0%" stopColor={THEME.colors.background} stopOpacity="0.62" />
+                    <Stop offset="100%" stopColor={THEME.colors.background} stopOpacity="0" />
+                  </LinearGradient>
+                </Defs>
+                <Rect x="0" y="0" width="100%" height="100%" fill={`url(#heroTop_${heroGradientUid})`} />
+              </Svg>
+            </View>
             <View pointerEvents="none" style={styles.bannerFadeBottom}>
               <Svg width="100%" height="100%">
                 <Defs>
-                  <LinearGradient id="detailsFade" x1="0" y1="0" x2="0" y2="1">
+                  <LinearGradient id={`heroBot_${heroGradientUid}`} x1="0" y1="0" x2="0" y2="1">
                     <Stop offset="0%" stopColor={THEME.colors.background} stopOpacity="0" />
+                    <Stop offset="65%" stopColor={THEME.colors.background} stopOpacity="0.65" />
                     <Stop offset="100%" stopColor={THEME.colors.background} stopOpacity="1" />
                   </LinearGradient>
                 </Defs>
-                <Rect x="0" y="0" width="100%" height="100%" fill="url(#detailsFade)" />
+                <Rect x="0" y="0" width="100%" height="100%" fill={`url(#heroBot_${heroGradientUid})`} />
               </Svg>
             </View>
           </View>
@@ -1255,26 +1842,34 @@ export default function DetailsScreen() {
           <View style={isWide ? styles.wideHeroRow : undefined}>
             {isWide ? (
               <View style={styles.widePosterStage}>
-                {poster && !artFailed ? (
+                {activeWidePoster ? (
                   <>
                     <Image
-                      source={{ uri: poster }}
+                      source={{ uri: activeWidePoster }}
                       resizeMode="cover"
                       resizeMethod="resize"
                       fadeDuration={Platform.OS === 'android' ? 0 : undefined}
-                      style={[StyleSheet.absoluteFill, { opacity: 0.14 }]}
+                      style={[StyleSheet.absoluteFill, { opacity: 0.16 }]}
                       accessible={false}
-                      onError={() => setArtFailed(true)}
+                      onError={() =>
+                        setFailedPosterUris((prev) =>
+                          prev[activeWidePoster] ? prev : { ...prev, [activeWidePoster]: true }
+                        )
+                      }
                     />
                     <View style={styles.ambientScrim} />
                     <Image
-                      source={{ uri: poster }}
+                      source={{ uri: activeWidePoster }}
                       resizeMode="contain"
                       resizeMethod="resize"
                       fadeDuration={Platform.OS === 'android' ? 0 : undefined}
                       style={styles.widePosterImg}
                       accessible={false}
-                      onError={() => setArtFailed(true)}
+                      onError={() =>
+                        setFailedPosterUris((prev) =>
+                          prev[activeWidePoster] ? prev : { ...prev, [activeWidePoster]: true }
+                        )
+                      }
                     />
                   </>
                 ) : (
@@ -1284,19 +1879,41 @@ export default function DetailsScreen() {
             ) : null}
 
             <View style={isWide ? styles.wideHeroCopy : styles.phoneHeroCopy}>
-              <View style={styles.metaHeaderRow}>
+              <View style={styles.metaPillsRow}>
                 {details?.imdbRating ? (
-                  <Text style={styles.metaTextHighlight}>
-                    ★ {Number(details.imdbRating).toFixed(1)}
-                  </Text>
+                  <View style={styles.ratingGlassPill}>
+                    <Ionicons name="star" size={12} color={THEME.colors.primary} />
+                    <Text style={styles.ratingPillText}>
+                      {Number(details.imdbRating).toFixed(1)}
+                    </Text>
+                  </View>
                 ) : null}
+
+                <View style={styles.metaGlassPill}>
+                  <Text style={styles.metaGlassText}>{isSeries ? 'Series' : 'Movie'}</Text>
+                </View>
+
                 {paramYear || details?.year ? (
-                  <Text style={styles.metaText}>{paramYear || details?.year}</Text>
+                  <View style={styles.metaGlassPill}>
+                    <Text style={styles.metaGlassText}>{paramYear || details?.year}</Text>
+                  </View>
                 ) : null}
-                {details?.duration ? <Text style={styles.metaText}>{details.duration}</Text> : null}
-                <Text style={styles.metaText}>{isSeries ? 'Series' : 'Movie'}</Text>
+
+                {details?.duration ? (
+                  <View style={styles.metaGlassPill}>
+                    <Text style={styles.metaGlassText}>{details.duration}</Text>
+                  </View>
+                ) : null}
+
+                {genreChips.map((genre) => (
+                  <View key={genre} style={styles.metaGlassPill}>
+                    <Text style={styles.metaGlassText}>{genre}</Text>
+                  </View>
+                ))}
+
                 {isContentOffline ? (
                   <View style={styles.offlineBadge}>
+                    <Ionicons name="checkmark-circle" size={12} color={THEME.colors.success} />
                     <Text style={styles.offlineText}>Offline</Text>
                   </View>
                 ) : null}
@@ -1304,130 +1921,239 @@ export default function DetailsScreen() {
 
               <FrostHeading
                 serif
-                size={isWide ? 34 : 26}
-                lineHeight={isWide ? 40 : 32}
+                size={isWide ? 36 : 28}
+                lineHeight={isWide ? 42 : 34}
                 numberOfLines={2}>
                 {displayTitle}
               </FrostHeading>
 
-              {details?.description ? (
+              {actionButtons}
+
+              {currentSelection ? (
                 <Pressable
                   focusable
                   accessibilityRole="button"
-                  accessibilityLabel={synopsisExpanded ? 'Collapse overview' : 'Expand overview'}
-                  onFocus={() => setSynopsisFocused(true)}
-                  onBlur={() => setSynopsisFocused(false)}
-                  onPress={() => setSynopsisExpanded((p) => !p)}
-                  style={[styles.overviewWrap, synopsisFocused && styles.overviewFocused]}>
-                  <Text numberOfLines={synopsisExpanded ? undefined : 3} style={styles.synopsisText}>
-                    {details.description}
+                  accessibilityLabel="Change playback source"
+                  onPress={() => {
+                    setSelectedEpisode('all');
+                    setOptionsModalVisible(true);
+                  }}
+                  style={({ pressed }) => [
+                    styles.sourceStrip,
+                    pressed && { opacity: 0.85 },
+                  ]}>
+                  <View style={styles.sourceQualityTag}>
+                    <Text style={styles.sourceQualityText}>{currentSelection.quality}</Text>
+                  </View>
+                  <Text numberOfLines={1} style={styles.sourceSummaryText}>
+                    {[
+                      currentSelectionTags?.edition,
+                      currentSelectionTags?.codec,
+                      currentSelectionTags?.audio,
+                      currentSelectionTags?.language,
+                      currentSelection.size,
+                      `${releases.length} print${releases.length === 1 ? '' : 's'}`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </Text>
-                  <Text style={styles.moreLink}>{synopsisExpanded ? 'Less' : 'More overview ›'}</Text>
+                  <View style={styles.sourceChangeAction}>
+                    <Text style={styles.sourceChangeText}>Switch</Text>
+                    <Ionicons name="chevron-forward" size={14} color={THEME.colors.textSecondary} />
+                  </View>
                 </Pressable>
               ) : null}
 
-              {details?.director || details?.stars || dubsText ? (
-                <LuminousGlassCard tone="tile" style={styles.creditsBox}>
-                  {details?.director ? (
-                    <Text numberOfLines={1} style={styles.creditLine}>
-                      <Text style={styles.creditKey}>Director  </Text>
-                      {details.director}
+              {details?.description ? (
+                <View style={styles.sectionBlock}>
+                  <RuledEyebrow label="Synopsis" />
+                  <Pressable
+                    focusable
+                    accessibilityRole="button"
+                    accessibilityLabel={synopsisExpanded ? 'Collapse overview' : 'Expand overview'}
+                    onFocus={() => setSynopsisFocused(true)}
+                    onBlur={() => setSynopsisFocused(false)}
+                    onPress={() => setSynopsisExpanded((p) => !p)}
+                    style={[styles.overviewWrap, synopsisFocused && styles.overviewFocused]}>
+                    <Text numberOfLines={synopsisExpanded ? undefined : 3} style={styles.synopsisText}>
+                      {details.description}
                     </Text>
-                  ) : null}
-                  {details?.stars ? (
-                    <Text numberOfLines={1} style={styles.creditLine}>
-                      <Text style={styles.creditKey}>Stars  </Text>
-                      {details.stars}
-                    </Text>
-                  ) : null}
-                  {dubsText ? (
-                    <Text numberOfLines={1} style={styles.creditLine}>
-                      <Text style={styles.creditKey}>Audio  </Text>
-                      {dubsText}
-                    </Text>
-                  ) : null}
-                </LuminousGlassCard>
+                    <Text style={styles.moreLink}>{synopsisExpanded ? 'Less' : 'Read more ›'}</Text>
+                  </Pressable>
+                </View>
               ) : null}
-
-              {actionButtons}
             </View>
           </View>
 
-          {currentSelection ? (
-            <LuminousGlassCard tone="tile" style={styles.currentSelectionBar}>
-              <View style={styles.currentSelectionText}>
-                <Text style={styles.currentSelectionEyebrow}>Current playback source</Text>
-                <Text numberOfLines={1} style={styles.currentSelectionTitle}>
-                  {(() => {
-                    const parsed = parseReleaseTags(
-                      currentSelection.releaseName || currentSelection.filename,
-                      { audioLanguage: currentSelection.audioLanguage, size: currentSelection.size }
+          {displayedCredits.length > 0 || dubsText ? (
+            <View style={styles.sectionBlock}>
+              <RuledEyebrow
+                label="Cast & Crew"
+                actionLabel={
+                  displayedCredits.length > 0 ? `${displayedCredits.length} people` : undefined
+                }
+              />
+
+              {displayedCredits.length > 0 ? (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  style={{ marginHorizontal: -horizontalPadding }}
+                  contentContainerStyle={[
+                    styles.castRow,
+                    { paddingHorizontal: horizontalPadding },
+                  ]}>
+                  {displayedCredits.map((person) => {
+                    const photoKey = `${person.role}_${person.name}`;
+                    const photoUri = person.photoUrl;
+                    const showPhoto = Boolean(photoUri && !failedCastPhotos[photoKey]);
+                    return (
+                      <View key={photoKey} style={styles.castChipCard}>
+                        <View
+                          style={[
+                            styles.castAvatar,
+                            person.role !== 'Cast' && styles.directorAvatarRing,
+                          ]}>
+                          {showPhoto ? (
+                            <Image
+                              source={{ uri: photoUri, headers: CAST_IMAGE_HEADERS }}
+                              style={styles.castPhoto}
+                              resizeMode="cover"
+                              resizeMethod="resize"
+                              onError={() =>
+                                setFailedCastPhotos((prev) =>
+                                  prev[photoKey] ? prev : { ...prev, [photoKey]: true }
+                                )
+                              }
+                            />
+                          ) : (
+                            <Text style={styles.castInitials}>{getInitials(person.name)}</Text>
+                          )}
+                        </View>
+                        <Text numberOfLines={2} style={styles.castName}>
+                          {person.name}
+                        </Text>
+                        {person.role !== 'Cast' ? (
+                          <Text numberOfLines={1} style={styles.castRoleBadge}>
+                            {person.role}
+                          </Text>
+                        ) : null}
+                      </View>
                     );
-                    return [
-                      currentSelection.quality,
-                      parsed.edition,
-                      parsed.language || preferredLanguage,
-                      currentSelection.size,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ');
-                  })()}
-                </Text>
-              </View>
-              <GlowingCapsule
-                size="sm"
-                variant="ghost"
-                label="Change"
-                onPress={() => {
+                  })}
+                </ScrollView>
+              ) : null}
+
+              {dubsText ? (
+                <View style={styles.crewMetaStrip}>
+                  <Text numberOfLines={1} style={styles.crewLine}>
+                    <Text style={styles.crewKey}>Audio · </Text>
+                    {dubsText}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+
+          {!isSeries && !loadingReleases && moviePreviewReleases.length > 0 ? (
+            <View style={styles.sectionBlock}>
+              <RuledEyebrow
+                label="Available Prints & Streams"
+                actionLabel={
+                  sortedFilteredReleases.length > 4
+                    ? `All ${sortedFilteredReleases.length}`
+                    : 'Filter'
+                }
+                onActionPress={() => {
                   setSelectedEpisode('all');
                   setOptionsModalVisible(true);
                 }}
               />
-            </LuminousGlassCard>
+              <View style={styles.releasesList}>
+                {moviePreviewReleases.map((rel, idx) => renderReleaseItem(rel, idx))}
+              </View>
+            </View>
           ) : null}
 
           {showEpisodeSection ? (
             <View style={styles.releasesSection}>
               <View style={styles.seriesTop}>
                 <RuledEyebrow label="Seasons & Episodes" style={{ flex: 1 }} />
-                <GlowingCapsule
-                  size="sm"
-                  variant="active"
-                  icon="cloud-download-outline"
-                  label={`Download Season ${
-                    typeof selectedSeason === 'number'
-                      ? selectedSeason
-                      : availableSeasons.seasons[0] || 1
-                  }`}
-                  onPress={() => {
-                    const sNum =
+                {availableSeasons.seasons.length > 0 ? (
+                  <Pressable
+                    focusable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Download Season ${
                       typeof selectedSeason === 'number'
                         ? selectedSeason
-                        : availableSeasons.seasons[0] || 1;
-                    setSeasonToDownload(sNum);
-                    setSeasonDownloadModalVisible(true);
-                  }}
-                />
+                        : availableSeasons.seasons[0] || 1
+                    }`}
+                    onPress={() => {
+                      const sNum =
+                        typeof selectedSeason === 'number'
+                          ? selectedSeason
+                          : availableSeasons.seasons[0] || 1;
+                      setSeasonToDownload(sNum);
+                      setSeasonDownloadModalVisible(true);
+                    }}
+                    style={({ pressed }) => [
+                      styles.seasonDlPill,
+                      pressed && { opacity: 0.8 },
+                    ]}>
+                    <Ionicons
+                      name="cloud-download-outline"
+                      size={15}
+                      color={THEME.colors.primary}
+                    />
+                    <Text style={styles.seasonDlPillText}>
+                      Season{' '}
+                      {typeof selectedSeason === 'number'
+                        ? selectedSeason
+                        : availableSeasons.seasons[0] || 1}
+                    </Text>
+                  </Pressable>
+                ) : null}
               </View>
 
-              <FlatList
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                data={seasonOptions}
-                keyExtractor={(item) => `s_${item.id}`}
-                contentContainerStyle={styles.pillsRow}
-                renderItem={({ item }) => (
-                  <GlowingCapsule
-                    size="sm"
-                    label={item.label}
-                    active={selectedSeason === item.id}
-                    onPress={() => {
-                      setSelectedSeason(item.id);
-                      setSelectedEpisode('all');
-                    }}
-                  />
-                )}
-              />
+              {seasonOptions.length > 0 ? (
+                <FlatList
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  data={seasonOptions}
+                  keyExtractor={(item) => `s_${item.id}`}
+                  style={{ marginHorizontal: -horizontalPadding }}
+                  contentContainerStyle={[
+                    styles.pillsRow,
+                    { paddingHorizontal: horizontalPadding },
+                  ]}
+                  renderItem={({ item }) => {
+                    const active = selectedSeason === item.id;
+                    return (
+                      <Pressable
+                        focusable
+                        accessibilityRole="tab"
+                        accessibilityState={{ selected: active }}
+                        onPress={() => {
+                          setSelectedSeason(item.id);
+                          setSelectedEpisode('all');
+                        }}
+                        style={({ pressed }) => [
+                          styles.seasonPill,
+                          active && styles.seasonPillActive,
+                          pressed && { opacity: 0.8 },
+                        ]}>
+                        <Text
+                          style={[
+                            styles.seasonPillText,
+                            active && styles.seasonPillTextActive,
+                          ]}>
+                          {item.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  }}
+                />
+              ) : null}
 
               {loadingReleases ? (
                 <View style={styles.loadingWrap}>
@@ -1448,34 +2174,44 @@ export default function DetailsScreen() {
     [
       isWide,
       details,
-      paramTitle,
       paramYear,
-      poster,
-      backdrop,
+      heroImageCandidates,
+      activeWidePoster,
+      heroGradientUid,
+      mediaId,
+      bannerHeight,
       screenWidth,
       isFocused,
       horizontalPadding,
-      artFailed,
-      provider,
       isSeries,
+      genreChips,
       isContentOffline,
       displayTitle,
-      synopsisExpanded,
-      synopsisFocused,
-      dubsText,
       actionButtons,
       currentSelection,
+      currentSelectionTags,
       preferredLanguage,
-      showEpisodeSection,
-      selectedSeason,
-      availableSeasons.seasons,
-      seasonOptions,
+      releases.length,
+      synopsisExpanded,
+      synopsisFocused,
+      displayedCredits,
+      failedCastPhotos,
+      dubsText,
       loadingReleases,
+      moviePreviewReleases,
+      sortedFilteredReleases.length,
+      renderReleaseItem,
+      showEpisodeSection,
+      availableSeasons.seasons,
+      selectedSeason,
+      seasonOptions,
     ]
   );
 
   const listEmpty = useMemo(() => {
-    if (!showEpisodeSection || loadingReleases || availableEpisodes.length > 0) return undefined;
+    if (!showEpisodeSection || loadingReleases || availableEpisodeItems.length > 0) {
+      return undefined;
+    }
     return (
       <View style={[styles.noReleases, { paddingHorizontal: horizontalPadding }]}>
         <Text style={styles.noReleasesText}>
@@ -1491,7 +2227,7 @@ export default function DetailsScreen() {
         />
       </View>
     );
-  }, [showEpisodeSection, loadingReleases, availableEpisodes.length, horizontalPadding]);
+  }, [showEpisodeSection, loadingReleases, availableEpisodeItems.length, horizontalPadding]);
 
   const releaseKeyExtractor = useCallback(
     (rel: Release, index: number) =>
@@ -1500,157 +2236,70 @@ export default function DetailsScreen() {
   );
 
   const renderReleaseCard = useCallback(
-    ({ item: rel }: { item: Release }) => {
-      const isResolving = resolvingRelease === rel.filename;
-      const isDual = /dual|hindi/i.test(rel.filename);
-      const existingDownload = getExistingDownloadForRelease(rel);
-      const isCurrentPick =
-        currentSelection &&
-        (currentSelection.filename === rel.filename ||
-          (currentSelection.releaseName &&
-            currentSelection.releaseName === rel.releaseName));
-
-      return (
-        <LuminousGlassCard
-          tone="tile"
-          glintBorder={Boolean(isCurrentPick)}
-          style={styles.releaseCard}>
-          <View style={styles.releaseTop}>
-            <View style={styles.releaseBadges}>
-              {isCurrentPick ? (
-                <View style={styles.preferredTag}>
-                  <Text style={styles.preferredTagText}>Recommended</Text>
-                </View>
-              ) : null}
-              <QualityBadge quality={rel.quality} isDualAudio={isDual} />
-              {rel.season !== undefined && rel.episode !== undefined ? (
-                <Text style={styles.epBadgeText}>
-                  S{rel.season}·E{rel.episode}
-                </Text>
-              ) : null}
-            </View>
-            {rel.size ? <Text style={styles.releaseSize}>{rel.size}</Text> : null}
-          </View>
-
-          <ReleaseBadgeRow
-            releaseName={rel.releaseName || rel.filename}
-            audioLanguage={rel.audioLanguage}
-            size={rel.size}
-            maxTags={5}
-            excludeResolutions
-            excludeSize
-          />
-
-          <Text numberOfLines={2} style={styles.releaseFilename}>
-            {rel.filename}
-          </Text>
-
-          <View style={styles.releaseBottom}>
-            <Text style={styles.mirrorCount}>
-              {rel.mirrors.length} mirror{rel.mirrors.length > 1 ? 's' : ''}
-            </Text>
-
-            <View style={styles.releaseActionsRow}>
-              {existingDownload ? (
-                existingDownload.status === 'completed' ? (
-                  <GlowingCapsule
-                    size="sm"
-                    icon="checkmark-circle"
-                    label="Offline"
-                    onPress={() => {
-                      const epProg =
-                        rel.season !== undefined && rel.episode !== undefined
-                          ? getProgress(mediaId, rel.season, rel.episode)
-                          : currentActiveProgress;
-                      setOptionsModalVisible(false);
-                      setSelectedEpisode('all');
-                      downloaderService.playOffline(
-                        existingDownload,
-                        epProg?.completed ? 0 : epProg?.positionSeconds || 0
-                      );
-                    }}
-                  />
-                ) : existingDownload.status === 'downloading' ? (
-                  <LiveDownloadProgressCapsule
-                    downloadId={existingDownload.id}
-                    fallbackPercent={existingDownload.progressPercent || 0}
-                    onPress={() => {
-                      setOptionsModalVisible(false);
-                      setSelectedEpisode('all');
-                      router.push('/(tabs)/downloads');
-                    }}
-                  />
-                ) : (
-                  <GlowingCapsule
-                    size="sm"
-                    icon="refresh"
-                    label="Retry"
-                    onPress={() => handleInitiateDownload(rel)}
-                  />
-                )
-              ) : (
-                <GlowingCapsule
-                  size="sm"
-                  icon="download-outline"
-                  label="Save"
-                  onPress={() => handleInitiateDownload(rel)}
-                />
-              )}
-
-              <GlowingCapsule
-                size="sm"
-                variant="primary"
-                icon={isResolving ? undefined : 'play'}
-                label={isResolving ? 'Loading...' : 'Play'}
-                disabled={resolvingRelease !== null}
-                onPress={() => handlePlayRelease(rel)}
-              />
-            </View>
-          </View>
-        </LuminousGlassCard>
-      );
-    },
-    [
-      resolvingRelease,
-      getExistingDownloadForRelease,
-      currentSelection,
-      getProgress,
-      mediaId,
-      currentActiveProgress,
-      router,
-      handleInitiateDownload,
-      handlePlayRelease,
-    ]
+    ({ item: rel, index }: { item: Release; index: number }) => renderReleaseItem(rel, index),
+    [renderReleaseItem]
   );
 
   return (
     <View style={styles.container}>
       {!isWide ? (
         <View style={[styles.floatingBar, { top: insets.top + 8, paddingHorizontal: horizontalPadding }]}>
-          <GlowingCapsule
-            size="md"
-            icon="arrow-back"
-            onPress={() => router.back()}
+          <Pressable
+            hitSlop={6}
+            accessibilityRole="button"
             accessibilityLabel="Back"
-            style={styles.floatingCapsuleBg}
-          />
-          <GlowingCapsule
-            size="md"
-            variant={isFav ? 'active' : 'default'}
-            icon={isFav ? 'bookmark' : 'bookmark-outline'}
-            label={isFav ? 'Saved' : 'Save'}
-            onPress={() =>
-              toggleFavorite({
-                mediaId,
-                provider,
-                title: paramTitle || details?.title || '',
-                mediaType: isSeries ? 'series' : 'movie',
-                posterUrl: poster,
-                year: paramYear,
-              })
-            }
-            style={styles.floatingCapsuleBg}
-          />
+            onPress={() => router.back()}
+            style={({ pressed }) => [
+              styles.floatingCircleBtn,
+              pressed && { opacity: 0.78, transform: [{ scale: 0.94 }] },
+            ]}>
+            <Ionicons name="arrow-back" size={20} color={THEME.colors.text} />
+          </Pressable>
+
+          <View style={styles.floatingRightGroup}>
+            <Pressable
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={isFav ? 'Remove from watchlist' : 'Add to watchlist'}
+              onPress={() =>
+                toggleFavorite({
+                  mediaId,
+                  provider,
+                  title: paramTitle || details?.title || '',
+                  mediaType: isSeries ? 'series' : 'movie',
+                  posterUrl: poster,
+                  year: paramYear,
+                })
+              }
+              style={({ pressed }) => [
+                styles.floatingCircleBtn,
+                isFav && styles.floatingCircleSaved,
+                pressed && { opacity: 0.78, transform: [{ scale: 0.94 }] },
+              ]}>
+              <Ionicons
+                name={isFav ? 'bookmark' : 'bookmark-outline'}
+                size={19}
+                color={isFav ? THEME.colors.primary : THEME.colors.text}
+              />
+            </Pressable>
+
+            <Pressable
+              hitSlop={6}
+              disabled={releases.length === 0}
+              accessibilityRole="button"
+              accessibilityLabel="All streams and formats"
+              onPress={() => {
+                setSelectedEpisode('all');
+                setOptionsModalVisible(true);
+              }}
+              style={({ pressed }) => [
+                styles.floatingCircleBtn,
+                releases.length === 0 && { opacity: 0.45 },
+                pressed && { opacity: 0.78, transform: [{ scale: 0.94 }] },
+              ]}>
+              <Ionicons name="ellipsis-vertical" size={18} color={THEME.colors.text} />
+            </Pressable>
+          </View>
         </View>
       ) : (
         <View
@@ -1691,7 +2340,10 @@ export default function DetailsScreen() {
         ListHeaderComponent={listHeader}
         ListEmptyComponent={listEmpty}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: Math.max(insets.bottom + 28, 40) },
+        ]}
         initialNumToRender={10}
         maxToRenderPerBatch={8}
         windowSize={5}
@@ -1843,36 +2495,58 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
     zIndex: 20,
   },
-  floatingCapsuleBg: {
-    backgroundColor: THEME.colors.scrimSoft,
+  floatingRightGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  floatingCircleBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(17, 20, 26, 0.82)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+  },
+  floatingCircleSaved: {
+    backgroundColor: 'rgba(246, 199, 82, 0.2)',
+    borderColor: 'rgba(246, 199, 82, 0.45)',
   },
   wideTopBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingBottom: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: THEME.colors.borderSubtle,
   },
   scrollContent: {
-    paddingBottom: 38,
+    paddingBottom: 40,
+  },
+  bannerFadeTop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 88,
   },
   bannerFadeBottom: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    height: 70,
+    height: 132,
   },
   contentBody: {
     paddingTop: 14,
-    gap: 14,
+    gap: 18,
   },
   contentBodyPhone: {
-    marginTop: -12,
+    marginTop: -6,
     paddingTop: 0,
   },
   wideHeroRow: {
@@ -1882,20 +2556,20 @@ const styles = StyleSheet.create({
   },
   wideHeroCopy: {
     flex: 1.35,
-    gap: 10,
+    gap: 12,
     justifyContent: 'center',
   },
   phoneHeroCopy: {
-    gap: 10,
+    gap: 12,
   },
   widePosterStage: {
     flex: 0.9,
-    minHeight: 270,
-    maxHeight: 330,
-    backgroundColor: THEME.colors.tile,
-    borderRadius: THEME.borderRadius.sm,
+    minHeight: 290,
+    maxHeight: 360,
+    backgroundColor: '#13161c',
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: THEME.colors.borderSubtle,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -1903,61 +2577,71 @@ const styles = StyleSheet.create({
   },
   ambientScrim: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(23, 26, 32, 0.48)',
+    backgroundColor: 'rgba(23, 26, 32, 0.5)',
   },
   widePosterImg: {
     height: '88%',
     aspectRatio: 2 / 3,
-    borderRadius: 6,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: THEME.colors.border,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
   },
-  metaHeaderRow: {
+  metaPillsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 7,
   },
-  metaTextHighlight: {
+  ratingGlassPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: THEME.borderRadius.full,
+    backgroundColor: 'rgba(246, 199, 82, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(246, 199, 82, 0.28)',
+  },
+  ratingPillText: {
     color: THEME.colors.primary,
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 12.5,
+    fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
-  metaText: {
+  metaGlassPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: THEME.borderRadius.full,
+    backgroundColor: 'rgba(255, 255, 255, 0.07)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  metaGlassText: {
     color: THEME.colors.textSecondary,
-    fontSize: 13,
+    fontSize: 12,
+    fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
   offlineBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: THEME.borderRadius.xs,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: THEME.borderRadius.full,
     backgroundColor: THEME.colors.successMuted,
     borderWidth: 1,
-    borderColor: 'rgba(63, 192, 122, 0.3)',
+    borderColor: 'rgba(63, 192, 122, 0.34)',
   },
   offlineText: {
     color: THEME.colors.success,
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  creditsBox: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    gap: 4,
-  },
-  creditLine: {
-    color: THEME.colors.textSecondary,
-    fontSize: 13,
-  },
-  creditKey: {
-    color: THEME.colors.textMuted,
-    fontWeight: '600',
+    fontSize: 12,
+    fontWeight: '700',
   },
   actionsWrap: {
     gap: 10,
-    marginTop: 4,
+    marginTop: 2,
   },
   primaryCtaRow: {
     flexDirection: 'row',
@@ -1965,16 +2649,76 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 10,
   },
+  primaryBtnWrap: {
+    gap: 6,
+  },
+  phoneCtaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  phonePrimaryPill: {
+    flex: 1,
+    height: 50,
+    borderRadius: 25,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 18,
+    backgroundColor: THEME.colors.primary,
+    shadowColor: THEME.colors.primary,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.28,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  phonePrimaryPillText: {
+    color: '#14161a',
+    fontSize: 15,
+    fontWeight: '800',
+    letterSpacing: -0.1,
+  },
+  phoneSecondaryPill: {
+    height: 50,
+    borderRadius: 25,
+    paddingHorizontal: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  phoneSecondaryPillText: {
+    color: THEME.colors.text,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  phoneCircleCta: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  phoneResumeProgressWrap: {
+    paddingHorizontal: 6,
+  },
   resolvingBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: THEME.borderRadius.sm,
-    backgroundColor: THEME.colors.surface,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
     borderWidth: 1,
-    borderColor: THEME.colors.border,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
   },
   resolvingBannerText: {
     flex: 1,
@@ -1982,14 +2726,66 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '500',
   },
-  primaryBtnWrap: {
-    gap: 6,
+  cancelResolvePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: THEME.borderRadius.full,
+    backgroundColor: THEME.colors.errorMuted,
+  },
+  cancelResolveText: {
+    color: THEME.colors.error,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  sourceStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.055)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  sourceQualityTag: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: 'rgba(246, 199, 82, 0.15)',
+  },
+  sourceQualityText: {
+    color: THEME.colors.primary,
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  sourceSummaryText: {
+    flex: 1,
+    color: THEME.colors.text,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  sourceChangeAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  sourceChangeText: {
+    color: THEME.colors.textSecondary,
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  sectionBlock: {
+    gap: 10,
   },
   overviewWrap: {
     gap: 4,
-    padding: 6,
-    marginHorizontal: -6,
-    borderRadius: 6,
+    padding: 4,
+    marginHorizontal: -4,
+    borderRadius: 10,
     borderWidth: 2,
     borderColor: 'transparent',
   },
@@ -2000,40 +2796,75 @@ const styles = StyleSheet.create({
   synopsisText: {
     color: THEME.colors.textSecondary,
     fontSize: 14,
-    lineHeight: 20,
+    lineHeight: 21,
   },
   moreLink: {
     color: THEME.colors.primary,
     fontSize: 13,
     fontWeight: '600',
   },
-  currentSelectionBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 12,
+  castRow: {
     gap: 12,
+    paddingVertical: 2,
   },
-  currentSelectionText: {
-    flex: 1,
-    gap: 2,
+  castChipCard: {
+    width: 78,
+    alignItems: 'center',
+    gap: 6,
   },
-  currentSelectionEyebrow: {
-    color: THEME.colors.textMuted,
+  castAvatar: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.075)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  directorAvatarRing: {
+    borderWidth: 1.5,
+    borderColor: 'rgba(246, 199, 82, 0.65)',
+  },
+  castPhoto: {
+    width: '100%',
+    height: '100%',
+  },
+  castInitials: {
+    color: THEME.colors.primary,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  castName: {
+    color: THEME.colors.textSecondary,
     fontSize: 11.5,
     fontWeight: '600',
+    textAlign: 'center',
+    lineHeight: 15,
   },
-  currentSelectionTitle: {
-    color: THEME.colors.text,
-    fontSize: 14,
+  castRoleBadge: {
+    color: THEME.colors.primary,
+    fontSize: 10,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  crewMetaStrip: {
+    gap: 4,
+    paddingTop: 2,
+  },
+  crewLine: {
+    color: THEME.colors.textSecondary,
+    fontSize: 13,
+  },
+  crewKey: {
+    color: THEME.colors.textMuted,
     fontWeight: '600',
   },
   releasesSection: {
     gap: 12,
-    marginTop: 4,
-  },
-  pillsRow: {
-    gap: 8,
+    marginTop: 2,
+    marginBottom: 14,
   },
   seriesTop: {
     flexDirection: 'row',
@@ -2041,21 +2872,68 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
-  episodeItemPad: {
-    marginBottom: 8,
-  },
-  episodeRowWrap: {
+  seasonDlPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 58,
-    backgroundColor: THEME.colors.tile,
-    borderRadius: 6,
-    borderWidth: 2,
-    borderColor: THEME.colors.borderSubtle,
+    gap: 6,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: THEME.borderRadius.full,
+    backgroundColor: 'rgba(246, 199, 82, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(246, 199, 82, 0.34)',
+  },
+  seasonDlPillText: {
+    color: THEME.colors.primary,
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  pillsRow: {
+    gap: 8,
+  },
+  seasonPill: {
+    height: 36,
+    paddingHorizontal: 16,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.07)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  seasonPillActive: {
+    backgroundColor: THEME.colors.primary,
+    borderColor: THEME.colors.primary,
+  },
+  seasonPillText: {
+    color: THEME.colors.textSecondary,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  seasonPillTextActive: {
+    color: '#14161a',
+    fontWeight: '700',
+  },
+  episodeItemPad: {
+    marginBottom: 10,
+  },
+  episodeCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 68,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.045)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
     overflow: 'hidden',
   },
-  episodeRowWrapFocused: {
+  episodeCardResuming: {
+    borderColor: 'rgba(246, 199, 82, 0.36)',
+    backgroundColor: 'rgba(246, 199, 82, 0.06)',
+  },
+  episodeCardFocused: {
     backgroundColor: THEME.colors.surfaceElevated,
+    borderWidth: 2,
     borderColor: THEME.colors.primary,
   },
   episodeMainBtn: {
@@ -2064,71 +2942,106 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 11,
   },
   episodeMainBtnFocused: {
     backgroundColor: THEME.colors.surfaceElevated,
   },
-  episodeRowActive: {
-    borderLeftWidth: 4,
-    borderLeftColor: THEME.colors.primary,
-  },
-  epActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingRight: 8,
-  },
-  epIconBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 6,
-    borderWidth: 2,
-    borderColor: 'transparent',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(23, 26, 32, 0.5)',
-  },
-  epIconBtnFocused: {
-    borderColor: THEME.colors.primary,
-    backgroundColor: THEME.colors.surface,
-  },
-  epProgressText: {
-    color: THEME.colors.primary,
-    fontSize: 11,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
   epBadgeBox: {
-    minWidth: 46,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 6,
-    paddingHorizontal: 8,
-    borderRadius: 4,
-    backgroundColor: THEME.colors.surface,
+    backgroundColor: 'rgba(255, 255, 255, 0.07)',
+  },
+  epBadgeBoxResuming: {
+    backgroundColor: 'rgba(246, 199, 82, 0.16)',
+  },
+  epBadgeBoxWatched: {
+    backgroundColor: THEME.colors.successMuted,
   },
   epNumberText: {
-    color: THEME.colors.textSecondary,
-    fontSize: 14,
+    color: THEME.colors.text,
+    fontSize: 13.5,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
+  },
+  epNumberResuming: {
+    color: THEME.colors.primary,
+  },
+  epNumberWatched: {
+    color: THEME.colors.success,
   },
   epNumberFocused: {
     color: THEME.colors.primary,
   },
   epInfo: {
     flex: 1,
-    gap: 2,
+    gap: 3,
+  },
+  epTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   epTitle: {
     color: THEME.colors.text,
     fontSize: 15,
     fontWeight: '600',
+    flexShrink: 1,
+  },
+  epStatusWatched: {
+    color: THEME.colors.success,
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  epStatusResume: {
+    color: THEME.colors.primary,
+    fontSize: 11.5,
+    fontWeight: '700',
   },
   epMeta: {
     color: THEME.colors.textMuted,
     fontSize: 12.5,
+  },
+  epActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingRight: 10,
+  },
+  epCircleBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.07)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  epCircleBtnOffline: {
+    backgroundColor: THEME.colors.successMuted,
+    borderColor: 'rgba(63, 192, 122, 0.35)',
+  },
+  epCircleBtnFocused: {
+    borderWidth: 2,
+    borderColor: THEME.colors.primary,
+  },
+  epPlayCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: THEME.colors.primary,
+  },
+  epProgressText: {
+    color: THEME.colors.primary,
+    fontSize: 11,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
   loadingWrap: {
     flexDirection: 'row',
@@ -2161,9 +3074,22 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingBottom: 8,
   },
-  releaseCard: {
-    padding: 13,
+  releaseGlassCard: {
+    padding: 14,
     gap: 8,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.045)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  releaseGlassCardPicked: {
+    borderColor: 'rgba(246, 199, 82, 0.4)',
+    backgroundColor: 'rgba(246, 199, 82, 0.05)',
+  },
+  releaseGlassCardFocused: {
+    backgroundColor: THEME.colors.surfaceElevated,
+    borderWidth: 2,
+    borderColor: THEME.colors.primary,
   },
   releaseTop: {
     flexDirection: 'row',
@@ -2179,13 +3105,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   preferredTag: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: THEME.borderRadius.full,
     backgroundColor: THEME.colors.primary,
   },
   preferredTagText: {
-    color: THEME.colors.background,
+    color: '#14161a',
     fontSize: 10.5,
     fontWeight: '700',
   },
@@ -2203,7 +3129,7 @@ const styles = StyleSheet.create({
   },
   releaseFilename: {
     color: THEME.colors.textSecondary,
-    fontSize: 13,
+    fontSize: 12.5,
     lineHeight: 18,
   },
   releaseBottom: {
@@ -2221,6 +3147,66 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  releaseCircleBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  releaseIconAction: {
+    height: 36,
+    paddingHorizontal: 12,
+    borderRadius: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  releaseIconText: {
+    color: THEME.colors.text,
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  releaseOfflineBadge: {
+    backgroundColor: THEME.colors.successMuted,
+  },
+  releaseOfflineText: {
+    color: THEME.colors.success,
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  releasePlayPill: {
+    height: 36,
+    paddingHorizontal: 16,
+    borderRadius: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: THEME.colors.primary,
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  releasePlayPillFocused: {
+    backgroundColor: '#ffe082',
+    borderWidth: 2.5,
+    borderColor: '#ffffff',
+    transform: [{ scale: 1.07 }],
+  },
+  releaseBtnFocused: {
+    backgroundColor: THEME.colors.surface,
+    borderWidth: 2,
+    borderColor: THEME.colors.primary,
+    transform: [{ scale: 1.07 }],
+  },
+  releasePlayPillText: {
+    color: '#14161a',
+    fontSize: 13,
+    fontWeight: '700',
   },
   noReleases: {
     alignItems: 'center',

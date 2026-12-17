@@ -5,7 +5,7 @@ import {
   PlaybackSource,
   Release,
 } from '@/types';
-import { cleanMovieTitle } from '@/utils';
+import { cleanMovieTitle, isSeriesTitle } from '@/utils';
 import { MediaProvider } from '../base';
 import { fetchHtmlText, resolveMirrorsInParallel } from '../hdhub4u/resolver';
 import { PageHtmlCache } from '../../utils/pageCache';
@@ -27,7 +27,7 @@ export function cleanDudeFilmsTitle(rawTitle: string): string {
     .replace(/^Download\s+/i, '')
     .replace(/\s*~\s*DudeFilms.*$/i, '')
     .replace(
-      /\s+(?:Dual\s*audio|UNCUT|Gujarati\s+(?:Movie|Full\s*Movie|\d{3,4}p|WEB|HD|DVDRip)|Full\s*Movie|Movie\s+(?:WEB|HDTC|HDRip|DVDRip|BluRay)|WEB[- ]?DL|WEBRip|HDRip|HDTC|DVDRip|BluRay|iMAX|ESubs?|\{[^}]+\}).*$/i,
+      /\s+(?:Dual\s*audio|UNCUT|Gujarati\s+(?:Movie|Full\s*Movie|\d{3,4}p|WEB|HD|DVDRip)|Full\s*Movie|Movie\s+(?:WEB|HDTC|HDRip|DVDRip|BluRay)|(?:HQ[- ]?)?DS4K|WEB[- ]?DL|WEBRip|HDRip|HDTC|DVDRip|BluRay|iMAX|ESubs?|\{[^}]+\}).*$/i,
       ''
     )
     .replace(/\s*[-–—|]*\s*(?:480p|720p|1080p|2160p|4k)\b.*$/i, '')
@@ -133,7 +133,7 @@ export function parseDudeFilmsCatalogHtml(html: string, baseDomain: string): Cat
     if (!rawTitle) continue;
 
     const year = rawTitle.match(/\b(19\d\d|20\d\d)\b/)?.[1];
-    const isSeries = /\b(?:season|s\d+|web\s*series|episodes?)\b/i.test(rawTitle);
+    const isSeries = isSeriesTitle(rawTitle);
 
     items.push({
       id: {
@@ -162,7 +162,7 @@ export function parseDudeFilmsDetailsHtml(html: string, postUrl: string): MediaD
 
   const title = cleanDudeFilmsTitle(rawTitle);
   const year = rawTitle.match(/\b(19\d\d|20\d\d)\b/)?.[1];
-  const isSeries = /\b(?:season|s\d+|web\s*series|episodes?)\b/i.test(rawTitle);
+  const isSeries = isSeriesTitle(rawTitle);
 
   const ogImage = root.querySelector('meta[property="og:image"]')?.getAttribute('content');
   const posterUrl = isSupportedPosterUrl(ogImage) ? ogImage : undefined;
@@ -199,11 +199,14 @@ export function parseDudeFilmsDetailsHtml(html: string, postUrl: string): MediaD
     }
   }
 
+  const imdbId = html.match(/imdb\.com\/title\/(tt\d+)/i)?.[1];
+
   return {
     id: {
       provider: 'dudefilms',
       value: postUrl,
     },
+    imdbId,
     title,
     mediaType: isSeries ? 'series' : 'movie',
     year,

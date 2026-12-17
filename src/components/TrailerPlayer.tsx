@@ -1,6 +1,7 @@
 import React, {
   useState,
   useEffect,
+  useMemo,
   useRef,
   useCallback,
   useImperativeHandle,
@@ -40,17 +41,22 @@ export interface TrailerPlayerProps {
   year?: string;
   posterUrl?: string;
   backdropUrl?: string;
+  fallbackUrls?: string[];
+  resetKey?: string;
   height?: number;
   width?: number;
   borderRadius?: number;
   isActive?: boolean;
   autoPlayDelay?: number;
+  autoPlayInline?: boolean;
   showSoundToggle?: boolean;
+  showFullscreenToggle?: boolean;
   style?: StyleProp<ViewStyle>;
   children?: React.ReactNode;
 }
 
 const isTVDevice = Platform.isTV;
+const ANDROID_FADE_DURATION = Platform.OS === 'android' ? 0 : undefined;
 
 export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
   (
@@ -59,12 +65,16 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
       year,
       posterUrl,
       backdropUrl,
+      fallbackUrls,
+      resetKey,
       height = 240,
       width,
       borderRadius = 0,
       isActive = true,
       autoPlayDelay = 800,
+      autoPlayInline = false,
       showSoundToggle = true,
+      showFullscreenToggle = true,
       style,
       children,
     },
@@ -73,47 +83,106 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
     const { width: screenWidth } = useWindowDimensions();
     const resolvedWidth = width ?? screenWidth;
     const [videoId, setVideoId] = useState<string | null>(null);
+    const [isResolvingTrailer, setIsResolvingTrailer] = useState(false);
     const [isTrailerReady, setIsTrailerReady] = useState(false);
     const [isPlaying, setIsPlaying] = useState(false);
     const [isMuted, setIsMuted] = useState(true);
     const [showFullModal, setShowFullModal] = useState(false);
     const [hasError, setHasError] = useState(false);
+    const [failedImageUris, setFailedImageUris] = useState<Record<string, true>>({});
+    const [lastLoadedUri, setLastLoadedUri] = useState<string | undefined>(undefined);
     const [isAppForeground, setIsAppForeground] = useState(AppState.currentState === 'active');
 
     useEffect(() => {
+      setFailedImageUris({});
+      setLastLoadedUri(undefined);
+    }, [resetKey]);
+
+    useEffect(() => {
+      if (!autoPlayInline) return;
       const sub = AppState.addEventListener('change', (nextState) => {
         setIsAppForeground(nextState === 'active');
       });
       return () => sub.remove();
-    }, []);
+    }, [autoPlayInline]);
 
-    const effectiveActive = isActive && isAppForeground && !showFullModal;
+    const effectiveActive = autoPlayInline && isActive && isAppForeground && !showFullModal;
 
     const playerRef = useRef<YoutubeIframeRef | null>(null);
-    const timerRef = useRef<any>(null);
-    const imageSource = backdropUrl || posterUrl;
+    const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const imageCandidates = useMemo(() => {
+      const seen = new Set<string>();
+      const ordered: string[] = [];
+      for (const raw of [backdropUrl, posterUrl, ...(fallbackUrls || [])]) {
+        const trimmed = typeof raw === 'string' ? raw.trim() : '';
+        if (!trimmed || seen.has(trimmed)) continue;
+        seen.add(trimmed);
+        ordered.push(trimmed);
+      }
+      return ordered;
+    }, [backdropUrl, posterUrl, fallbackUrls]);
+    const imageSource = imageCandidates.find((uri) => !failedImageUris[uri]);
+    const markImageFailed = useCallback((uri?: string) => {
+      if (!uri) return;
+      setFailedImageUris((prev) => (prev[uri] ? prev : { ...prev, [uri]: true }));
+    }, []);
+    const handleImageError = useCallback(() => {
+      markImageFailed(imageSource);
+    }, [imageSource, markImageFailed]);
+    const handleImageLoad = useCallback(
+      (uri: string, event: { nativeEvent?: { source?: { width?: number; height?: number } } }) => {
+        const src = event?.nativeEvent?.source;
+        if (src && typeof src.width === 'number' && src.width <= 1) {
+          markImageFailed(uri);
+          return;
+        }
+        setLastLoadedUri(uri);
+      },
+      [markImageFailed]
+    );
+
+    // Avoid blanking an already-loaded poster or hanging indefinitely on a stalled backdrop host
+    useEffect(() => {
+      if (!imageSource || imageSource === lastLoadedUri) return;
+      const hasMoreFallbacks = imageCandidates.some(
+        (uri) => uri !== imageSource && !failedImageUris[uri]
+      );
+      if (!hasMoreFallbacks) return;
+      const stallTimer = setTimeout(() => {
+        markImageFailed(imageSource);
+      }, 3500);
+      return () => clearTimeout(stallTimer);
+    }, [imageSource, lastLoadedUri, imageCandidates, failedImageUris, markImageFailed]);
 
     // 1. Resolve trailer video ID (bypassed on TV to guarantee 60fps performance on FireStick)
     useEffect(() => {
       if (isTVDevice) return;
       let isCancelled = false;
       setVideoId(null);
+      setIsResolvingTrailer(true);
       setIsTrailerReady(false);
       setIsPlaying(false);
       setHasError(false);
 
-      trailerService.getTrailerVideoId(title, year).then((id) => {
-        if (!isCancelled && id) {
-          setVideoId(id);
-        }
-      });
+      trailerService
+        .getTrailerVideoId(title, year)
+        .then((id) => {
+          if (!isCancelled && id) {
+            setVideoId(id);
+          }
+        })
+        .finally(() => {
+          if (!isCancelled) {
+            setIsResolvingTrailer(false);
+          }
+        });
 
       return () => {
         isCancelled = true;
       };
     }, [title, year]);
 
-    // 2. Delayed Autoplay trigger
+    // 2. Delayed inline autoplay trigger (only when autoPlayInline is enabled)
     useEffect(() => {
       if (timerRef.current) clearTimeout(timerRef.current);
 
@@ -174,22 +243,47 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
       [openFullscreen, toggleSound, videoId, hasError]
     );
 
+    const showInlineTrailer = autoPlayInline && !isTVDevice && Boolean(videoId) && !hasError;
+
     return (
       <View style={[styles.container, { width: resolvedWidth, height, borderRadius }, style]}>
-        {/* Background Poster Image (shown before trailer starts or on error) */}
-        {imageSource && (
+        {/* Background Poster/Backdrop Image (keeps prior loaded artwork underneath until upgrade decodes) */}
+        {lastLoadedUri && lastLoadedUri !== imageSource && !(showInlineTrailer && isTrailerReady && isPlaying) ? (
           <Image
+            key={`base_${lastLoadedUri}`}
+            source={{ uri: lastLoadedUri }}
+            style={[styles.backdropImage, styles.visibleImage]}
+            resizeMode="cover"
+            resizeMethod="resize"
+            fadeDuration={ANDROID_FADE_DURATION}
+          />
+        ) : null}
+        {imageSource ? (
+          <Image
+            key={`active_${imageSource}`}
             source={{ uri: imageSource }}
             style={[
               styles.backdropImage,
-              isTrailerReady && isPlaying ? styles.hiddenImage : styles.visibleImage,
+              showInlineTrailer && isTrailerReady && isPlaying
+                ? styles.hiddenImage
+                : lastLoadedUri && lastLoadedUri !== imageSource
+                  ? { opacity: 0.01 }
+                  : styles.visibleImage,
             ]}
             resizeMode="cover"
+            resizeMethod="resize"
+            fadeDuration={ANDROID_FADE_DURATION}
+            onLoad={(e) => handleImageLoad(imageSource, e)}
+            onError={handleImageError}
           />
-        )}
+        ) : !lastLoadedUri ? (
+          <View style={styles.emptyArtworkStage}>
+            <Ionicons name="film-outline" size={44} color={THEME.colors.textMuted} />
+          </View>
+        ) : null}
 
-        {/* Embedded YouTube Player (Only active on mobile/tablet devices, skipped on TV to prevent 1GB RAM starvation) */}
-        {!isTVDevice && videoId && !hasError && (
+        {/* Inline YouTube Player (opt-in via autoPlayInline) */}
+        {showInlineTrailer && videoId && (
           <View
             style={[
               styles.videoContainer,
@@ -225,10 +319,9 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
         {/* Children Content Overlay (e.g. Hero title or screen content) */}
         {children}
 
-        {/* Bottom HUD Controls (Netflix/Apple TV+ style: clean bottom-aligned, no top status bar collision) */}
-        {!isTVDevice && videoId && !hasError && showSoundToggle && (
+        {/* Bottom HUD Controls (only shown when inline playback is active) */}
+        {showInlineTrailer && showSoundToggle && (
           <View style={styles.bottomControls} pointerEvents="box-none">
-            {/* Trailer Playing Indicator Pill (Bottom Left) */}
             {isTrailerReady && isPlaying ? (
               <View style={styles.trailerIndicator}>
                 <View style={styles.livePulseDot} />
@@ -238,20 +331,19 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
               <View />
             )}
 
-            {/* Audio Toggle & Fullscreen Expand Buttons (Bottom Right) */}
             <View style={styles.actionsRight} pointerEvents="box-none">
-              {/* Fullscreen Expand Button */}
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Fullscreen trailer"
-                style={styles.controlCircle}
-                onPress={openFullscreen}
-                activeOpacity={0.75}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                <Ionicons name="expand" size={14} color={THEME.colors.text} />
-              </TouchableOpacity>
+              {showFullscreenToggle ? (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Fullscreen trailer"
+                  style={styles.controlCircle}
+                  onPress={openFullscreen}
+                  activeOpacity={0.75}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                  <Ionicons name="expand" size={14} color={THEME.colors.text} />
+                </TouchableOpacity>
+              ) : null}
 
-              {/* Mute / Unmute Toggle Button */}
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel={isMuted ? 'Unmute trailer' : 'Mute trailer'}
@@ -307,8 +399,10 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
                     rel: false,
                   }}
                 />
-              ) : (
+              ) : isResolvingTrailer ? (
                 <ActivityIndicator size="large" color={THEME.colors.primary} />
+              ) : (
+                <Text style={styles.unavailableText}>Official trailer unavailable for this title</Text>
               )}
             </View>
           </View>
@@ -326,8 +420,12 @@ const styles = StyleSheet.create({
   },
   backdropImage: {
     ...StyleSheet.absoluteFill,
-    width: '100%',
-    height: '100%',
+  },
+  emptyArtworkStage: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: '#13161c',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   visibleImage: {
     opacity: 1,
@@ -440,5 +538,11 @@ const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  unavailableText: {
+    color: THEME.colors.textSecondary,
+    fontSize: 14,
+    textAlign: 'center',
+    paddingHorizontal: 24,
   },
 });

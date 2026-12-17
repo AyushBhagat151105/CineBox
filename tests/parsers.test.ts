@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test';
-import { parseSeasonEpisode } from '../src/utils/seasonEpisode';
+import { isSeriesTitle, parseSeasonEpisode } from '../src/utils/seasonEpisode';
 import { cleanDisplayTitle, cleanMovieTitle } from '../src/utils/title';
 import { sanitizeStreamUrl } from '../src/utils/url';
 import { parseReleaseTags } from '../src/utils/releaseTags';
@@ -37,6 +37,15 @@ describe('Season & Episode Parsing', () => {
     expect(res.episode).toBeUndefined();
     expect(res.isPack).toBe(true);
   });
+
+  it('does not treat DS4K or S4K movie prints as series titles', () => {
+    expect(isSeriesTitle('Scene (2026) DS4K 2160p WEB-DL')).toBe(false);
+    expect(isSeriesTitle('Pushpa 2 (2024) HQ-DS4K Dual Audio')).toBe(false);
+    expect(isSeriesTitle('Movie (2025) S4K HDRip')).toBe(false);
+    expect(isSeriesTitle('Panchayat (2024) Season 3 Complete')).toBe(true);
+    expect(isSeriesTitle('Mirzapur S01E02 1080p')).toBe(true);
+    expect(isSeriesTitle('Breaking Bad S05 Complete')).toBe(true);
+  });
 });
 
 describe('Title Sanitization', () => {
@@ -49,6 +58,7 @@ describe('Title Sanitization', () => {
   it('cleans display titles by stripping codec tags while preserving IMAX', () => {
     const display = cleanDisplayTitle('Dune: Part Two (2024) IMAX WEB-DL');
     expect(display).toBe('Dune: Part Two (2024) IMAX');
+    expect(cleanDisplayTitle('Scene (2026) DS4K')).toBe('Scene (2026)');
   });
 });
 
@@ -345,6 +355,12 @@ Plot: Arjun sets out to uncover a scam.</p>
       'Gujarati · Hindi',
       '2.7GB',
     ]);
+  });
+
+  it('recognizes DS4K as a 4K UHD edition trait', () => {
+    const parsed = parseReleaseTags('Scene.2026.DS4K.HEVC.2.1GB.mkv');
+    expect(parsed.resolution).toBe('4K UHD');
+    expect(parsed.edition).toBe('DS4K');
   });
 });
 
