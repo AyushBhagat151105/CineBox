@@ -14,6 +14,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v2.4.0] - 2026-12-17
+
+### Added
+- **DudeFilms Gujarati Provider & Feeds**: Added `DudeFilmsProvider` scoped to Gujarati cinema (`cat=225`) with dynamic `dudefilms.to` domain resolution, `gdflix.vip` Instant DL fallback, Home `Gujarati Cinema` shelf, and Discover `Gujarati` tab.
+- **Auto-Cataloging Home Spotlight & Top Rated on IMDb**: Replaced static `Resume watching` hero with an auto-rotating, swipeable editorial spotlight deck across `Top Rated on IMDb`, `Binge-worthy series`, `Latest releases`, `Trending cinema`, `4K Ultra HD`, and `Gujarati Cinema`, plus direct quick-play on Hero `Watch Now`.
+- **Full IMDb/Wikidata Cast & Crew**: Expanded `castImages` (`fetchTitleCredits`) via Wikidata SPARQL (`wdt:P345`), Cinemeta metadata, Wikimedia Commons `imageinfo` (`thumburl`), and Wikipedia `pageimages` fallback to display full cast lists and Director/Creator portraits.
+
+### Changed
+- **Source-Invisible UI & Unified Print Merging**: Merged duplicate releases across providers with distinct trait badges (`Edition`, `Codec`, `Audio`, `Language`, `Size`, `DS4K`, `10-Bit`, `60fps`, `HQ`, `Uncut`), stripped provider labels across Home/Discover/Search/Details/Player, neutralized CDN `sourceLabel`, and unified Settings gateway health diagnostics.
+- **Premium Cards, Animated Floating Dock & Theatrical Hero**: Added GPU-composited `FloatingPillTabBar` (`translateX` + `opacity` at 60/120fps with `detachInactiveScreens={isTV}` and `freezeOnBlur: isTV`), converted `TVSidebar` into a top TV pill rail, removed heavy card borders, and added CineBox SVG brand mark in the Home header.
+- **Movie & Series Details Redesign**: Rebuilt `app/details.tsx` for phone, tablet, and TV with taller hero artwork (`autoPlayInline = false` and modal-only trailer playback), glass metadata pills, single-row CTA bar, inline Movie `ReleasePrintCard`s, and redesigned `EpisodeRow` cards.
+
+### Fixed
+- **DS4K/S4K Movie Classification & Multi-Print Context**: Prevented `DS4K` and `S4K` movie titles from being misclassified as `Series`, stripped resolution spam from `cleanDisplayTitle`, and preserved HDHub4u block heading context (`releaseName`) so same-resolution `1080p` prints show distinct specs.
+- **Hero Artwork Blank-Flash Fallback**: Kept already-loaded poster artwork rendered underneath in `TrailerPlayer` until backdrop upgrade decodes cleanly, added `3500ms` stall/error fallback across `backdropUrl`, `posterUrl`, `fallbackPosterUrl`, `paramPosterUrl`, and Metahub via `buildHeroImageCandidates`, and switched Details hero overlays to edge-only scrims.
+- **Continue Watching Deduplication**: Deduplicated Home `Continue watching` to one active card per show (`selectContinueWatchingItems`) and cleared full show history entries on dismiss.
+- **TV D-Pad Focus Highlights**: Added visible focus rings and card borders across Hero CTAs, spotlight `<`/`>` arrows, `GlowingCapsule` primary buttons, and `ReleasePrintCard` actions (`Play`, download, `Offline`, `Retry`).
+
+---
+
 ## [v2.3.1] - 2026-12-08
 
 ### Added
