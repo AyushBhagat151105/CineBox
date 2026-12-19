@@ -14,6 +14,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v2.5.0] - 2026-12-19
+
+### Added
+- **Sagas (Franchise Universes) Tab**: Added a dedicated keyless **Sagas** tab (`app/(tabs)/collections.tsx`) and timeline screen (`app/collection.tsx`) covering 23 universes and 235 titles (MCU, DC Universe, Dark Knight, X-Men, Harry Potter & Wizarding World, James Bond 007, Star Wars, Middle-earth, Fast & Furious, Mission: Impossible, John Wick, Jurassic, Pirates, Matrix, Transformers, Dune, Conjuring, YRF Spy, Cop Universe, Maddock Horror-Comedy, LCU, Baahubali, and K.G.F).
+- **Series Inside Universes**: Included 29 canon TV series across MCU, DC, Star Wars, Middle-earth, John Wick, and Dune with `All`, `Movies`, and `Series` filter pills and blue `Series` badges.
+- **Release & Timeline Ordering with Progress Tracking**: Added `Release order` / `Timeline order` toggles where timelines differ, local `watchHistory` completion bars with `Next:` recommendations, batched Pingora stream-ready checks, and live fallback search on tap.
+- **Auto-Updating Collections Pipeline**: Added `scripts/update-collections.mjs` and weekly GitHub Action `.github/workflows/update-collections.yml` powered by Wikidata SPARQL, Cinemeta metadata, and Pingora/TMDB artwork, with bundled offline fallback (`assets/data/collections.json`), `12h` AsyncStorage caching, and on-demand live Wikidata search for unlisted franchises.
+- **Home "Pick for me" Shuffle**: Added a subtle gold **Pick for me** chip in the Home quick-filter bar and `PickForMeModal` to pick a random title from already-loaded shelves and watchlist without repeating recent picks.
+- **Unified Brand Mark & ESLint Script**: Extracted reusable `CineBoxMark` SVG across Home, `TVSidebar`, and `AnimatedSplashOverlay`; added `eslint.config.js` and `npm run lint` (`expo lint`).
+- **Automated Tests**: Added `tests/audit-fixes.test.ts` and `tests/collections.test.ts`.
+
+### Changed
+- **5-Tab Floating Dock & Settings Access**: Placed **Sagas** in the 5-tab phone dock (`Home · Discover · Sagas · Search · Library`), moved **Settings** to the top-right gear button on Home, and kept all 6 destinations in `TVSidebar` for tablets (`width >= 641`) and Android TV.
+- **UI System & Plain Copy**: Unified pill radii and borders in `GlowingCapsule` and `Search`, added semantic theme aliases (`accent`, `accentMuted`, `onAccent`, `dockSurface`), shortened Library KPIs (`Used`, `Free`, `Queue`, `Offline`) to stay single-line, redirected `favorites.tsx` to Library's `Saved` tab, gated the Settings Media3 badge on `isBuiltinPlayerAvailable()`, and replaced technical jargon across Settings and Player HUD (`Mirrors & Speed`, friendly errors).
+- **Predictive Back Config**: Enabled `android.predictiveBackGestureEnabled` in `app.json` (synced on next CNG/prebuild).
+
+### Fixed
+- **Playback Router Crash After Activity Recreation**: Replaced global `router` import in `src/services/vlc.ts` with a context-bound `useRouter()` registered from `app/_layout.tsx` (identity-checked cleanup), fixing `"The imperative router is unavailable before the first render has finished."` after Android config/font-scale recreations in Expo Router SDK 58.
+- **Mistagged Pingora IMDb Matches (`Loki` -> `ECHO`, etc.)**: Added `scorePingoraTitleMatch()` validation in `matchImdbIdsToPingora()` and the collections generator, fixing 7 mistagged titles (`Loki`, `Spider-Man: No Way Home`, `Thor: Love and Thunder`, `Thor: The Dark World`, `Die Another Day`, `The Man with the Golden Gun`, and `Bhediya`).
+- **Settings Bottom Dock Alignment**: Evenly spaced all 5 dock icons across the floating pill in `app/(tabs)/_layout.tsx` when `Settings` is active (`activeVisibleIndex === -1`) instead of bunching them left.
+- **Blank Collection Artwork on Android**: Switched `collections.json` and the generator to prefer Pingora/TMDB artwork (`image.tmdb.org` first) with live fallback after confirming `metahub.space` failed to render on Android 16.
+- **Feed Deduplication, Release Merging & Print Tags**: Fixed `normalizeTitleKey()` (`cleanDisplayTitle` + year/edition stripping) so duplicate cards merge across Search and Discover; tightened `releaseTags.ts` regexes (`DV`, `HDR`, `10BIT`, `HD`, `SD`, `WEB-DL`) and added `parseSizeBytes()` + `isDualAudioRelease()`; expanded `buildReleaseMergeKey()`; fixed doubled HDHub4u print labels, blank `WATCH ONLiNE` cards, `1080p UHD` mislabeling, `complete` single-movie skips, and normalized mirror-set dedupe across HDHub4u, 4KHDHub, and DudeFilms.
+- **Recommendations, Downloads, Store & Navigation**: Dropped `titleOnlyKey` collision for remakes and stopped IMDb shelf reshuffling in `recommendations.ts`; fixed `SeasonDownloadModal` grouping and false Hindi `Dual Audio`, honest unknown-size UI in `DownloadConfirmModal`, `enqueueSeason()` duplicate skipping and `inferVideoExtension()` in `downloader.ts`, isolated AsyncStorage parsing and provider-scoped keys in `useAppStore`, episode-scoped dismiss in `ContinueWatchingCard`, Home shelf/chip routing and Hero error alerts, Discover genre param/pagination/refresh preservation, and Details `Dual Audio`, title-level `IMAX`, stale `paramResumeSeconds`, and `44×44` floating buttons.
+- **Player, Modals & Trailer**: Closed drawer on manual mirror-switch failure, excluded system-bar edge zones from vertical swipe, fixed `source.title` on Next Episode and word-boundary codec regex in `app/player.tsx`; added responsive `maxHeight` and inline subtitle URL validation in `TrackSelectorModal`; used `insets.top`, landscape clamp, and lazy lookup in `TrailerPlayer`.
+
+---
+
 ## [v2.4.1] - 2026-12-19
 
 ### Fixed
