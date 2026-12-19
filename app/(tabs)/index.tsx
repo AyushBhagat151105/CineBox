@@ -9,6 +9,7 @@ import React, {
   useState,
 } from 'react';
 import {
+  Alert,
   FlatList,
   Image,
   NativeScrollEvent,
@@ -24,11 +25,14 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import {
+  CineBoxMark,
   ContinueWatchingCard,
   GlowingCapsule,
   MovieCard,
+  PickForMeEntry,
+  PickForMeModal,
   RuledEyebrow,
   ScaleProgressBar,
   formatRemainingLabel,
@@ -212,7 +216,10 @@ const HeroShowcase = React.memo(
       setIsHeroFocused(false);
     }, []);
 
-    const savedIdSet = useMemo(() => new Set(favorites.map((f) => f.mediaId)), [favorites]);
+    const savedIdSet = useMemo(
+      () => new Set(favorites.map((f) => `${f.provider || ''}:${f.mediaId}`)),
+      [favorites]
+    );
 
     const markFailedUri = useCallback((uri?: string) => {
       if (!uri) return;
@@ -403,7 +410,10 @@ const HeroShowcase = React.memo(
             if (launched) return;
           }
         } catch {
-          // Fall through to Details on any resolution issue
+          Alert.alert(
+            'Could not start stream',
+            'Opening details so you can choose another quality or mirror.'
+          );
         } finally {
           if (mountedRef.current) {
             setIsHeroLaunching(false);
@@ -430,7 +440,9 @@ const HeroShowcase = React.memo(
 
     const renderHeroSlide = (target: HeroTarget, slideKey: string, autoFocus: boolean) => {
       const offline = matchingOfflineFor(target);
-      const isSaved = savedIdSet.has(target.mediaId);
+      const isSaved =
+        savedIdSet.has(`${target.provider}:${target.mediaId}`) ||
+        savedIdSet.has(`:${target.mediaId}`);
       const safePoster = target.posterUrl && !failedUris[target.posterUrl] ? target.posterUrl : undefined;
       const safeBackdrop =
         target.backdropUrl && !failedUris[target.backdropUrl] ? target.backdropUrl : undefined;
@@ -1133,8 +1145,11 @@ export default function HomeScreen() {
   }, [router]);
 
   const goDiscoverCategory = useCallback(
-    (category: 'all' | 'series' | '4k' | 'gujarati' | 'trending') => {
-      router.push({ pathname: '/(tabs)/discover', params: { category } });
+    (category: 'all' | 'series' | '4k' | 'bollywood' | 'gujarati' | 'trending', genre?: string) => {
+      router.push({
+        pathname: '/(tabs)/discover',
+        params: genre ? { category, genre } : { category },
+      });
     },
     [router]
   );
@@ -1143,13 +1158,81 @@ export default function HomeScreen() {
     router.push('/(tabs)/discover');
   }, [router]);
 
-  const goDiscoverGujarati = useCallback(() => {
-    goDiscoverCategory('gujarati');
-  }, [goDiscoverCategory]);
+  const goDiscoverTrending = useCallback(() => goDiscoverCategory('trending'), [goDiscoverCategory]);
+  const goDiscoverSeries = useCallback(() => goDiscoverCategory('series'), [goDiscoverCategory]);
+  const goDiscover4k = useCallback(() => goDiscoverCategory('4k'), [goDiscoverCategory]);
+  const goDiscoverAction = useCallback(() => goDiscoverCategory('all', 'action'), [goDiscoverCategory]);
+  const goDiscoverScifi = useCallback(() => goDiscoverCategory('all', 'scifi'), [goDiscoverCategory]);
+  const goDiscoverBollywood = useCallback(() => goDiscoverCategory('bollywood'), [goDiscoverCategory]);
+  const goDiscoverGujarati = useCallback(() => goDiscoverCategory('gujarati'), [goDiscoverCategory]);
 
   const goVault = useCallback(() => {
-    router.push('/(tabs)/favorites');
+    router.push({ pathname: '/(tabs)/downloads', params: { tab: 'saved' } });
   }, [router]);
+
+  const goSettings = useCallback(() => {
+    router.push('/(tabs)/settings');
+  }, [router]);
+
+  const [pickedEntry, setPickedEntry] = useState<PickForMeEntry | null>(null);
+  const recentPickKeysRef = useRef<string[]>([]);
+
+  const pickPool = useMemo<PickForMeEntry[]>(() => {
+    const sources: { label: string; items: CatalogItem[] }[] = [
+      { label: 'Top Rated on IMDb', items: feeds.topRatedImdb },
+      { label: 'Trending cinema', items: feeds.trendingMovies },
+      { label: 'Binge-worthy series', items: feeds.popularSeries },
+      { label: 'Latest releases', items: feeds.latestReleases },
+      { label: 'Action & thrillers', items: feeds.actionThrillers },
+      { label: 'Sci-Fi spotlight', items: feeds.sciFiPicks },
+      { label: '4K Ultra HD', items: feeds.fourKUhd },
+      { label: 'Bollywood & Hindi', items: feeds.bollywoodHindi },
+      { label: 'Gujarati Cinema', items: feeds.gujaratiMovies },
+      { label: 'Your watchlist', items: watchlistCatalog },
+    ];
+    const seen = new Set<string>();
+    const out: PickForMeEntry[] = [];
+    for (const source of sources) {
+      for (const item of source.items) {
+        if (!item.id?.value) continue;
+        const key = `${item.id.provider}:${item.id.value}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({ key, item, shelfLabel: source.label });
+      }
+    }
+    return out;
+  }, [feeds, watchlistCatalog]);
+
+  const handlePickForMe = useCallback(() => {
+    if (pickPool.length === 0) return;
+    const recent = recentPickKeysRef.current;
+    const fresh = pickPool.filter((entry) => !recent.includes(entry.key));
+    const candidates = fresh.length > 0 ? fresh : pickPool;
+    const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+    const maxRecent = Math.min(6, Math.max(0, pickPool.length - 1));
+    recentPickKeysRef.current = maxRecent > 0 ? [chosen.key, ...recent].slice(0, maxRecent) : [];
+    setPickedEntry(chosen);
+  }, [pickPool]);
+
+  const handleOpenPickedDetails = useCallback(
+    (item: CatalogItem) => {
+      setPickedEntry(null);
+      router.push({
+        pathname: '/details',
+        params: {
+          provider: item.id.provider,
+          id: item.id.value,
+          title: item.title,
+          year: item.year || '',
+          posterUrl: item.posterUrl || '',
+          mediaType: item.mediaType,
+          ...(item.providerIds ? { providerIds: JSON.stringify(item.providerIds) } : {}),
+        },
+      });
+    },
+    [router]
+  );
 
   const cwCardWidth = isWide ? 248 : 212;
 
@@ -1178,8 +1261,8 @@ export default function HomeScreen() {
         id: 'imdb',
         type: 'shelf',
         label: 'Top Rated on IMDb',
-        actionLabel: 'Discover',
-        onActionPress: goDiscover,
+        actionLabel: 'Trending',
+        onActionPress: goDiscoverTrending,
         items: feeds.topRatedImdb,
         eyebrowTag: 'Top Rated on IMDb',
       });
@@ -1190,7 +1273,7 @@ export default function HomeScreen() {
         type: 'shelf',
         label: 'Binge-worthy series',
         actionLabel: 'All series',
-        onActionPress: goDiscover,
+        onActionPress: goDiscoverSeries,
         items: feeds.popularSeries,
         eyebrowTag: 'Binge-worthy series',
       });
@@ -1212,7 +1295,7 @@ export default function HomeScreen() {
         type: 'shelf',
         label: 'Trending cinema',
         actionLabel: 'Browse all',
-        onActionPress: goDiscover,
+        onActionPress: goDiscoverTrending,
         items: feeds.trendingMovies,
         eyebrowTag: 'Trending cinema',
       });
@@ -1222,8 +1305,8 @@ export default function HomeScreen() {
         id: 'action',
         type: 'shelf',
         label: 'Action & thrillers',
-        actionLabel: 'Explore',
-        onActionPress: goDiscover,
+        actionLabel: 'Action',
+        onActionPress: goDiscoverAction,
         items: feeds.actionThrillers,
         eyebrowTag: 'Action & Thriller',
       });
@@ -1234,7 +1317,7 @@ export default function HomeScreen() {
         type: 'shelf',
         label: 'Sci-Fi & mind-bending',
         actionLabel: 'Sci-Fi',
-        onActionPress: goDiscover,
+        onActionPress: goDiscoverScifi,
         items: feeds.sciFiPicks,
         eyebrowTag: 'Sci-Fi spotlight',
       });
@@ -1245,7 +1328,7 @@ export default function HomeScreen() {
         type: 'shelf',
         label: '4K Ultra HD',
         actionLabel: 'Explore 4K',
-        onActionPress: goDiscover,
+        onActionPress: goDiscover4k,
         items: feeds.fourKUhd,
         eyebrowTag: '4K Ultra HD',
       });
@@ -1256,7 +1339,7 @@ export default function HomeScreen() {
         type: 'shelf',
         label: 'Bollywood & Hindi',
         actionLabel: 'Hindi',
-        onActionPress: goDiscover,
+        onActionPress: goDiscoverBollywood,
         items: feeds.bollywoodHindi,
         eyebrowTag: 'Bollywood & Hindi',
       });
@@ -1283,6 +1366,12 @@ export default function HomeScreen() {
     isLoading,
     goVault,
     goDiscover,
+    goDiscoverTrending,
+    goDiscoverSeries,
+    goDiscoverAction,
+    goDiscoverScifi,
+    goDiscover4k,
+    goDiscoverBollywood,
     goDiscoverGujarati,
   ]);
 
@@ -1309,16 +1398,7 @@ export default function HomeScreen() {
             <View style={[styles.topBrandRow, { paddingHorizontal: horizontalPadding }]}>
               <View style={styles.brandHeaderLine}>
                 <View style={styles.brandLogoBadge}>
-                  <Svg width={19} height={19} viewBox="0 0 256 256">
-                    <Path
-                      fill="#ede9df"
-                      d="M 180 44 L 80 44 C 54 44 40 58 40 84 L 40 172 C 40 198 54 212 80 212 L 180 212 C 186.6 212 192 206.6 192 200 L 192 188 C 192 181.4 186.6 176 180 176 L 90 176 C 82 176 78 172 78 164 L 78 92 C 78 84 82 80 90 80 L 180 80 C 186.6 80 192 74.6 192 68 L 192 56 C 192 49.4 186.6 44 180 44 Z"
-                    />
-                    <Path
-                      fill="#f6c752"
-                      d="M 122 89.2 C 117 86.2 112 89.6 112 95.4 L 112 160.6 C 112 166.4 117 169.8 122 166.8 L 207.2 133.2 C 213.6 130.6 213.6 125.4 207.2 122.8 Z"
-                    />
-                  </Svg>
+                  <CineBoxMark size={19} />
                 </View>
                 <Text style={styles.brandTitle}>CineBox</Text>
               </View>
@@ -1335,10 +1415,10 @@ export default function HomeScreen() {
                 <Pressable
                   hitSlop={4}
                   accessibilityRole="button"
-                  accessibilityLabel="Open catalog filters"
-                  onPress={goDiscover}
+                  accessibilityLabel="Open settings"
+                  onPress={goSettings}
                   style={({ pressed }) => [styles.topCircleBtn, pressed && { opacity: 0.78 }]}>
-                  <Ionicons name="options-outline" size={19} color={THEME.colors.text} />
+                  <Ionicons name="settings-outline" size={19} color={THEME.colors.text} />
                 </Pressable>
               </View>
             </View>
@@ -1350,30 +1430,46 @@ export default function HomeScreen() {
                 styles.quickChipsRow,
                 { paddingHorizontal: horizontalPadding },
               ]}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="All"
+                onPress={() => {}}
+                style={({ pressed }) => [
+                  styles.quickChip,
+                  styles.quickChipActive,
+                  pressed && { opacity: 0.8 },
+                ]}>
+                <Text style={[styles.quickChipText, styles.quickChipTextActive]}>All</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Pick for me"
+                disabled={pickPool.length === 0}
+                onPress={handlePickForMe}
+                style={({ pressed }) => [
+                  styles.quickChip,
+                  styles.pickChip,
+                  pickPool.length === 0 && styles.pickChipDisabled,
+                  pressed && { opacity: 0.8 },
+                ]}>
+                <Ionicons name="shuffle" size={14} color={THEME.colors.primary} />
+                <Text style={styles.pickChipText}>Pick for me</Text>
+              </Pressable>
               {(
                 [
-                  { id: 'all', label: 'All', active: true },
-                  { id: 'trending', label: 'Top IMDb', active: false },
-                  { id: 'series', label: 'Series', active: false },
-                  { id: '4k', label: '4K UHD', active: false },
-                  { id: 'gujarati', label: 'Gujarati', active: false },
+                  { id: 'trending', label: 'Trending' },
+                  { id: 'series', label: 'Series' },
+                  { id: '4k', label: '4K UHD' },
+                  { id: 'gujarati', label: 'Gujarati' },
                 ] as const
               ).map((chip) => (
                 <Pressable
                   key={chip.id}
                   accessibilityRole="button"
                   accessibilityLabel={chip.label}
-                  onPress={() => {
-                    if (chip.id !== 'all') goDiscoverCategory(chip.id);
-                  }}
-                  style={({ pressed }) => [
-                    styles.quickChip,
-                    chip.active && styles.quickChipActive,
-                    pressed && { opacity: 0.8 },
-                  ]}>
-                  <Text style={[styles.quickChipText, chip.active && styles.quickChipTextActive]}>
-                    {chip.label}
-                  </Text>
+                  onPress={() => goDiscoverCategory(chip.id)}
+                  style={({ pressed }) => [styles.quickChip, pressed && { opacity: 0.8 }]}>
+                  <Text style={styles.quickChipText}>{chip.label}</Text>
                 </Pressable>
               ))}
             </ScrollView>
@@ -1425,8 +1521,10 @@ export default function HomeScreen() {
       scrollToHero,
       loadFailed,
       goSearch,
-      goDiscover,
+      goSettings,
       goDiscoverCategory,
+      handlePickForMe,
+      pickPool.length,
     ]
   );
 
@@ -1537,6 +1635,14 @@ export default function HomeScreen() {
           ) : undefined
         }
       />
+      <PickForMeModal
+        visible={pickedEntry !== null}
+        entry={pickedEntry}
+        canShuffle={pickPool.length > 1}
+        onClose={() => setPickedEntry(null)}
+        onShuffle={handlePickForMe}
+        onOpenDetails={handleOpenPickedDetails}
+      />
     </View>
   );
 }
@@ -1634,6 +1740,20 @@ const styles = StyleSheet.create({
   },
   quickChipTextActive: {
     color: '#14161a',
+    fontWeight: '700',
+  },
+  pickChip: {
+    flexDirection: 'row',
+    gap: 6,
+    backgroundColor: 'rgba(229, 193, 106, 0.12)',
+    borderColor: 'rgba(229, 193, 106, 0.42)',
+  },
+  pickChipDisabled: {
+    opacity: 0.45,
+  },
+  pickChipText: {
+    color: THEME.colors.primary,
+    fontSize: 13,
     fontWeight: '700',
   },
   heroWrap: {

@@ -69,9 +69,20 @@ const VALID_CATEGORIES = new Set<HomeCategory>([
   'trending',
 ]);
 
+const VALID_GENRES = new Set<GenreFilter>([
+  'all',
+  'action',
+  'scifi',
+  'thriller',
+  'comedy',
+  'drama',
+  'horror',
+  'anime',
+]);
+
 export default function DiscoverScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ category?: string }>();
+  const params = useLocalSearchParams<{ category?: string; genre?: string }>();
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
   const {
@@ -93,9 +104,13 @@ export default function DiscoverScreen() {
     params.category && VALID_CATEGORIES.has(params.category as HomeCategory)
       ? (params.category as HomeCategory)
       : 'all';
+  const initialGenre: GenreFilter =
+    params.genre && VALID_GENRES.has(params.genre as GenreFilter)
+      ? (params.genre as GenreFilter)
+      : 'all';
 
   const [selectedCategory, setSelectedCategory] = useState<HomeCategory>(initialCategory);
-  const [selectedGenre, setSelectedGenre] = useState<GenreFilter>('all');
+  const [selectedGenre, setSelectedGenre] = useState<GenreFilter>(initialGenre);
   const [catalogItems, setCatalogItems] = useState<CatalogItem[]>([]);
   const [curated4k, setCurated4k] = useState<CatalogItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -105,7 +120,7 @@ export default function DiscoverScreen() {
   const [hasMore, setHasMore] = useState(true);
 
   const loadCategoryFeed = useCallback(
-    async (category: HomeCategory, genre: GenreFilter, pageNum = 1) => {
+    async (category: HomeCategory, genre: GenreFilter, pageNum = 1, isRefresh = false) => {
       const reqId = ++requestIdRef.current;
       pageRef.current = pageNum;
 
@@ -125,40 +140,41 @@ export default function DiscoverScreen() {
         if (pageNum === 1) {
           catalogItemsRef.current = newItems;
           setCatalogItems(newItems);
-          setHasMore(newItems.length >= 6);
+          setHasMore(newItems.length > 0);
           flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
 
           if (category === 'all' && genre === 'all') {
+            const gridKeys = new Set(
+              newItems.map((item) => aggregator.normalizeTitleKey(item.title, item.year))
+            );
             const fourkProvider = aggregator.getProvider('fourkhdhub');
             if (fourkProvider) {
               fourkProvider
                 .search('4k', 1)
                 .then((res) => {
-                  if (reqId === requestIdRef.current) setCurated4k(res.slice(0, 8));
+                  if (reqId !== requestIdRef.current) return;
+                  const unique4k = res.filter(
+                    (item) => !gridKeys.has(aggregator.normalizeTitleKey(item.title, item.year))
+                  );
+                  setCurated4k(unique4k.slice(0, 8));
                 })
                 .catch(() => {});
             }
           }
         } else {
           const prev = catalogItemsRef.current;
-          const existingIds = new Set(prev.map((i) => `${i.id.provider}_${i.id.value}`));
-          const filteredNew = newItems.filter(
-            (i) => !existingIds.has(`${i.id.provider}_${i.id.value}`)
-          );
-          if (filteredNew.length > 0) {
-            const merged = [...prev, ...filteredNew];
+          const merged = aggregator.deduplicateCatalog([...prev, ...newItems]);
+          const addedCount = merged.length - prev.length;
+          if (addedCount > 0) {
             catalogItemsRef.current = merged;
             setCatalogItems(merged);
           }
-          setHasMore(filteredNew.length > 0 && newItems.length > 0);
+          setHasMore(addedCount > 0 && newItems.length > 0);
         }
       } catch (err) {
         console.warn(`[DiscoverScreen] Failed loading feed for ${category}/${genre}:`, err);
         if (reqId === requestIdRef.current && pageNum === 1) {
-          if (catalogItemsRef.current.length === 0) {
-            setLoadFailed(true);
-          } else {
-            // Preserve existing grid only on refresh, clear on filter switch failure
+          if (!isRefresh || catalogItemsRef.current.length === 0) {
             catalogItemsRef.current = [];
             setCatalogItems([]);
             setLoadFailed(true);
@@ -176,13 +192,19 @@ export default function DiscoverScreen() {
   );
 
   useEffect(() => {
-    if (params.category && VALID_CATEGORIES.has(params.category as HomeCategory)) {
-      const nextCat = params.category as HomeCategory;
-      setSelectedCategory(nextCat);
-      setSelectedGenre('all');
-      router.setParams({ category: '' });
-    }
-  }, [params.category, router]);
+    const nextCat =
+      params.category && VALID_CATEGORIES.has(params.category as HomeCategory)
+        ? (params.category as HomeCategory)
+        : null;
+    const nextGenre =
+      params.genre && VALID_GENRES.has(params.genre as GenreFilter)
+        ? (params.genre as GenreFilter)
+        : null;
+    if (!nextCat && !nextGenre) return;
+    if (nextCat) setSelectedCategory(nextCat);
+    setSelectedGenre(nextGenre || 'all');
+    router.setParams({ category: '', genre: '' });
+  }, [params.category, params.genre, router]);
 
   useEffect(() => {
     void loadCategoryFeed(selectedCategory, selectedGenre, 1);
@@ -220,7 +242,7 @@ export default function DiscoverScreen() {
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
-    void loadCategoryFeed(selectedCategory, selectedGenre, 1);
+    void loadCategoryFeed(selectedCategory, selectedGenre, 1, true);
   }, [selectedCategory, selectedGenre, loadCategoryFeed]);
 
   const keyExtractor = useCallback(
@@ -262,6 +284,7 @@ export default function DiscoverScreen() {
             icon={cat.icon}
             label={cat.label}
             active={selectedCategory === cat.id}
+            accessibilityRole="tab"
             onPress={() => selectCategory(cat.id)}
           />
         )}
@@ -279,6 +302,7 @@ export default function DiscoverScreen() {
             label={g.label}
             active={selectedGenre === g.id}
             variant={selectedGenre === g.id ? 'active' : 'ghost'}
+            accessibilityRole="tab"
             onPress={() => selectGenre(g.id)}
           />
         )}

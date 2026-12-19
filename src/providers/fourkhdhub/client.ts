@@ -8,7 +8,7 @@ import {
 } from '@/types';
 import { fetchHtmlText, resolveMirrorsInParallel } from '../hdhub4u/resolver';
 import { PageHtmlCache } from '../../utils/pageCache';
-import { isSeriesTitle, parseSeasonEpisode } from '@/utils';
+import { isSeriesTitle, parseSeasonEpisode, parseSizeBytes } from '@/utils';
 
 const DEFAULT_BASE_URL = 'https://4khdhub.one';
 const BROWSER_UA =
@@ -200,16 +200,21 @@ export class FourKHdHubProvider implements MediaProvider {
       if (validMirrors.length === 0) continue;
 
       const sizeText = el.querySelector('.badge-size, .badge')?.text?.trim() || '';
+      const sizeBytes = parseSizeBytes(sizeText);
 
       let quality = '1080p FHD';
       let resolution = 1080;
 
-      if (/\b(?:4k|2160p|uhd)\b/i.test(fileTitle)) {
+      // Check explicit 2160p/4K first, then 1080p before UHD so "1080p UHD BluRay" stays 1080p.
+      if (/\b(?:2160p|4k)\b/i.test(fileTitle)) {
         quality = '4K UHD';
         resolution = 2160;
       } else if (/\b1080p\b/i.test(fileTitle)) {
         quality = '1080p FHD';
         resolution = 1080;
+      } else if (/\buhd\b/i.test(fileTitle)) {
+        quality = '4K UHD';
+        resolution = 2160;
       } else if (/\b720p\b/i.test(fileTitle)) {
         quality = '720p HD';
         resolution = 720;
@@ -233,6 +238,7 @@ export class FourKHdHubProvider implements MediaProvider {
         season,
         episode,
         size: sizeText || undefined,
+        sizeBytes,
         mirrors: validMirrors,
       });
     }
@@ -241,9 +247,12 @@ export class FourKHdHubProvider implements MediaProvider {
     const unique = releases.filter((r) => {
       if (season > 0 && r.season !== undefined && r.season !== season) return false;
       if (episode > 0 && r.episode !== episode) return false;
-      const url = r.mirrors[0]?.resolverUrl;
-      if (!url || seen.has(url)) return false;
-      seen.add(url);
+      const mirrorSig = r.mirrors
+        .map((m) => m.resolverUrl.trim().replace(/\/+$/, '').toLowerCase())
+        .sort()
+        .join('|');
+      if (!mirrorSig || seen.has(mirrorSig)) return false;
+      seen.add(mirrorSig);
       return true;
     });
 

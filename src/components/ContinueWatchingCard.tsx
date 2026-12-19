@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -158,6 +158,7 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
     const [isRemoveFocused, setIsRemoveFocused] = useState(false);
     const [isResuming, setIsResuming] = useState(false);
     const mountedRef = useRef(true);
+    const scrimGradId = `cwScrim_${useId().replace(/[^a-zA-Z0-9_-]/g, '_')}`;
 
     useEffect(() => {
       mountedRef.current = true;
@@ -173,7 +174,11 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
     }, [item.positionSeconds, item.durationSeconds]);
 
     const remainingLabel = useMemo(() => formatRemainingLabel(item), [item]);
-    const displayTitle = useMemo(() => cleanDisplayTitle(item.title), [item.title]);
+    const displayTitle = useMemo(() => {
+      const cleaned = cleanDisplayTitle(item.title);
+      if (!isSeries) return cleaned;
+      return cleaned.replace(/\s*\(\s*Season\s*\d+\s*\)\s*$/i, '').trim() || cleaned;
+    }, [item.title, isSeries]);
     const typeTag = isSeries
       ? `S${item.season} · E${item.episode && item.episode < 10 ? `0${item.episode}` : item.episode}`
       : 'Film';
@@ -221,11 +226,11 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
           {
             text: 'Remove',
             style: 'destructive',
-            onPress: () => removeFromHistory(item.mediaId),
+            onPress: () => removeFromHistory(item.mediaId, item.season, item.episode, item.provider),
           },
         ]
       );
-    }, [displayTitle, removeFromHistory, item.mediaId, item.season, item.episode]);
+    }, [displayTitle, removeFromHistory, item.mediaId, item.season, item.episode, item.provider]);
 
     const handleCardFocus = useCallback(() => {
       setIsFocused(true);
@@ -284,13 +289,13 @@ export const ContinueWatchingCard: React.FC<ContinueWatchingCardProps> = React.m
             <View pointerEvents="none" style={styles.scrimGradient}>
               <Svg width="100%" height="100%">
                 <Defs>
-                  <LinearGradient id="cwScrim" x1="0" y1="0" x2="0" y2="1">
+                  <LinearGradient id={scrimGradId} x1="0" y1="0" x2="0" y2="1">
                     <Stop offset="0%" stopColor="#12151b" stopOpacity="0.1" />
                     <Stop offset="52%" stopColor="#12151b" stopOpacity="0.28" />
                     <Stop offset="100%" stopColor="#12151b" stopOpacity="0.92" />
                   </LinearGradient>
                 </Defs>
-                <Rect x="0" y="0" width="100%" height="100%" fill="url(#cwScrim)" />
+                <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${scrimGradId})`} />
               </Svg>
             </View>
 
@@ -501,9 +506,9 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   removeBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: 'transparent',
     alignItems: 'center',

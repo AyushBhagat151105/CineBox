@@ -33,9 +33,9 @@ const DOCK_TABS: Record<
 > = {
   index: { label: 'Home', activeIcon: 'home', inactiveIcon: 'home-outline' },
   discover: { label: 'Discover', activeIcon: 'compass', inactiveIcon: 'compass-outline' },
+  collections: { label: 'Sagas', activeIcon: 'albums', inactiveIcon: 'albums-outline' },
   search: { label: 'Search', activeIcon: 'search', inactiveIcon: 'search-outline' },
   downloads: { label: 'Library', activeIcon: 'download', inactiveIcon: 'download-outline' },
-  settings: { label: 'Settings', activeIcon: 'settings', inactiveIcon: 'settings-outline' },
 };
 
 interface DockTabLayersProps {
@@ -109,12 +109,23 @@ const DockTabLayers = React.memo(function DockTabLayers({
   );
 });
 
-function getSlotLeft(geometry: FloatingDockGeometry, idx: number, activeIdx: number): number {
+function getSlotLeft(
+  geometry: FloatingDockGeometry,
+  idx: number,
+  activeIdx: number,
+  slotCount = 5
+): number {
+  if (activeIdx < 0) {
+    const innerWidth = geometry.dockWidth - geometry.paddingHorizontal * 2;
+    const evenGap =
+      slotCount > 1 ? (innerWidth - slotCount * geometry.circleSize) / (slotCount - 1) : 0;
+    return geometry.paddingHorizontal + idx * (geometry.circleSize + evenGap);
+  }
   const slotShift = geometry.activeWidth - geometry.circleSize;
   return (
     geometry.paddingHorizontal +
     idx * (geometry.circleSize + geometry.gap) +
-    (activeIdx >= 0 && idx > activeIdx ? slotShift : 0)
+    (idx > activeIdx ? slotShift : 0)
   );
 }
 
@@ -137,11 +148,12 @@ function FloatingPillTabBar({ state, emitter, navigateToTab }: TabBarProps) {
   const activeVisibleIndex = visibleRoutes.findIndex((r) => r.key === activeRouteKey);
   const targetX = getDockIndicatorX(geometry, Math.max(0, activeVisibleIndex));
 
-  const left0 = useSharedValue(getSlotLeft(geometry, 0, activeVisibleIndex));
-  const left1 = useSharedValue(getSlotLeft(geometry, 1, activeVisibleIndex));
-  const left2 = useSharedValue(getSlotLeft(geometry, 2, activeVisibleIndex));
-  const left3 = useSharedValue(getSlotLeft(geometry, 3, activeVisibleIndex));
-  const left4 = useSharedValue(getSlotLeft(geometry, 4, activeVisibleIndex));
+  const slotCount = visibleRoutes.length || 5;
+  const left0 = useSharedValue(getSlotLeft(geometry, 0, activeVisibleIndex, slotCount));
+  const left1 = useSharedValue(getSlotLeft(geometry, 1, activeVisibleIndex, slotCount));
+  const left2 = useSharedValue(getSlotLeft(geometry, 2, activeVisibleIndex, slotCount));
+  const left3 = useSharedValue(getSlotLeft(geometry, 3, activeVisibleIndex, slotCount));
+  const left4 = useSharedValue(getSlotLeft(geometry, 4, activeVisibleIndex, slotCount));
   const active0 = useSharedValue(activeVisibleIndex === 0 ? 1 : 0);
   const active1 = useSharedValue(activeVisibleIndex === 1 ? 1 : 0);
   const active2 = useSharedValue(activeVisibleIndex === 2 ? 1 : 0);
@@ -171,7 +183,7 @@ function FloatingPillTabBar({ state, emitter, navigateToTab }: TabBarProps) {
       };
 
       for (let i = 0; i < 5; i += 1) {
-        setIfChanged(slotLefts[i], getSlotLeft(geometry, i, targetIdx));
+        setIfChanged(slotLefts[i], getSlotLeft(geometry, i, targetIdx, slotCount));
         setIfChanged(slotActives[i], targetIdx === i ? 1 : 0);
       }
       setIfChanged(indicatorOpacity, nextOpacity);
@@ -193,6 +205,7 @@ function FloatingPillTabBar({ state, emitter, navigateToTab }: TabBarProps) {
       active4,
       indicatorOpacity,
       indicatorX,
+      slotCount,
     ]
   );
 
@@ -287,7 +300,7 @@ function FloatingPillTabBar({ state, emitter, navigateToTab }: TabBarProps) {
         {visibleRoutes.map((route, idx) => {
           const meta = DOCK_TABS[route.name];
           const isFocused = activeVisibleIndex === idx;
-          const hitLeft = getSlotLeft(geometry, idx, activeVisibleIndex);
+          const hitLeft = getSlotLeft(geometry, idx, activeVisibleIndex, slotCount);
           const hitWidth = isFocused ? geometry.activeWidth : geometry.circleSize;
 
           const onPress = () => {
@@ -325,7 +338,6 @@ function FloatingPillTabBar({ state, emitter, navigateToTab }: TabBarProps) {
           return (
             <Pressable
               key={route.key}
-              hitSlop={4}
               accessibilityRole="tab"
               accessibilityLabel={meta.label}
               accessibilityState={{ selected: isFocused }}
@@ -347,15 +359,16 @@ function FloatingPillTabBar({ state, emitter, navigateToTab }: TabBarProps) {
 }
 
 export default function TabLayout() {
-  const { isTV } = useResponsiveLayout();
+  const { isTV, width } = useResponsiveLayout();
+  const useTopRail = isTV || width >= 641;
 
   return (
     <View style={styles.rootContainer}>
-      {isTV && <TVSidebar />}
+      {useTopRail && <TVSidebar />}
       <View style={styles.contentArea}>
         <Tabs
           detachInactiveScreens={isTV}
-          tabBar={isTV ? () => null : (props) => <FloatingPillTabBar {...props} />}
+          tabBar={useTopRail ? () => null : (props) => <FloatingPillTabBar {...props} />}
           screenOptions={{
             headerShown: false,
             lazy: true,
@@ -364,6 +377,7 @@ export default function TabLayout() {
           }}>
           <Tabs.Screen name="index" options={{ title: 'Home' }} />
           <Tabs.Screen name="discover" options={{ title: 'Discover' }} />
+          <Tabs.Screen name="collections" options={{ title: 'Sagas' }} />
           <Tabs.Screen name="search" options={{ title: 'Search' }} />
           <Tabs.Screen name="downloads" options={{ title: 'Library' }} />
           <Tabs.Screen name="favorites" options={{ href: null }} />
@@ -391,7 +405,7 @@ const styles = StyleSheet.create({
   },
   dockPill: {
     position: 'relative',
-    backgroundColor: 'rgba(24, 27, 34, 0.94)',
+    backgroundColor: THEME.colors.dockSurface,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.14)',
     shadowColor: '#000000',

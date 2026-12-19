@@ -1,0 +1,37 @@
+name: Update Movie Collections
+
+on:
+  schedule:
+    # Weekly Monday 02:00 UTC
+    - cron: '0 2 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Refresh collections from Wikidata + Cinemeta
+        run: node scripts/update-collections.mjs
+
+      - name: Commit updated dataset if changed
+        run: |
+          if git diff --quiet assets/data/collections.json; then
+            echo "No collection changes."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/data/collections.json
+          git commit -m "chore(collections): auto-update universes from Wikidata [skip ci]"
+          git push

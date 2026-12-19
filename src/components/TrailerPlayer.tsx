@@ -27,6 +27,7 @@ import YoutubePlayer, {
   YoutubeIframeRef,
 } from 'react-native-youtube-iframe';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { THEME } from '@/constants/theme';
 import { trailerService } from '@/services';
 
@@ -80,8 +81,11 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
     },
     ref
   ) => {
-    const { width: screenWidth } = useWindowDimensions();
+    const insets = useSafeAreaInsets();
+    const { width: screenWidth, height: screenHeight } = useWindowDimensions();
     const resolvedWidth = width ?? screenWidth;
+    const modalVideoHeight = Math.min(screenWidth * 0.5625, Math.max(180, screenHeight - insets.top - insets.bottom - 96));
+    const modalVideoWidth = Math.min(screenWidth, Math.round(modalVideoHeight * (16 / 9)));
     const [videoId, setVideoId] = useState<string | null>(null);
     const [isResolvingTrailer, setIsResolvingTrailer] = useState(false);
     const [isTrailerReady, setIsTrailerReady] = useState(false);
@@ -154,9 +158,9 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
       return () => clearTimeout(stallTimer);
     }, [imageSource, lastLoadedUri, imageCandidates, failedImageUris, markImageFailed]);
 
-    // 1. Resolve trailer video ID (bypassed on TV to guarantee 60fps performance on FireStick)
+    // 1. Resolve trailer video ID lazily (inline autoplay OR when user opens the fullscreen Trailer modal)
     useEffect(() => {
-      if (isTVDevice) return;
+      if (isTVDevice || (!autoPlayInline && !showFullModal)) return;
       let isCancelled = false;
       setVideoId(null);
       setIsResolvingTrailer(true);
@@ -180,7 +184,7 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
       return () => {
         isCancelled = true;
       };
-    }, [title, year]);
+    }, [title, year, autoPlayInline, showFullModal]);
 
     // 2. Delayed inline autoplay trigger (only when autoPlayInline is enabled)
     useEffect(() => {
@@ -368,7 +372,7 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
           animationType="fade"
           onRequestClose={() => setShowFullModal(false)}>
           <View style={styles.fullscreenModal}>
-            <View style={styles.modalHeader}>
+            <View style={[styles.modalHeader, { top: Math.max(16, insets.top + 8) }]}>
               <View style={styles.modalTitleRow}>
                 <Ionicons name="film-outline" size={18} color={THEME.colors.primary} />
                 <Text numberOfLines={1} style={styles.modalTitle}>
@@ -389,8 +393,8 @@ export const TrailerPlayer = forwardRef<TrailerPlayerRef, TrailerPlayerProps>(
             <View style={styles.modalPlayerContainer}>
               {videoId ? (
                 <YoutubePlayer
-                  height={screenWidth * 0.5625}
-                  width={screenWidth}
+                  height={modalVideoHeight}
+                  width={modalVideoWidth}
                   play={showFullModal}
                   videoId={videoId}
                   mute={false}

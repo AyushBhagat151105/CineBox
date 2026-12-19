@@ -36,6 +36,7 @@ import {
   buildHeroImageCandidates,
   cleanDisplayTitle,
   findMatchingOfflineDownload,
+  isDualAudioRelease,
   isSeriesTitle,
   parseDurationSeconds,
   parseReleaseTags,
@@ -52,13 +53,18 @@ import {
   vlcService,
 } from '@/services';
 
-function isReleaseImax(r: Release, titleIndicatesImax: boolean): boolean {
+function getReleaseUiKey(rel: Release): string {
+  const mirror0 = rel.mirrors[0]?.resolverUrl || '';
+  return `${rel.provider}|${rel.season ?? 'm'}|${rel.episode ?? 'm'}|${rel.filename}|${rel.size ?? ''}|${mirror0}`;
+}
+
+function isReleaseImax(r: Release): boolean {
   const q = (r.quality || '').toLowerCase();
   const isHighRes =
     r.resolution >= 1080 || q.includes('4k') || q.includes('2160') || q.includes('1080');
   if (!isHighRes) return false;
   const f = `${r.filename || ''} ${r.releaseName || ''} ${r.quality || ''}`.toUpperCase();
-  return f.includes('IMAX') || titleIndicatesImax;
+  return /\bIMAX\b/.test(f);
 }
 
 function formatProgressTime(sec: number): string {
@@ -368,23 +374,30 @@ const ReleasePrintCard = React.memo(function ReleasePrintCard({
   onOpenLibrary,
 }: ReleasePrintCardProps) {
   const [focusedBtn, setFocusedBtn] = useState<'dl' | 'play' | null>(null);
-  const isDual = /dual|hindi/i.test(`${rel.releaseName || ''} ${rel.filename}`);
+  const specText = `${rel.releaseName || ''} ${rel.filename}`;
+  const isDual = isDualAudioRelease(specText, rel.audioLanguage);
   const parsedRelTags = parseReleaseTags(rel.releaseName || rel.filename, {
     audioLanguage: rel.audioLanguage,
     size: rel.size,
   });
   const printHeadline = [
     parsedRelTags.edition,
-    parsedRelTags.isHdr ? (parsedRelTags.isDoVi ? 'Dolby Vision' : 'HDR') : undefined,
+    parsedRelTags.isDoVi ? 'Dolby Vision' : parsedRelTags.isHdr10Plus ? 'HDR10+' : parsedRelTags.isHdr ? 'HDR' : undefined,
     parsedRelTags.codec,
     parsedRelTags.audio,
   ]
     .filter(Boolean)
     .join(' · ');
-  const cleanedPrintNote = (rel.releaseName || rel.filename)
+  const rawNote = (rel.releaseName || '')
     .replace(/\b(?:Instant\s*Download|Direct\s*Download|Watch\s*Online)\b/gi, '')
     .replace(/\s+/g, ' ')
     .trim();
+  // Deduplicate exact repeated note tokens and avoid blank cards when providers only emit "Watch Online".
+  const cardNote = rawNote
+    ? rawNote
+    : printHeadline
+      ? printHeadline
+      : `${rel.quality} · Web Stream`;
 
   return (
     <View
@@ -420,9 +433,7 @@ const ReleasePrintCard = React.memo(function ReleasePrintCard({
       />
 
       <Text numberOfLines={2} style={styles.releaseFilename}>
-        {printHeadline && cleanedPrintNote === rel.filename
-          ? `${printHeadline}${rel.size ? ` · ${rel.size}` : ''}`
-          : cleanedPrintNote}
+        {cardNote}
       </Text>
 
       <View style={styles.releaseBottom}>
@@ -544,7 +555,9 @@ export default function DetailsScreen() {
     providerIds?: string;
   }>();
 
-  const isFav = useAppStore((s) => s.favorites.some((f) => f.mediaId === mediaId));
+  const isFav = useAppStore((s) =>
+    s.favorites.some((f) => f.mediaId === mediaId && (!f.provider || f.provider === provider))
+  );
   const toggleFavorite = useAppStore((s) => s.toggleFavorite);
   const watchHistory = useAppStore((s) => s.watchHistory);
   const getProgress = useAppStore((s) => s.getProgress);
@@ -658,7 +671,7 @@ export default function DetailsScreen() {
             const seasonsFound = Array.from(
               new Set(rels.filter((r) => r.season !== undefined).map((r) => r.season!))
             ).sort((a, b) => a - b);
-            const activeProg = useAppStore.getState().getProgress(mediaId);
+            const activeProg = useAppStore.getState().getProgress(mediaId, undefined, undefined, provider);
             const initialSeason = pickInitialSeason(seasonsFound, activeProg);
             if (initialSeason !== undefined) {
               setSelectedSeason(initialSeason);
@@ -730,11 +743,6 @@ export default function DetailsScreen() {
     });
   }, [isSeries, releases, selectedSeason]);
 
-  const isMediaImax = useMemo(() => {
-    const combined = `${details?.title || ''} ${paramTitle || ''} ${mediaId || ''}`.toUpperCase();
-    return combined.includes('IMAX');
-  }, [details?.title, paramTitle, mediaId]);
-
   const filteredReleases = useMemo(() => {
     return releases.filter((r) => {
       if (isSeries && availableSeasons.seasons.length > 0) {
@@ -752,7 +760,7 @@ export default function DetailsScreen() {
       if (selectedQuality !== 'all') {
         const q = (r.quality || '').toLowerCase();
         const f = `${r.filename || ''} ${r.releaseName || ''} ${r.quality || ''}`.toUpperCase();
-        if (selectedQuality === 'imax' && !isReleaseImax(r, isMediaImax)) return false;
+        if (selectedQuality === 'imax' && !isReleaseImax(r)) return false;
         if (selectedQuality === 'remux' && !f.includes('REMUX')) return false;
         if (selectedQuality === '4k' && !q.includes('4k') && !q.includes('2160')) return false;
         if (selectedQuality === '1080p' && !q.includes('1080')) return false;
@@ -768,15 +776,14 @@ export default function DetailsScreen() {
     selectedSeason,
     selectedEpisode,
     selectedQuality,
-    isMediaImax,
   ]);
 
   const currentActiveProgress = useMemo(() => {
     const s = typeof selectedSeason === 'number' ? selectedSeason : undefined;
     const ep = typeof selectedEpisode === 'number' ? selectedEpisode : undefined;
-    if (s !== undefined && ep !== undefined) return getProgress(mediaId, s, ep);
-    return getProgress(mediaId);
-  }, [watchHistory, getProgress, mediaId, selectedSeason, selectedEpisode]);
+    if (s !== undefined && ep !== undefined) return getProgress(mediaId, s, ep, provider);
+    return getProgress(mediaId, undefined, undefined, provider);
+  }, [watchHistory, getProgress, mediaId, provider, selectedSeason, selectedEpisode]);
 
   const nextEpisodeTarget = useMemo(() => {
     if (!isSeries || !currentActiveProgress?.completed) return null;
@@ -876,7 +883,7 @@ export default function DetailsScreen() {
     for (const r of releases) {
       const q = (r.quality || '').toLowerCase();
       const f = `${r.filename || ''} ${r.releaseName || ''} ${r.quality || ''}`.toUpperCase();
-      if (isReleaseImax(r, isMediaImax)) countImax++;
+      if (isReleaseImax(r)) countImax++;
       if (f.includes('REMUX')) countRemux++;
       if (q.includes('4k') || q.includes('2160')) count4k++;
       else if (q.includes('1080')) count1080++;
@@ -892,7 +899,7 @@ export default function DetailsScreen() {
       count720,
       count480,
     };
-  }, [releases, isMediaImax]);
+  }, [releases]);
 
   const qualityOptions = useMemo(() => {
     const opts = [{ id: 'all', label: `All (${qualityCounts.total})` }];
@@ -1012,19 +1019,23 @@ export default function DetailsScreen() {
       const controller = new AbortController();
       resolveAbortRef.current = controller;
       resolvingLockRef.current = true;
-      setResolvingRelease(release.filename);
+      setResolvingRelease(getReleaseUiKey(release));
       setResolveStatusText(`Resolving ${release.quality || 'stream'}...`);
       try {
         const epProgress =
           release.season !== undefined && release.episode !== undefined
-            ? getProgress(mediaId, release.season, release.episode)
+            ? getProgress(mediaId, release.season, release.episode, provider)
             : currentActiveProgress;
-        const resumeSec =
-          paramResumeSeconds && release.episode === currentActiveProgress?.episode
-            ? parseInt(paramResumeSeconds, 10)
-            : epProgress?.completed
-              ? 0
-              : epProgress?.positionSeconds || 0;
+        const matchesResumedTarget =
+          Boolean(paramResumeSeconds) &&
+          !epProgress?.completed &&
+          release.season === currentActiveProgress?.season &&
+          release.episode === currentActiveProgress?.episode;
+        const resumeSec = epProgress?.completed
+          ? 0
+          : matchesResumedTarget
+            ? parseInt(paramResumeSeconds!, 10)
+            : epProgress?.positionSeconds || 0;
         const durationSec =
           parseDurationSeconds(details?.duration) || epProgress?.durationSeconds || 0;
 
@@ -1163,15 +1174,20 @@ export default function DetailsScreen() {
       const targetProgress = nextEpisodeTarget
         ? getProgress(mediaId, nextEpisodeTarget.season, nextEpisodeTarget.episode)
         : currentActiveProgress;
-      const resumeSec = nextEpisodeTarget
-        ? targetProgress && !targetProgress.completed
-          ? targetProgress.positionSeconds
-          : 0
-        : paramResumeSeconds
-          ? parseInt(paramResumeSeconds, 10)
+        const matchesQuickResumeParam =
+          Boolean(paramResumeSeconds) &&
+          !isWatched &&
+          (selectedSeason === 'all' || selectedSeason === currentActiveProgress?.season) &&
+          (selectedEpisode === 'all' || selectedEpisode === currentActiveProgress?.episode);
+        const resumeSec = nextEpisodeTarget
+          ? targetProgress && !targetProgress.completed
+            ? targetProgress.positionSeconds
+            : 0
           : isWatched
             ? 0
-            : currentActiveProgress?.positionSeconds || 0;
+            : matchesQuickResumeParam
+              ? parseInt(paramResumeSeconds!, 10)
+              : currentActiveProgress?.positionSeconds || 0;
       const durationSec =
         parseDurationSeconds(details?.duration) || targetProgress?.durationSeconds || 0;
 
@@ -1276,12 +1292,13 @@ export default function DetailsScreen() {
     (rel: Release) =>
       downloads.find((d) => {
         if (d.mediaId !== mediaId) return false;
+        if (d.provider && provider && d.provider !== provider) return false;
         if (rel.season !== undefined && rel.episode !== undefined) {
           return d.season === rel.season && d.episode === rel.episode;
         }
         return d.releaseName === (rel.releaseName || rel.filename);
       }),
-    [downloads, mediaId]
+    [downloads, mediaId, provider]
   );
 
   const handleInitiateDownload = useCallback(async (rel: Release) => {
@@ -1420,7 +1437,9 @@ export default function DetailsScreen() {
   const poster = activeWidePoster || details?.posterUrl || paramPosterUrl;
   const backdrop = heroImageCandidates[0] || poster;
   const displayTitle = cleanDisplayTitle(details?.title || paramTitle);
-  const bannerHeight = Math.min(340, Math.max(280, Math.round(screenWidth * 0.78)));
+  const bannerHeight = details?.backdropUrl
+    ? Math.min(340, Math.max(280, Math.round(screenWidth * 0.78)))
+    : Math.min(410, Math.max(300, Math.round(screenWidth * 0.96)));
   const resumeFraction =
     hasWatchProgress && currentActiveProgress && currentActiveProgress.durationSeconds > 0
       ? Math.min(1, Math.max(0.04, currentActiveProgress.positionSeconds / currentActiveProgress.durationSeconds))
@@ -1507,7 +1526,8 @@ export default function DetailsScreen() {
 
   const renderReleaseItem = useCallback(
     (rel: Release, idx: number) => {
-      const isResolving = resolvingRelease === rel.filename;
+      const relKey = getReleaseUiKey(rel);
+      const isResolving = resolvingRelease === relKey;
       const existingDownload = getExistingDownloadForRelease(rel);
       const isCurrentPick = Boolean(
         currentSelection &&
@@ -2005,12 +2025,7 @@ export default function DetailsScreen() {
 
           {displayedCredits.length > 0 || dubsText ? (
             <View style={styles.sectionBlock}>
-              <RuledEyebrow
-                label="Cast & Crew"
-                actionLabel={
-                  displayedCredits.length > 0 ? `${displayedCredits.length} people` : undefined
-                }
-              />
+              <RuledEyebrow label="Cast & Crew" />
 
               {displayedCredits.length > 0 ? (
                 <ScrollView
@@ -2124,7 +2139,7 @@ export default function DetailsScreen() {
                       color={THEME.colors.primary}
                     />
                     <Text style={styles.seasonDlPillText}>
-                      Season{' '}
+                      Download S
                       {typeof selectedSeason === 'number'
                         ? selectedSeason
                         : availableSeasons.seasons[0] || 1}
@@ -2234,7 +2249,7 @@ export default function DetailsScreen() {
     return (
       <View style={[styles.noReleases, { paddingHorizontal: horizontalPadding }]}>
         <Text style={styles.noReleasesText}>
-          Select Playback options to browse complete packs and releases.
+          No episodes found for this filter. Open Playback options to view all streams.
         </Text>
         <GlowingCapsule
           size="sm"
@@ -2524,14 +2539,14 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   floatingCircleBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(17, 20, 26, 0.82)',
+    backgroundColor: 'rgba(17, 20, 26, 0.92)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
+    borderColor: 'rgba(255, 255, 255, 0.18)',
   },
   floatingCircleSaved: {
     backgroundColor: 'rgba(246, 199, 82, 0.2)',

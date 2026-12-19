@@ -16,6 +16,9 @@ export interface ParsedReleaseTags {
   isWebDl: boolean;
   isDoVi: boolean;
   isHdr: boolean;
+  isHdr10Plus: boolean;
+  is60Fps: boolean;
+  is10Bit: boolean;
   resolution: '4K UHD' | '1080p' | '720p' | '480p';
   edition?: string;
   audio?: string;
@@ -60,30 +63,60 @@ function normalizeLanguageTag(rawLang?: string, upperFilename = ''): string | un
 }
 
 /**
+ * Parses human-readable file sizes (e.g. "2.7 GB", "950MB", "4.2 GiB") into bytes.
+ */
+export function parseSizeBytes(sizeStr?: string): number | undefined {
+  if (!sizeStr) return undefined;
+  const match = sizeStr.match(/(\d+(?:\.\d+)?)\s*(TB|GB|GiB|MB|MiB|KB|KiB)\b/i);
+  if (!match) return undefined;
+  const value = parseFloat(match[1]);
+  if (!Number.isFinite(value) || value <= 0) return undefined;
+  const unit = match[2].toUpperCase();
+  if (unit === 'TB') return Math.round(value * 1024 ** 4);
+  if (unit === 'GB' || unit === 'GIB') return Math.round(value * 1024 ** 3);
+  if (unit === 'MB' || unit === 'MIB') return Math.round(value * 1024 ** 2);
+  return Math.round(value * 1024);
+}
+
+/**
+ * Returns true only for genuine multi-language / dual-audio releases (never Hindi-only single audio).
+ */
+export function isDualAudioRelease(text?: string, audioLanguage?: string): boolean {
+  const combined = `${audioLanguage || ''} ${text || ''}`;
+  if (/\b(?:dual[\s._-]*audio|multi[\s._-]*audio|dual)\b/i.test(combined)) return true;
+  const langMatches = [
+    /\bhindi\b/i,
+    /\bgujarati\b/i,
+    /\b(?:english|eng)\b/i,
+    /\btamil\b/i,
+    /\btelugu\b/i,
+    /\bmalayalam\b/i,
+    /\bkannada\b/i,
+    /\bpunjabi\b/i,
+    /\bbengali\b/i,
+    /\bmarathi\b/i,
+  ].filter((re) => re.test(combined));
+  return langMatches.length >= 2;
+}
+
+/**
  * Parses raw release filenames and metadata into structured quality, edition, codec, audio, and size tags.
  */
 export function parseReleaseTags(filename?: string, extras?: ReleaseTagExtras): ParsedReleaseTags {
   const f = filename || '';
   const upper = f.toUpperCase();
 
-  const isImax = upper.includes('IMAX');
-  const isRemux = upper.includes('REMUX');
-  const isDs4k = upper.includes('DS4K');
-  const is60Fps = upper.includes('60FPS') || upper.includes('60 FPS');
-  const is10Bit = upper.includes('10BIT') || upper.includes('10-BIT') || upper.includes('10 BIT');
+  const isImax = /\bIMAX\b/.test(upper);
+  const isRemux = /\bREMUX\b/.test(upper);
+  const isDs4k = /\bDS4K\b/.test(upper);
+  const is60Fps = /\b60\s*FPS\b/.test(upper);
+  const is10Bit = /\b10[\s._-]?BIT\b/.test(upper);
   const isUncut = /\bUNCUT\b/.test(upper);
-  const isHq = /\bHQ\b/.test(upper) && !upper.includes('HDTC');
-  const isBluRay =
-    upper.includes('BLURAY') ||
-    upper.includes('BLU-RAY') ||
-    upper.includes('BDRIP') ||
-    upper.includes('BRRIP');
-  const isWebDl =
-    upper.includes('WEB-DL') ||
-    upper.includes('WEBRIP') ||
-    upper.includes('WEB.');
-  const isHdRip = upper.includes('HDRIP') || upper.includes('DVDRIP');
-  const isHdtc = upper.includes('HDTC') || upper.includes('HDCAM') || upper.includes('PREDVD');
+  const isHq = /\bHQ\b/.test(upper) && !/\bHDTC\b/.test(upper);
+  const isBluRay = /\b(?:BLU[\s._-]?RAY|BDRIP|BRRIP)\b/.test(upper);
+  const isWebDl = /\b(?:WEB[\s._-]?DL|WEBRIP|WEB\.)/.test(upper);
+  const isHdRip = /\b(?:HDRIP|DVDRIP)\b/.test(upper);
+  const isHdtc = /\b(?:HDTC|HDCAM|PREDVD)\b/.test(upper);
 
   let edition: string | undefined;
   if (!isRemux) {
@@ -94,24 +127,22 @@ export function parseReleaseTags(filename?: string, extras?: ReleaseTagExtras): 
     else if (isHdtc) edition = 'HDTC';
   }
 
-  // 2. HDR & Color Profile
-  const isDoVi =
-    upper.includes('DOVI') ||
-    upper.includes('DV') ||
-    upper.includes('DOLBY VISION') ||
-    upper.includes('DOLBYVISION');
-  const isHdr10Plus = upper.includes('HDR10+') || upper.includes('HDR10PLUS');
-  const isHdr = isHdr10Plus || upper.includes('HDR') || upper.includes('10BIT');
+  // 2. HDR & Color Profile (strict word boundaries so DVDRip != DV and HDRip != HDR; 10-bit alone is NOT HDR)
+  const isDoVi = /\b(?:DOVI|DV|DOLBY[\s._-]?VISION|DOLBYVISION)\b/.test(upper);
+  const isHdr10Plus = /\bHDR10\s*\+|\bHDR10PLUS\b/.test(upper);
+  const isHdr = isHdr10Plus || /\bHDR(?:10)?\b/.test(upper);
 
-  // 3. Resolution Detection
+  // 3. Resolution Detection (explicit 2160p/4K first, then 1080p before UHD/DS4K so "1080p UHD" stays 1080p)
   let resolution: '4K UHD' | '1080p' | '720p' | '480p' = '1080p';
-  if (upper.includes('2160P') || upper.includes('4K') || upper.includes('UHD')) {
+  if (/\b(?:2160P|4K)\b/.test(upper)) {
     resolution = '4K UHD';
-  } else if (upper.includes('1080P') || upper.includes('FHD')) {
+  } else if (/\b(?:1080P|FHD)\b/.test(upper)) {
     resolution = '1080p';
-  } else if (upper.includes('720P') || upper.includes('HD')) {
+  } else if (/\b(?:UHD|DS4K)\b/.test(upper)) {
+    resolution = '4K UHD';
+  } else if (/\b(?:720P|HD)\b/.test(upper) && !/\b(?:HDTC|HDTV|HDRIP|HDCAM)\b/.test(upper)) {
     resolution = '720p';
-  } else if (upper.includes('480P') || upper.includes('SD')) {
+  } else if (/\b(?:480P|SD)\b/.test(upper)) {
     resolution = '480p';
   }
 
@@ -139,10 +170,10 @@ export function parseReleaseTags(filename?: string, extras?: ReleaseTagExtras): 
 
   // 6. Audio Language & Size
   const language = normalizeLanguageTag(extras?.audioLanguage, upper);
-  const sizeMatch = f.match(/(\d+(?:\.\d+)?\s*(?:GB|MB))/i);
+  const sizeMatch = f.match(/\b(\d+(?:\.\d+)?\s*(?:GB|GiB|MB|MiB))\b/i);
   const size = sizeMatch
-    ? sizeMatch[1].replace(/\s+/g, '').toUpperCase()
-    : extras?.size?.replace(/\s+/g, '').toUpperCase();
+    ? sizeMatch[1].replace(/\s+/g, '').replace(/GiB/i, 'GB').replace(/MiB/i, 'MB').toUpperCase()
+    : extras?.size?.replace(/\s+/g, '').replace(/GiB/i, 'GB').replace(/MiB/i, 'MB').toUpperCase();
 
   // Build Tags List
   const tags: ParsedReleaseTags['tags'] = [];
@@ -212,6 +243,9 @@ export function parseReleaseTags(filename?: string, extras?: ReleaseTagExtras): 
     isWebDl,
     isDoVi,
     isHdr,
+    isHdr10Plus,
+    is60Fps,
+    is10Bit,
     resolution,
     edition,
     audio,

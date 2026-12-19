@@ -5,7 +5,7 @@ import {
   PlaybackSource,
   Release,
 } from '@/types';
-import { cleanMovieTitle, isSeriesTitle } from '@/utils';
+import { cleanMovieTitle, isSeriesTitle, parseSizeBytes } from '@/utils';
 import { MediaProvider } from '../base';
 import { fetchHtmlText, resolveMirrorsInParallel } from '../hdhub4u/resolver';
 import { PageHtmlCache } from '../../utils/pageCache';
@@ -282,15 +282,21 @@ export function parseDudeFilmsReleasesHtml(html: string, postUrl: string): Relea
       { quality: '720p HD', resolution: 720 };
 
     const size = parseSizeLabel(contextText) || parseSizeLabel(mirrorUrlsText);
+    const sizeBytes = parseSizeBytes(size);
     const audioLanguage = detectAudioLanguage(`${rawTitle} ${contextText}`);
     const filename = `${cleanTitle} (${parsedQuality.quality}${size ? ` [${size}]` : ''})`;
+    const releaseName = [parsedQuality.quality, size, audioLanguage || postAudio]
+      .filter(Boolean)
+      .join(' · ');
 
     releases.push({
       provider: 'dudefilms',
       filename,
+      releaseName,
       quality: parsedQuality.quality,
       resolution: parsedQuality.resolution,
       size,
+      sizeBytes,
       audioLanguage: audioLanguage || postAudio,
       mirrors,
     });
@@ -308,12 +314,16 @@ export function parseDudeFilmsReleasesHtml(html: string, postUrl: string): Relea
         resolution: 720,
       };
       const size = parseSizeLabel(rawTitle);
+      const sizeBytes = parseSizeBytes(size);
+      const releaseName = [parsedQuality.quality, size, postAudio].filter(Boolean).join(' · ');
       releases.push({
         provider: 'dudefilms',
         filename: `${cleanTitle} (${parsedQuality.quality}${size ? ` [${size}]` : ''})`,
+        releaseName,
         quality: parsedQuality.quality,
         resolution: parsedQuality.resolution,
         size,
+        sizeBytes,
         audioLanguage: postAudio,
         mirrors: [
           {
@@ -326,7 +336,19 @@ export function parseDudeFilmsReleasesHtml(html: string, postUrl: string): Relea
     }
   }
 
-  return releases.sort((a, b) => b.resolution - a.resolution);
+  const seenReleaseKeys = new Set<string>();
+  const unique = releases.filter((r) => {
+    const mirrorSig = r.mirrors
+      .map((m) => m.resolverUrl.trim().replace(/\/+$/, '').toLowerCase())
+      .sort()
+      .join('|');
+    const key = `${r.filename}_${mirrorSig}`;
+    if (seenReleaseKeys.has(key)) return false;
+    seenReleaseKeys.add(key);
+    return true;
+  });
+
+  return unique.sort((a, b) => b.resolution - a.resolution);
 }
 
 /** Gujarati movie catalog provider backed by DudeFilms (`cat=225`). */

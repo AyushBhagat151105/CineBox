@@ -446,29 +446,16 @@ class DownloaderService {
     for (let i = 0; i < episodes.length; i++) {
       const ep = episodes[i];
 
-      // Skip already completed episodes
-      const alreadyDone = existingDownloads.some(
+      // Skip episodes already in library (completed, active, queued, paused, or failed) so re-queueing never duplicates rows.
+      const alreadyTracked = existingDownloads.some(
         (d) =>
           d.mediaId === mediaId &&
+          d.provider === provider &&
           d.season === seasonNumber &&
-          d.episode === ep.episodeNumber &&
-          d.status === 'completed'
+          d.episode === ep.episodeNumber
       );
-      if (alreadyDone) {
-        console.log(`[Downloader] ⏭️ Skipping S${seasonNumber}E${ep.episodeNumber} - already downloaded`);
-        continue;
-      }
-
-      // Skip already queued or active episodes
-      const alreadyPending = existingDownloads.some(
-        (d) =>
-          d.mediaId === mediaId &&
-          d.season === seasonNumber &&
-          d.episode === ep.episodeNumber &&
-          (d.status === 'queued' || d.status === 'downloading')
-      );
-      if (alreadyPending) {
-        console.log(`[Downloader] ⏭️ Skipping S${seasonNumber}E${ep.episodeNumber} - already queued`);
+      if (alreadyTracked) {
+        console.log(`[Downloader] ⏭️ Skipping S${seasonNumber}E${ep.episodeNumber} - already in Library`);
         continue;
       }
 
@@ -476,7 +463,8 @@ class DownloaderService {
       const seq = ++this.idSeq;
       const id = `${provider}_${mediaId}_${seasonNumber}_${ep.episodeNumber}_${baseTimestamp + i}_${seq}`;
       const epSuffix = `_S${seasonNumber}E${ep.episodeNumber}`;
-      const filename = `${cleanName}${epSuffix}_${quality}_${baseTimestamp + i}_${seq}.mp4`;
+      const ext = inferVideoExtension(ep.release?.filename);
+      const filename = `${cleanName}${epSuffix}_${quality}_${baseTimestamp + i}_${seq}${ext}`;
       const destinationUri = `${this.baseDir}${filename}`;
       const sizeBytes = ep.release?.sizeBytes || 0;
 

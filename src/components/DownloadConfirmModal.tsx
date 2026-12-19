@@ -46,15 +46,16 @@ export const DownloadConfirmModal: React.FC<DownloadConfirmModalProps> = ({
 }) => {
   if (!visible) return null;
 
-  const hasEnoughSpace = sizeBytes > 0 ? freeSpaceBytes > sizeBytes : true;
+  const hasKnownSize = sizeBytes > 0;
+  const hasEnoughSpace = hasKnownSize ? freeSpaceBytes > sizeBytes : true;
   const freeSpaceText = formatBytes(freeSpaceBytes);
-  const displaySize = sizeFormatted || (sizeBytes > 0 ? formatBytes(sizeBytes) : 'Dynamic size');
+  const displaySize = sizeFormatted || (hasKnownSize ? formatBytes(sizeBytes) : 'Unknown size');
   const spaceRemainingAfter =
-    sizeBytes > 0 && freeSpaceBytes > sizeBytes ? formatBytes(freeSpaceBytes - sizeBytes) : freeSpaceText;
+    hasKnownSize && freeSpaceBytes > sizeBytes ? formatBytes(freeSpaceBytes - sizeBytes) : null;
   const usageFraction =
-    sizeBytes > 0 && freeSpaceBytes > 0
+    hasKnownSize && freeSpaceBytes > 0
       ? Math.min(1, Math.max(0.06, sizeBytes / freeSpaceBytes))
-      : 0.14;
+      : 0;
 
   return (
     <SheetModalShell visible={visible} onClose={onClose}>
@@ -114,15 +115,29 @@ export const DownloadConfirmModal: React.FC<DownloadConfirmModalProps> = ({
           <Text style={styles.storageLabel}>Device storage</Text>
           <Text style={styles.storageFree}>{freeSpaceText} free</Text>
         </View>
-        <ScaleProgressBar
-          progress={usageFraction}
-          height={4}
-          fillColor={hasEnoughSpace ? THEME.colors.buttonGlow : THEME.colors.error}
-        />
-        <Text style={styles.storageAfter}>
-          Remaining after download:{' '}
-          <Text style={styles.storageAfterBold}>{spaceRemainingAfter}</Text>
-        </Text>
+        {hasKnownSize ? (
+          <>
+            <ScaleProgressBar
+              progress={usageFraction}
+              height={4}
+              fillColor={hasEnoughSpace ? THEME.colors.buttonGlow : THEME.colors.error}
+            />
+            <Text style={styles.storageAfter}>
+              {spaceRemainingAfter ? (
+                <>
+                  Remaining after download:{' '}
+                  <Text style={styles.storageAfterBold}>{spaceRemainingAfter}</Text>
+                </>
+              ) : (
+                'Not enough free space for this file.'
+              )}
+            </Text>
+          </>
+        ) : (
+          <Text style={styles.storageAfter}>
+            File size not listed yet. Confirm free space before downloading.
+          </Text>
+        )}
         {!hasEnoughSpace ? (
           <Text style={styles.warningText}>Insufficient free storage to complete this save.</Text>
         ) : null}

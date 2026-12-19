@@ -6,7 +6,7 @@ import {
   PlaybackSource,
   Release
 } from '@/types';
-import { cleanDisplayTitle, cleanMovieTitle, isSeriesTitle, normalizeArtworkUrl, parseReleaseTags } from '@/utils';
+import { cleanDisplayTitle, cleanMovieTitle, isSeriesTitle, normalizeArtworkUrl, parseReleaseTags, parseSizeBytes } from '@/utils';
 import { MediaProvider } from '../base';
 import { getActiveHDHub4uDomain } from './domain';
 import { fetchHtmlText, hasNativeFetchText, resolveMirrorsInParallel } from './resolver';
@@ -259,7 +259,7 @@ export class HDHub4uProvider implements MediaProvider {
     const buildDetails = (): MediaDetails => ({
       id: {
         provider: 'hdhub4u',
-        value: postUrl,
+        value: targetUrl,
       },
       imdbId,
       title,
@@ -416,7 +416,8 @@ export class HDHub4uProvider implements MediaProvider {
 
       // Filter out ZIP / RAR / 7Z / PACK archives - Video players cannot stream zipped files
       const isArchiveOrPack =
-        /\b(?:zip|rar|7z|tar|pack|packs|batch|complete)\b/i.test(text) ||
+        /\b(?:zip|rar|7z|tar|pack|packs|batch)\b/i.test(text) ||
+        /\bcomplete\s+(?:season|series|pack|collection|bundle)\b/i.test(text) ||
         /\.(?:zip|rar|7z|tar)(?:\?|$)/i.test(text) ||
         dlLinks.some((l) => /\/packs\//i.test(l.getAttribute('href') || ''));
 
@@ -457,12 +458,8 @@ export class HDHub4uProvider implements MediaProvider {
       // Parse size if present
       const sizeMatch = text.match(/(\d+(?:\.\d+)?\s*(?:GB|MB|GiB|MiB))/i);
       const sizeStr = sizeMatch ? sizeMatch[1] : undefined;
-      let sizeInMB: number | undefined;
-      if (sizeStr) {
-        const num = parseFloat(sizeStr);
-        if (/GB|GiB/i.test(sizeStr)) sizeInMB = num * 1024;
-        else if (/MB|MiB/i.test(sizeStr)) sizeInMB = num;
-      }
+      const sizeBytes = parseSizeBytes(sizeStr);
+      const sizeInMB = sizeBytes ? sizeBytes / (1024 * 1024) : undefined;
 
       const linkLabelJoined = dlLinks.map((l) => l.text.trim()).join(' ');
       const blockResRe = /\b(?:360p|480p|720p|1080p|2160p|4k|ds4k)\b/i;
@@ -510,14 +507,27 @@ export class HDHub4uProvider implements MediaProvider {
         }
       }
 
-      const rawDescriptor = [contextCompatible ? activeReleaseContext : '', text]
-        .filter(Boolean)
-        .join(' · ')
-        .replace(/\b(?:instant\s*download|direct\s*download|watch\s*online|download\s*links?|drive|mirror|server\s*\d+)\b/gi, '')
-        .replace(/^[\s\-–—|:·]+|[\s\-–—|:·]+$/g, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-      const rawPrintSource = [rawDescriptor, linkLabelJoined].filter(Boolean).join(' ').trim();
+      const cleanBoilerplate = (raw: string) =>
+        raw
+          .replace(/\b(?:instant\s*download|direct\s*download|watch\s*online|download\s*links?|drive|mirror|server\s*\d+)\b/gi, '')
+          .replace(/^[\s\-–—|:·]+|[\s\-–—|:·]+$/g, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+      const cleanedContext = contextCompatible ? cleanBoilerplate(activeReleaseContext) : '';
+      const cleanedText = cleanBoilerplate(text);
+      const cleanedLinks = cleanBoilerplate(linkLabelJoined);
+
+      // Dedupe identical heading/block/link segments so "1080p HEVC [4GB]" never prints twice.
+      const noteParts: string[] = [];
+      for (const part of [cleanedContext, cleanedText, cleanedLinks]) {
+        if (!part) continue;
+        const normPart = part.toLowerCase();
+        if (noteParts.some((existing) => existing.toLowerCase() === normPart || existing.toLowerCase().includes(normPart))) {
+          continue;
+        }
+        noteParts.push(part);
+      }
+      const rawPrintSource = noteParts.join(' · ').trim();
       const titleLang = parseReleaseTags(rawTitle).language;
       const parsedPrint = parseReleaseTags(rawPrintSource || rawTitle, {
         audioLanguage: titleLang,
@@ -560,16 +570,21 @@ export class HDHub4uProvider implements MediaProvider {
         episode: currentEpisode,
         audioLanguage: parsedPrint.language || titleLang,
         size: sizeStr,
+        sizeBytes,
         mirrors,
       });
     }
 
-    // Deduplicate by filename and resolver URL
+    // Deduplicate by filename and sorted mirror URL set (ignores mirror ordering differences)
     const seen = new Set<string>();
     const unique = releases.filter((r) => {
       if (season > 0 && r.season !== undefined && r.season !== season) return false;
       if (episode > 0 && r.episode !== episode) return false;
-      const key = `${r.filename}_${r.mirrors[0]?.resolverUrl}`;
+      const mirrorSig = r.mirrors
+        .map((m) => m.resolverUrl.trim().replace(/\/+$/, '').toLowerCase())
+        .sort()
+        .join('|');
+      const key = `${r.filename}_${mirrorSig}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
