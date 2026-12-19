@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { describe, expect, it } from 'bun:test';
 import { AggregatorService, mergeDuplicateReleases } from '../src/providers/aggregator';
 import { FourKHdHubProvider } from '../src/providers/fourkhdhub/client';
@@ -117,7 +118,7 @@ describe('Audit Fixes — Tag Parsing, Dedupe & Merging', () => {
         if (u.includes('cdn.jsdelivr.net')) {
           return new Response(JSON.stringify({ c: Buffer.from('https://hdhub4u.eco/').toString('base64') }), { status: 200 });
         }
-        if (u.includes('hdhub4u.eco/interstellar')) {
+        if (u.includes('hdhub4u.') && u.includes('/interstellar/')) {
           return new Response(
             `<html><body><h1>Interstellar (2014) Complete</h1><div class="entry-content">
               <p><a href="https://hubcloud.one/drive/hevc4">1080p 10bit HEVC [4GB]</a></p>
@@ -160,6 +161,8 @@ describe('Audit Fixes — Tag Parsing, Dedupe & Merging', () => {
 
   it('scopes favorites and watch history by provider when provided', async () => {
     const orig = useAppStore.getState();
+    const originalWrite = AsyncStorage.setItem;
+    AsyncStorage.setItem = async () => {};
     useAppStore.setState({ favorites: [], watchHistory: [] });
     try {
       await useAppStore.getState().toggleFavorite({
@@ -172,6 +175,7 @@ describe('Audit Fixes — Tag Parsing, Dedupe & Merging', () => {
       expect(useAppStore.getState().isFavorite('same-id', 'fourkhdhub')).toBe(false);
       expect(useAppStore.getState().isFavorite('same-id')).toBe(true);
     } finally {
+      AsyncStorage.setItem = originalWrite;
       useAppStore.setState({ favorites: orig.favorites, watchHistory: orig.watchHistory });
     }
   });
