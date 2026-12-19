@@ -42,6 +42,7 @@ import {
   type TrackDrawerTab,
 } from '@/components/player';
 import { timelineTargetMs } from '@/utils/timeline';
+import { createPlaybackDeadline } from '@/utils/playbackDeadline';
 import { aggregator } from '@/providers';
 import { downloaderService, vlcService } from '@/services';
 import { useAppStore } from '@/store';
@@ -53,6 +54,13 @@ import {
   getPendingPlayerSession,
   type ActivePlayerSession,
 } from '@/utils';
+
+const SEEK_TIMEOUT_MS = 15_000;
+const BUFFERING_TIMEOUT_MS = 35_000;
+const STARTUP_TIMEOUT_MS = 35_000;
+const FAILOVER_TIMEOUT_MS = 25_000;
+
+type PlaybackError = { message: string; isCodecError: boolean };
 
 export default function PlayerScreen() {
   const router = useRouter();
@@ -118,7 +126,7 @@ export default function PlayerScreen() {
   // Coarse UI State (updated only on meaningful changes / 1Hz clock tick when HUD visible)
   const [isPlaying, setIsPlaying] = useState(true);
   const [isBuffering, setIsBuffering] = useState(true);
-  const [isSeekable, setIsSeekable] = useState(initialSession?.isSeekable ?? true);
+  const [isSeekable, setIsSeekable] = useState(false);
   const [hudVisible, setHudVisible] = useState(true);
   const [isLocked, setIsLocked] = useState(false);
   const [isInPipMode, setIsInPipMode] = useState(false);
@@ -132,9 +140,7 @@ export default function PlayerScreen() {
   const [switchingRelease, setSwitchingRelease] = useState<string | null>(null);
   const [displayPositionSec, setDisplayPositionSec] = useState(initialSession?.resumeSeconds || 0);
   const [displayDurationSec, setDisplayDurationSec] = useState(initialSession?.durationSeconds || 0);
-  const [errorState, setErrorState] = useState<{ message: string; isCodecError: boolean } | null>(
-    null
-  );
+  const [errorState, setErrorState] = useState<PlaybackError | null>(null);
   const [upNextSecondsLeft, setUpNextSecondsLeft] = useState<number | null>(null);
   const [upNextDismissed, setUpNextDismissed] = useState(false);
 
@@ -144,7 +150,13 @@ export default function PlayerScreen() {
   const lastDisplaySecRef = useRef(-1);
   const lastDisplayDurSecRef = useRef(initialSession?.durationSeconds || 0);
   const lastSaveTimeRef = useRef(0);
-  const failedCandidateIndexRef = useRef(0);
+  const attemptedCandidatesRef = useRef(new Set<Release>());
+  const [playbackDeadline] = useState(createPlaybackDeadline);
+  const pendingSeekRef = useRef<{ targetMs: number; buffered: boolean; wasPlaying: boolean } | null>(null);
+  const acceptsPlaybackEventsRef = useRef(false);
+  const playbackStatusRef = useRef<NativePlaybackStateEvent['status']>('idle');
+  const playingRef = useRef(false);
+  const handlePlaybackFailureRef = useRef<(error: PlaybackError) => void>(() => {});
   const failoverAttemptsRef = useRef(0);
   const triedUrlsRef = useRef<Set<string>>(new Set());
   const hudTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -161,8 +173,7 @@ export default function PlayerScreen() {
   resizeModeRef.current = resizeMode;
   const skipSecondsRef = useRef(skipSeconds);
   skipSecondsRef.current = skipSeconds;
-  const isSeekableRef = useRef(initialSession?.isSeekable ?? true);
-  isSeekableRef.current = isSeekable;
+  const isSeekableRef = useRef(false);
   const upNextDismissedRef = useRef(false);
   upNextDismissedRef.current = upNextDismissed;
   const upNextSecondsLeftRef = useRef<number | null>(null);
@@ -266,6 +277,9 @@ export default function PlayerScreen() {
       mounted = false;
       if (enteringPipTimerRef.current) clearTimeout(enteringPipTimerRef.current);
       resolveAbortRef.current?.abort();
+      resolveAbortRef.current = null;
+      acceptsPlaybackEventsRef.current = false;
+      playbackDeadline.finish();
       flushWatchProgressRef.current();
       playerRef.current?.pause().catch(() => {});
       playerRef.current?.releasePlayer().catch(() => {});
@@ -279,7 +293,7 @@ export default function PlayerScreen() {
         ScreenOrientation.unlockAsync().catch(() => {});
       }
     };
-  }, [isTV]);
+  }, [isTV, playbackDeadline]);
 
   useEffect(() => {
     if (!isBuiltinPlayerAvailable()) return;
@@ -291,12 +305,17 @@ export default function PlayerScreen() {
     if (!session || !isBuiltinPlayerAvailable()) return;
     setErrorState(null);
     setIsBuffering(true);
-    setIsSeekable(session.isSeekable !== false);
+    isSeekableRef.current = false;
+    setIsSeekable(false);
+    pendingSeekRef.current = null;
+    acceptsPlaybackEventsRef.current = false;
+    playbackStatusRef.current = 'idle';
+    playingRef.current = false;
     setUpNextSecondsLeft(null);
     setUpNextDismissed(false);
     triedUrlsRef.current.add(session.streamUrl);
 
-    const resumeMs = Math.max(0, (session.resumeSeconds || 0) * 1000);
+    const resumeMs = session.isSeekable === false ? 0 : Math.max(0, (session.resumeSeconds || 0) * 1000);
     latestPosMsRef.current = resumeMs;
     latestDurMsRef.current = Math.max(0, (session.durationSeconds || 0) * 1000);
     positionMsSV.value = resumeMs;
@@ -327,6 +346,11 @@ export default function PlayerScreen() {
       console.log(
         `[CineBoxPlayer] ▶ Loading source (seekable=${session.isSeekable !== false}, resume=${Math.round(resumeMs / 1000)}s): ${session.streamUrl.slice(0, 80)}...`
       );
+      acceptsPlaybackEventsRef.current = true;
+      const command = playbackDeadline.start(STARTUP_TIMEOUT_MS, () => {
+        if (sessionRef.current !== session) return;
+        handlePlaybackFailureRef.current({ message: 'Playback took too long to start', isCodecError: false });
+      });
       view
         .loadSource(
           session.streamUrl,
@@ -336,15 +360,12 @@ export default function PlayerScreen() {
           preferredLanguage,
           session.isSeekable !== false
         )
-        .catch((err) => {
-          console.error('[CineBoxPlayer] ❌ loadSource rejected:', err?.message);
-          if (!cancelled) {
-            setIsBuffering(false);
-            setErrorState({
-              message: err?.message || 'Could not start video playback',
-              isCodecError: false,
-            });
-          }
+        .catch((err: unknown) => {
+          if (cancelled || sessionRef.current !== session || !playbackDeadline.finish(command)) return;
+          handlePlaybackFailureRef.current({
+            message: err instanceof Error ? err.message : 'Could not start video playback',
+            isCodecError: false,
+          });
         });
     };
 
@@ -352,9 +373,11 @@ export default function PlayerScreen() {
 
     return () => {
       cancelled = true;
+      acceptsPlaybackEventsRef.current = false;
+      playbackDeadline.finish();
       if (timer) clearTimeout(timer);
     };
-  }, [session?.streamUrl]);
+  }, [session, playbackDeadline]);
 
   const timelinePreview = useRef<number | null>(null);
   const [previewMs, setPreviewMs] = useState<number | null>(null);
@@ -427,22 +450,35 @@ export default function PlayerScreen() {
 
   const handleSeekCommit = useCallback(
     (targetMs: number) => {
+      const view = playerRef.current;
+      if (!view || !isSeekableRef.current || !acceptsPlaybackEventsRef.current || resolveAbortRef.current) {
+        positionMsSV.set(latestPosMsRef.current);
+        return false;
+      }
       const dur = latestDurMsRef.current;
       const clamped = dur > 0 ? Math.max(0, Math.min(dur, targetMs)) : Math.max(0, targetMs);
-      if (!isSeekableRef.current) return;
-      latestPosMsRef.current = clamped;
-      positionMsSV.value = clamped;
+      pendingSeekRef.current = { targetMs: clamped, buffered: false, wasPlaying: playingRef.current };
+      positionMsSV.set(clamped);
       setDisplayPositionSec(Math.floor(clamped / 1000));
-      playerRef.current?.seekTo(clamped);
-      flushWatchProgress();
+      const command = playbackDeadline.start(SEEK_TIMEOUT_MS, () => {
+        handlePlaybackFailureRef.current({ message: 'Seeking took too long', isCodecError: false });
+      });
+      view.seekTo(clamped).catch((err: unknown) => {
+        if (!playbackDeadline.finish(command)) return;
+        handlePlaybackFailureRef.current({
+          message: err instanceof Error ? err.message : 'Could not seek in this stream',
+          isCodecError: false,
+        });
+      });
+      return true;
     },
-    [flushWatchProgress, positionMsSV]
+    [playbackDeadline, positionMsSV]
   );
 
   const handleSeekRelative = useCallback(
     (deltaSec: number) => {
-      const targetMs = latestPosMsRef.current + deltaSec * 1000;
-      handleSeekCommit(targetMs);
+      const targetMs = (pendingSeekRef.current?.targetMs ?? latestPosMsRef.current) + deltaSec * 1000;
+      if (!handleSeekCommit(targetMs)) return;
       showFeedback({
         type: deltaSec < 0 ? 'seek_back' : 'seek_forward',
         label: deltaSec < 0 ? `-${Math.abs(deltaSec)}s` : `+${deltaSec}s`,
@@ -461,6 +497,8 @@ export default function PlayerScreen() {
   cancelPreviewRef.current = cancelPreview;
 
   const stopAndReleasePlayer = useCallback(() => {
+    acceptsPlaybackEventsRef.current = false;
+    playbackDeadline.finish();
     resolveAbortRef.current?.abort();
     resolveAbortRef.current = null;
     playerRef.current?.pause().catch(() => {});
@@ -468,7 +506,7 @@ export default function PlayerScreen() {
     CineBoxPlayerNative?.setKeepScreenOn(false);
     CineBoxPlayerNative?.setPlayerActiveForPip(false);
     flushWatchProgressRef.current();
-  }, []);
+  }, [playbackDeadline]);
 
   // Listen to PiP & hardware media keys + AppState lifecycle once per mount
   useEffect(() => {
@@ -571,6 +609,12 @@ export default function PlayerScreen() {
     setUpNextSecondsLeft(null);
     setIsBuffering(true);
     flushWatchProgress(true);
+    playbackDeadline.finish();
+    acceptsPlaybackEventsRef.current = false;
+    resolveAbortRef.current?.abort();
+    const controller = new AbortController();
+    resolveAbortRef.current = controller;
+    const timeout = setTimeout(() => controller.abort(), FAILOVER_TIMEOUT_MS);
 
     try {
       const currentDownloads = useAppStore.getState().downloads;
@@ -584,9 +628,10 @@ export default function PlayerScreen() {
 
       if (offline) {
         const uri = await downloaderService.resolveOfflinePlayableUri(offline.fileUri);
+        if (controller.signal.aborted) throw new Error('Episode took too long to resolve');
         if (uri) {
           failoverAttemptsRef.current = 0;
-          failedCandidateIndexRef.current = 0;
+          attemptedCandidatesRef.current.clear();
           triedUrlsRef.current.clear();
           setSession({
             ...session,
@@ -602,15 +647,12 @@ export default function PlayerScreen() {
         }
       }
 
-      resolveAbortRef.current?.abort();
-      const controller = new AbortController();
-      resolveAbortRef.current = controller;
       const source = await aggregator.resolveWithFallback(nextEpisodeRelease, {
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
       failoverAttemptsRef.current = 0;
-      failedCandidateIndexRef.current = 0;
+      attemptedCandidatesRef.current.clear();
       triedUrlsRef.current.clear();
       setSession({
         ...session,
@@ -623,16 +665,21 @@ export default function PlayerScreen() {
         isSeekable: source.isSeekable ?? true,
         candidates: nextEpisodeRelease,
       });
-    } catch (err: any) {
-      if (resolveAbortRef.current?.signal.aborted || err?.name === 'AbortError') return;
+    } catch (error) {
+      if (resolveAbortRef.current !== controller) return;
       setErrorState({
-        message: err?.message || `Failed loading Episode ${nextEpNum}`,
+        message: controller.signal.aborted ? 'Episode took too long to resolve'
+          : error instanceof Error ? error.message : `Failed loading Episode ${nextEpNum}`,
         isCodecError: false,
       });
     } finally {
-      setIsBuffering(false);
+      clearTimeout(timeout);
+      if (resolveAbortRef.current === controller) {
+        resolveAbortRef.current = null;
+        setIsBuffering(false);
+      }
     }
-  }, [nextEpisodeRelease, session, flushWatchProgress]);
+  }, [nextEpisodeRelease, session, flushWatchProgress, playbackDeadline]);
 
   // Up Next countdown ticker
   useEffect(() => {
@@ -650,8 +697,22 @@ export default function PlayerScreen() {
   // Native player event handlers
   const handleProgress = useCallback(
     (e: { nativeEvent: NativeProgressEvent }) => {
-      const { positionMs, durationMs, bufferedMs, isSeekable: seekOk } = e.nativeEvent;
-      latestPosMsRef.current = positionMs;
+      if (!acceptsPlaybackEventsRef.current || resolveAbortRef.current) return;
+      const { positionMs, durationMs, bufferedMs, isPlaying: playing, isSeekable } = e.nativeEvent;
+      const seekOk = isSeekable && sessionRef.current?.isSeekable !== false;
+      const pendingSeek = pendingSeekRef.current;
+      if (pendingSeek) {
+        if (
+          playbackStatusRef.current !== 'ready' ||
+          (pendingSeek.wasPlaying && !playing) ||
+          Math.abs(positionMs - pendingSeek.targetMs) > 2000
+        ) return;
+        latestPosMsRef.current = positionMs;
+        pendingSeekRef.current = null;
+        playbackDeadline.finish();
+        setIsBuffering(false);
+      }
+      if (playing) latestPosMsRef.current = positionMs;
       if (durationMs > 0) latestDurMsRef.current = durationMs;
 
       if (!isScrubbingSV.value) {
@@ -673,18 +734,19 @@ export default function PlayerScreen() {
         }
       }
 
-      if (typeof seekOk === 'boolean' && seekOk !== isSeekableRef.current) {
+      if (playing && seekOk !== isSeekableRef.current) {
         isSeekableRef.current = seekOk;
         setIsSeekable(seekOk);
       }
 
       // Throttled progress persistence every 10 seconds
-      if (Date.now() - lastSaveTimeRef.current >= 10000) {
+      if (playing && Date.now() - lastSaveTimeRef.current >= 10000) {
         flushWatchProgressRef.current();
       }
 
       // Trigger Up Next near completion (>= 92%)
       if (
+        playing &&
         nextEpisodeRelease &&
         !upNextDismissedRef.current &&
         upNextSecondsLeftRef.current === null &&
@@ -694,22 +756,41 @@ export default function PlayerScreen() {
         setUpNextSecondsLeft(8);
       }
     },
-    [isScrubbingSV, positionMsSV, durationMsSV, bufferedMsSV, nextEpisodeRelease]
+    [isScrubbingSV, positionMsSV, durationMsSV, bufferedMsSV, nextEpisodeRelease, playbackDeadline]
   );
 
   const handlePlaybackStateChanged = useCallback(
     (e: { nativeEvent: NativePlaybackStateEvent }) => {
-      const { status, isPlaying: playing, isSeekable: seekOk, durationMs, positionMs } =
-        e.nativeEvent;
-      setIsPlaying(playing);
-      setIsBuffering(status === 'buffering');
-      const seekMetadataReady =
-        status !== 'buffering' || durationMs > 0 || latestDurMsRef.current > 0;
+      if (!acceptsPlaybackEventsRef.current || resolveAbortRef.current) return;
+      const { status, isPlaying: playing, isSeekable, durationMs, positionMs } = e.nativeEvent;
+      const seekOk = isSeekable && sessionRef.current?.isSeekable !== false;
+      const ready = status === 'ready' || status === 'ended';
+      const pendingSeek = pendingSeekRef.current;
+      if (status === 'buffering' && pendingSeek) pendingSeek.buffered = true;
       if (
-        typeof seekOk === 'boolean' &&
-        seekMetadataReady &&
-        seekOk !== isSeekableRef.current
+        status === 'ready' &&
+        pendingSeek &&
+        !pendingSeek.buffered &&
+        Math.abs(positionMs - pendingSeek.targetMs) > 2000
       ) {
+        return;
+      }
+
+      playbackStatusRef.current = status;
+      playingRef.current = playing;
+      setIsPlaying(playing);
+      if (ready) {
+        playbackDeadline.finish();
+        pendingSeekRef.current = null;
+        setIsBuffering(false);
+      } else if (status === 'buffering') {
+        setIsBuffering(true);
+        playbackDeadline.startIfIdle(BUFFERING_TIMEOUT_MS, () => {
+          handlePlaybackFailureRef.current({ message: 'Playback took too long to resume', isCodecError: false });
+        });
+      }
+
+      if (ready && seekOk !== isSeekableRef.current) {
         isSeekableRef.current = seekOk;
         setIsSeekable(seekOk);
       }
@@ -722,9 +803,9 @@ export default function PlayerScreen() {
           setDisplayDurationSec(durSec);
         }
       }
-      if (positionMs >= 0 && !isScrubbingSV.value) {
+      if (ready && positionMs >= 0) {
         latestPosMsRef.current = positionMs;
-        positionMsSV.value = positionMs;
+        if (!isScrubbingSV.get()) positionMsSV.set(positionMs);
       }
       CineBoxPlayerNative?.setKeepScreenOn(playing);
 
@@ -735,7 +816,7 @@ export default function PlayerScreen() {
         }
       }
     },
-    [durationMsSV, positionMsSV, isScrubbingSV, nextEpisodeRelease]
+    [durationMsSV, positionMsSV, isScrubbingSV, nextEpisodeRelease, playbackDeadline]
   );
 
   const handleTracksChanged = useCallback((e: { nativeEvent: NativeTracksChangedEvent }) => {
@@ -765,76 +846,91 @@ export default function PlayerScreen() {
     router.back();
   }, [session, stopAndReleasePlayer, router]);
 
-  const trySwitchNextCandidate = useCallback(async (isCodecError: boolean): Promise<boolean> => {
-    const s = sessionRef.current;
-    const pool = s?.candidates || [];
-    if (!s || s.isOffline || failedCandidateIndexRef.current + 1 >= pool.length) {
-      return false;
+  const trySwitchNextCandidate = useCallback(async (
+    isCodecError: boolean,
+    targetMs = latestPosMsRef.current
+  ): Promise<boolean> => {
+    if (resolveAbortRef.current) return true;
+    const current = sessionRef.current;
+    if (!current || current.isOffline) return false;
+
+    const remaining = (current.candidates || []).filter(
+      (candidate) => !attemptedCandidatesRef.current.has(candidate)
+    );
+    if (!remaining.length) return false;
+    if (isCodecError || /2160p|4k|remux|dv/i.test(current.releaseName || '')) {
+      remaining.sort((a, b) => Number(b.resolution === 1080) - Number(a.resolution === 1080));
     }
 
-    const startIdx = failedCandidateIndexRef.current + 1;
-    const remainingRaw = pool.slice(startIdx);
-    const remaining =
-      isCodecError || (s.releaseName && /2160p|4k|remux|dv/i.test(s.releaseName))
-        ? [...remainingRaw].sort((a, b) => (a.resolution === 1080 ? -1 : b.resolution === 1080 ? 1 : 0))
-        : remainingRaw;
-
-    failedCandidateIndexRef.current = startIdx + Math.min(4, remainingRaw.length);
+    const controller = new AbortController();
+    resolveAbortRef.current = controller;
     failoverAttemptsRef.current += 1;
     setErrorState(null);
     setIsBuffering(true);
+    const timeout = setTimeout(() => controller.abort(), FAILOVER_TIMEOUT_MS);
+    const isCurrent = () => resolveAbortRef.current === controller && sessionRef.current === current;
     try {
-      resolveAbortRef.current?.abort();
-      const controller = new AbortController();
-      resolveAbortRef.current = controller;
-      const fallbackSource = await aggregator.resolveWithFallback(remaining.slice(0, 5), {
+      const source = await aggregator.resolveWithFallback(remaining.slice(0, 5), {
         signal: controller.signal,
+        excludeUrls: triedUrlsRef.current,
+        onStatus: ({ release }) => {
+          if (isCurrent()) attemptedCandidatesRef.current.add(release);
+        },
       });
-      if (controller.signal.aborted) return true;
-      if (fallbackSource?.url && !triedUrlsRef.current.has(fallbackSource.url)) {
-        triedUrlsRef.current.add(fallbackSource.url);
-        const resumeSec = Math.floor(latestPosMsRef.current / 1000);
-        setSession((prev) =>
-          prev
-            ? {
-                ...prev,
-                streamUrl: fallbackSource.url,
-                headers: fallbackSource.headers,
-                releaseName: fallbackSource.title || prev.releaseName,
-                resumeSeconds: resumeSec,
-                isSeekable: fallbackSource.isSeekable ?? true,
-              }
-            : prev
-        );
-        return true;
-      }
-    } catch (failErr: any) {
-      if (resolveAbortRef.current?.signal.aborted || failErr?.name === 'AbortError') return true;
-      console.warn('[CineBoxPlayer] ⚠️ Stream failover attempt failed:', failErr?.message);
+      if (!isCurrent()) return true;
+      if (controller.signal.aborted) return false;
+
+      triedUrlsRef.current.add(source.url);
+      setSession({
+        ...current,
+        streamUrl: source.url,
+        headers: source.headers,
+        releaseName: source.title || current.releaseName,
+        resumeSeconds: Math.floor(targetMs / 1000),
+        isSeekable: source.isSeekable ?? true,
+      });
+      return true;
+    } catch (error) {
+      if (!isCurrent()) return true;
+      if (!controller.signal.aborted) console.warn('[CineBoxPlayer] Stream failover failed', error);
+      return false;
     } finally {
-      setIsBuffering(false);
+      clearTimeout(timeout);
+      if (resolveAbortRef.current === controller) resolveAbortRef.current = null;
     }
-    return false;
   }, []);
 
-  const handleNativeError = useCallback(
-    async (e: { nativeEvent: NativeErrorEvent }) => {
-      const { code, message, isCodecError } = e.nativeEvent;
-      console.error(`[CineBoxPlayer] ❌ Native error [${code}]: ${message}`);
+  const handlePlaybackFailure = useCallback(async (error: PlaybackError) => {
+    if (!acceptsPlaybackEventsRef.current || resolveAbortRef.current) return;
 
-      if (autoFailoverEnabled && failoverAttemptsRef.current < 3) {
-        const switched = await trySwitchNextCandidate(isCodecError);
-        if (switched) return;
-      }
+    acceptsPlaybackEventsRef.current = false;
+    playbackDeadline.finish();
+    const targetMs = pendingSeekRef.current?.targetMs ?? latestPosMsRef.current;
+    pendingSeekRef.current = null;
+    positionMsSV.set(latestPosMsRef.current);
+    setDisplayPositionSec(Math.floor(latestPosMsRef.current / 1000));
+    isSeekableRef.current = false;
+    setIsSeekable(false);
+    setIsPlaying(false);
+    playerRef.current?.releasePlayer().catch(() => {});
+    CineBoxPlayerNative?.setKeepScreenOn(false);
 
-      setIsBuffering(false);
-      setErrorState({
-        message: message || 'Unable to play this video stream',
-        isCodecError,
-      });
-    },
-    [autoFailoverEnabled, trySwitchNextCandidate]
-  );
+    if (autoFailoverEnabled && failoverAttemptsRef.current < 3) {
+      if (await trySwitchNextCandidate(error.isCodecError, targetMs)) return;
+    }
+
+    setIsBuffering(false);
+    setErrorState(error);
+  }, [autoFailoverEnabled, playbackDeadline, positionMsSV, trySwitchNextCandidate]);
+  useEffect(() => {
+    handlePlaybackFailureRef.current = handlePlaybackFailure;
+  }, [handlePlaybackFailure]);
+
+  const handleNativeError = useCallback((e: { nativeEvent: NativeErrorEvent }) => {
+    const { code, message, isCodecError } = e.nativeEvent;
+    console.error(`[CineBoxPlayer] Native error [${code}]: ${message}`);
+    void handlePlaybackFailure({ message: message || 'Unable to play this video stream', isCodecError });
+  }, [handlePlaybackFailure]);
 
   // Switch mirror manually from drawer
   const handleSelectRelease = useCallback(
@@ -844,6 +940,7 @@ export default function PlayerScreen() {
       resolveAbortRef.current?.abort();
       const controller = new AbortController();
       resolveAbortRef.current = controller;
+      const timeout = setTimeout(() => controller.abort(), FAILOVER_TIMEOUT_MS);
       try {
         const source = await aggregator.resolveWithFallback([rel], {
           signal: controller.signal,
@@ -851,8 +948,9 @@ export default function PlayerScreen() {
         if (controller.signal.aborted) return;
         const resumeSec = Math.floor(latestPosMsRef.current / 1000);
         failoverAttemptsRef.current = 0;
-        failedCandidateIndexRef.current = 0;
+        attemptedCandidatesRef.current.clear();
         triedUrlsRef.current.clear();
+        acceptsPlaybackEventsRef.current = false;
         setDrawerVisible(false);
         setSession({
           ...session,
@@ -863,14 +961,20 @@ export default function PlayerScreen() {
           isOffline: false,
           isSeekable: source.isSeekable ?? true,
         });
-      } catch (err: any) {
-        if (controller.signal.aborted || err?.name === 'AbortError') return;
+      } catch (error) {
+        if (resolveAbortRef.current !== controller) return;
+        setIsBuffering(false);
         setErrorState({
-          message: err?.message || 'Failed switching mirror',
+          message: controller.signal.aborted ? 'Mirror took too long to resolve'
+            : error instanceof Error ? error.message : 'Failed switching mirror',
           isCodecError: false,
         });
       } finally {
-        setSwitchingRelease(null);
+        clearTimeout(timeout);
+        if (resolveAbortRef.current === controller) {
+          resolveAbortRef.current = null;
+          setSwitchingRelease(null);
+        }
       }
     },
     [session]
@@ -1056,25 +1160,11 @@ export default function PlayerScreen() {
   }, []);
 
   const handleRetryStream = useCallback(async () => {
-    const s = sessionRef.current;
-    if (!s) return;
+    const current = sessionRef.current;
+    if (!current || await trySwitchNextCandidate(false) || sessionRef.current !== current) return;
 
-    const switched = await trySwitchNextCandidate(false);
-    if (switched) return;
-
-    setErrorState(null);
-    setIsBuffering(true);
-    const seekOk = s.isSeekable !== false;
-    const resumeMs = Math.max(0, latestPosMsRef.current);
-    playerRef.current?.loadSource(
-      s.streamUrl,
-      s.headers || null,
-      resumeMs,
-      s.subtitles || null,
-      preferredLanguage,
-      seekOk
-    );
-  }, [preferredLanguage, trySwitchNextCandidate]);
+    setSession({ ...current, resumeSeconds: Math.floor(latestPosMsRef.current / 1000) });
+  }, [trySwitchNextCandidate]);
 
   if (!session || !isBuiltinPlayerAvailable() || !CineBoxPlayerSurface) {
     return <View style={styles.root} />;

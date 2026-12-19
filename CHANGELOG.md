@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Movie availability** — Details now offers **Retry Streams** when a provider request fails. A failed connection leaves time to try another address, and a working backup can still open the movie when the first stream fails.
+- **Playback and seeking** — CineBox checks whether a server can serve the requested part of a video before enabling seeking. The player keeps more recent video in memory so a 10-second rewind can stay within the buffer. If playback stalls during startup or a 10-second skip, the player can switch to another stream or offer Retry.
+- **Home and Details loading** — Home shows available sections while IMDb and Gujarati feeds load. Details shows available releases without waiting for optional movie information.
+
+### Changed
+- **Android releases** — The build now pins Node.js, Bun, and the Android NDK. Before publishing, it checks that one APK includes phone and Android TV launchers, supports both 32-bit and 64-bit ARM devices, and works without a touchscreen.
+
 ### Planned
 - **Multi-Server Provider Expansion**: Additional anime and international movie scrapers.
 

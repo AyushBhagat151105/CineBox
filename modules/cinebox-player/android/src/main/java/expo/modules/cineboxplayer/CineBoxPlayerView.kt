@@ -330,7 +330,8 @@ class CineBoxPlayerView(
       )
       .setTargetBufferBytes(if (lowMem) 96 * 1024 * 1024 else 160 * 1024 * 1024)
       .setPrioritizeTimeOverSizeThresholds(true)
-      .setBackBuffer(if (lowMem) 5_000 else 10_000, true)
+      // Keep a 10-second rewind inside the buffer despite seek dispatch and keyframe alignment.
+      .setBackBuffer(if (lowMem) 12_000 else 15_000, true)
       .build()
 
     val audioAttributes = AudioAttributes.Builder()

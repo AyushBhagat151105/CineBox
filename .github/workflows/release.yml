@@ -10,6 +10,8 @@ jobs:
   build-android:
     name: Build Android APK
     runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: '27.1.12297006'
     permissions:
       contents: write
 
@@ -20,12 +22,12 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: '26.12.1'
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: '1.4.0'
 
       - name: Setup Java JDK 17
         uses: actions/setup-java@v4
@@ -37,6 +39,9 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
+
+      - name: Install pinned Android NDK
+        run: sdkmanager "ndk;$NDK_VERSION"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -55,13 +60,19 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          if [ -n "$ANDROID_NDK_ROOT" ] && [ -d "$ANDROID_NDK_ROOT" ]; then
-            INSTALLED_NDK=$(basename "$ANDROID_NDK_ROOT")
-          elif [ -d "$ANDROID_HOME/ndk" ]; then
-            INSTALLED_NDK=$(ls -1 "$ANDROID_HOME/ndk" | grep "^27\." | head -n 1 || ls -1 "$ANDROID_HOME/ndk" | head -n 1)
-          fi
-          echo "Selected NDK version: ${INSTALLED_NDK:-auto}"
-          ./gradlew assembleRelease -PcineboxLegacySigner=true -PreactNativeArchitectures=arm64-v8a,armeabi-v7a ${INSTALLED_NDK:+-PndkVersion=$INSTALLED_NDK}
+          ./gradlew assembleRelease -PcineboxLegacySigner=true -PreactNativeArchitectures=arm64-v8a,armeabi-v7a -PndkVersion="$NDK_VERSION"
+
+      - name: Verify mobile and Android TV support
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
+          "$AAPT" dump badging "$APK" > badging.txt
+          grep '^launchable-activity:' badging.txt
+          grep '^leanback-launchable-activity:' badging.txt
+          grep -F "uses-feature-not-required: name='android.hardware.touchscreen'" badging.txt
+          for abi in arm64-v8a armeabi-v7a; do
+            grep "^native-code:.*'$abi'" badging.txt
+          done
 
       - name: Prepare Release Asset & Notes
         run: |

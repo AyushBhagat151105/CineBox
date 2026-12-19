@@ -66,14 +66,18 @@ git push origin v1.0.1
 ### Pipeline Steps:
 1. **Runner Environment**: Spins up `ubuntu-latest`.
 2. **Runtime Toolchains**:
-   - `actions/setup-node@v4` (Node 20)
-   - `oven-sh/setup-bun@v2` (Latest Bun)
+   - `actions/setup-node@v4` (Node 26.12.1)
+   - `oven-sh/setup-bun@v2` (Bun 1.4.0)
    - `actions/setup-java@v4` (Zulu OpenJDK 17)
-   - `android-actions/setup-android@v3` with `packages: 'platform-tools'` (Android SDK)
+   - `android-actions/setup-android@v3` with `packages: 'platform-tools'` and NDK 27.1.12297006
 3. **Dependency Installation**: `bun install --frozen-lockfile`.
 4. **Compilation**:
    ```bash
-   cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+   cd android && EXPO_PUBLIC_ENABLE_ADS=true ./gradlew assembleRelease -PcineboxLegacySigner=true -PreactNativeArchitectures=arm64-v8a,armeabi-v7a -PndkVersion=27.1.12297006
    ```
-5. **Asset Staging**: Copies `app-release.apk` to `output/CineBox-${TAG_NAME}.apk`.
+5. **Asset Staging**: Checks both ARM architectures, the phone and TV launchers, and optional touchscreen support. Copies `app-release.apk` to `output/CineBox-${TAG_NAME}.apk`.
 6. **Publishing**: Uses `softprops/action-gh-release@v2` with `secrets.GITHUB_TOKEN` to generate release notes and publish the APK asset to GitHub Releases.
+
+### Device checks before tagging
+
+Build the public APK above and install it with `adb install -r android/app/build/outputs/apk/release/app-release.apk` on a matching signed installation. Use the same APK on phone and Android TV. Confirm that Home loads, a movie opens, repeated 10-second skips resume playback in both directions, and Back returns to Details. On TV, use the remote for navigation. Verify a failed lookup offers Retry. Record the devices and results before pushing the release tag. The hosted workflow checks packaging and runs mocked tests. It cannot exercise a physical device.
