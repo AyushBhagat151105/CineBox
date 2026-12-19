@@ -176,7 +176,10 @@ export class HDHub4uProvider implements MediaProvider {
     }
   }
 
-  async details(postUrl: string): Promise<MediaDetails> {
+  async details(
+    postUrl: string,
+    onBaseDetails?: (details: MediaDetails) => void
+  ): Promise<MediaDetails> {
     const targetUrl = await this.normalizePostUrl(postUrl);
     const html = await this.fetchPostHtml(targetUrl);
     const root = parse(html);
@@ -253,7 +256,31 @@ export class HDHub4uProvider implements MediaProvider {
     const isSeries = isSeriesTitle(rawTitle) || /season-\d+|series/i.test(targetUrl);
 
     const imdbId = html.match(/imdb\.com\/title\/(tt\d+)/i)?.[1];
+    const buildDetails = (): MediaDetails => ({
+      id: {
+        provider: 'hdhub4u',
+        value: postUrl,
+      },
+      imdbId,
+      title,
+      mediaType: isSeries ? 'series' : 'movie',
+      year,
+      posterUrl,
+      fallbackPosterUrl,
+      backdropUrl,
+      description,
+      imdbRating,
+      director,
+      stars,
+      duration,
+      genres: genres.length > 0 ? genres : ['Hindi', 'Regional'],
+      dubs: [],
+      seasons: [],
+    });
+
+    const baseDetails = buildDetails();
     if (imdbId && (!description || !imdbRating || !stars || !duration || genres.length === 0 || !posterUrl)) {
+      onBaseDetails?.(baseDetails);
       try {
         const metaType = isSeries ? 'series' : 'movie';
         const cinemetaRaw = await fetchHtmlText(
@@ -296,33 +323,14 @@ export class HDHub4uProvider implements MediaProvider {
             }
           }
           if (parsedMeta.background) backdropUrl = normalizeArtworkUrl(parsedMeta.background);
+          return buildDetails();
         }
       } catch {
         // Optional Cinemeta enrichment; fall back silently to HTML details
       }
     }
 
-    return {
-      id: {
-        provider: 'hdhub4u',
-        value: postUrl,
-      },
-      imdbId,
-      title,
-      mediaType: isSeries ? 'series' : 'movie',
-      year,
-      posterUrl,
-      fallbackPosterUrl,
-      backdropUrl,
-      description,
-      imdbRating,
-      director,
-      stars,
-      duration,
-      genres: genres.length > 0 ? genres : ['Hindi', 'Regional'],
-      dubs: [],
-      seasons: [],
-    };
+    return baseDetails;
   }
 
   async releases(postUrl: string, season = 0, episode = 0): Promise<Release[]> {
@@ -570,7 +578,11 @@ export class HDHub4uProvider implements MediaProvider {
     return unique.sort((a, b) => b.resolution - a.resolution);
   }
 
-  async resolveStream(release: Release, signal?: AbortSignal): Promise<PlaybackSource> {
+  async resolveStream(
+    release: Release,
+    signal?: AbortSignal,
+    excludeUrls?: ReadonlySet<string>
+  ): Promise<PlaybackSource> {
     if (signal?.aborted) {
       const err = new Error('Stream resolution cancelled');
       err.name = 'AbortError';
@@ -587,7 +599,8 @@ export class HDHub4uProvider implements MediaProvider {
 
     const { url, label, headers, isSeekable } = await resolveMirrorsInParallel(
       release.mirrors,
-      signal
+      signal,
+      { excludeUrls }
     );
     if (/\.(?:zip|rar|7z|tar)(?:\?|$)/i.test(url)) {
       throw new Error('Resolved mirror pointed to an archive file');

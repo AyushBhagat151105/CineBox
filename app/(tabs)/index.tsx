@@ -1062,11 +1062,18 @@ export default function HomeScreen() {
   const loadFeeds = useCallback(async (forceRefresh = false) => {
     const reqId = ++requestIdRef.current;
     try {
-      const next = await fetchHomeCuratedFeeds(forceRefresh, (revalidated) => {
-        if (!mountedRef.current || reqId !== requestIdRef.current) return;
-        setFeeds(revalidated);
-        setLoadFailed(!hasAnyFeedItems(revalidated));
-      });
+      const next = await fetchHomeCuratedFeeds(
+        forceRefresh,
+        (revalidated) => {
+          if (!mountedRef.current || reqId !== requestIdRef.current) return;
+          setFeeds(revalidated);
+          setLoadFailed(!hasAnyFeedItems(revalidated));
+        },
+        (partial) => {
+          if (!mountedRef.current || reqId !== requestIdRef.current) return;
+          setFeeds((current) => (hasAnyFeedItems(current) ? current : partial));
+        }
+      );
       if (!mountedRef.current || reqId !== requestIdRef.current) return;
       setFeeds(next);
       setLoadFailed(!hasAnyFeedItems(next));

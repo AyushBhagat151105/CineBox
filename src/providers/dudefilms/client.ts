@@ -403,7 +403,11 @@ export class DudeFilmsProvider implements MediaProvider {
     return parseDudeFilmsReleasesHtml(html, postUrl);
   }
 
-  async resolveStream(release: Release, signal?: AbortSignal): Promise<PlaybackSource> {
+  async resolveStream(
+    release: Release,
+    signal?: AbortSignal,
+    excludeUrls?: ReadonlySet<string>
+  ): Promise<PlaybackSource> {
     if (signal?.aborted) {
       const err = new Error('Stream resolution cancelled');
       err.name = 'AbortError';
@@ -415,7 +419,8 @@ export class DudeFilmsProvider implements MediaProvider {
 
     const { url, label, headers, isSeekable } = await resolveMirrorsInParallel(
       release.mirrors,
-      signal
+      signal,
+      { excludeUrls }
     );
     if (/\.(?:zip|rar|7z|tar)(?:\?|$)/i.test(url)) {
       throw new Error('Resolved mirror pointed to an archive file');

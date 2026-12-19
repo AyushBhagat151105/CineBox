@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'bun:test';
+import { describe, it, expect, jest } from 'bun:test';
 import {
   findMatchingOfflineDownload,
   parseDurationSeconds,
@@ -268,7 +268,7 @@ describe('AggregatorService.probeStream', () => {
       globalThis.fetch = (async () =>
         new Response(null, {
           status: 206,
-          headers: { 'content-range': 'bytes 0-10/1024' },
+          headers: { 'content-range': 'bytes 1-1/1024' },
         })) as unknown as typeof fetch;
 
       const okRes = await aggregator.probeStream('https://fast-cdn.example.com/movie.mkv');
@@ -302,7 +302,7 @@ describe('AggregatorService.probeStream', () => {
       globalThis.fetch = (async () =>
         new Response(null, {
           status: 206,
-          headers: { 'content-range': 'bytes 0-10/1000', 'accept-ranges': 'bytes' },
+          headers: { 'content-range': 'bytes 1-1/1000', 'accept-ranges': 'bytes' },
         })) as unknown as typeof fetch;
       const candidates: Release[] = [
         {
@@ -350,7 +350,7 @@ describe('AggregatorService.probeStream', () => {
         if (u.includes('pixeldrain')) {
           return new Response(null, {
             status: 206,
-            headers: { 'content-range': 'bytes 0-10/5000', 'accept-ranges': 'bytes' },
+            headers: { 'content-range': 'bytes 1-1/5000', 'accept-ranges': 'bytes' },
           });
         }
         return new Response(null, { status: 200 });
@@ -589,7 +589,7 @@ describe('MovieBox-Tui Parallel Mirror Engine & Cache', () => {
           status: 206,
           headers: {
             'content-type': 'video/x-matroska',
-            'content-range': 'bytes 0-8191/5000000',
+            'content-range': 'bytes 1-1/5000000',
           },
         });
       }) as unknown as typeof fetch;
@@ -625,7 +625,7 @@ describe('MovieBox-Tui Parallel Mirror Engine & Cache', () => {
             status: 206,
             headers: {
               'content-type': 'video/x-matroska',
-              'content-range': 'bytes 0-8191/5000000',
+              'content-range': 'bytes 1-1/5000000',
             },
           });
         }
@@ -654,7 +654,7 @@ describe('MovieBox-Tui Parallel Mirror Engine & Cache', () => {
             status: 206,
             headers: {
               'content-type': 'video/x-matroska',
-              'content-range': 'bytes 0-8191/5000000',
+              'content-range': 'bytes 1-1/5000000',
             },
           });
         }
@@ -711,7 +711,7 @@ describe('MovieBox-Tui Parallel Mirror Engine & Cache', () => {
             status: 206,
             headers: {
               'content-type': 'video/x-matroska',
-              'content-range': 'bytes 0-8191/5000000',
+              'content-range': 'bytes 1-1/5000000',
             },
           });
         }
@@ -721,7 +721,7 @@ describe('MovieBox-Tui Parallel Mirror Engine & Cache', () => {
             status: 206,
             headers: {
               'content-type': 'video/x-matroska',
-              'content-range': 'bytes 0-8191/5000000',
+              'content-range': 'bytes 1-1/5000000',
             },
           });
         }
@@ -756,7 +756,7 @@ describe('MovieBox-Tui Parallel Mirror Engine & Cache', () => {
           status: 206,
           finalUrl: url,
           contentType: 'video/x-matroska',
-          contentRange: 'bytes 0-8191/1000000',
+          contentRange: 'bytes 1-1/1000000',
           acceptRanges: 'bytes',
           htmlSnippet: '',
         }),
@@ -1106,7 +1106,7 @@ describe('Cancellable Resolution, Grace Timeout, Native HTML Transport & Cache B
             status: 206,
             headers: {
               'content-type': 'video/x-matroska',
-              'content-range': 'bytes 0-8191/5000000',
+              'content-range': 'bytes 1-1/5000000',
             },
           });
         }
@@ -1663,7 +1663,7 @@ describe('DudeFilms Gujarati Provider & GDFlix Fallback', () => {
             status: 206,
             headers: {
               'content-type': 'video/x-matroska',
-              'content-range': 'bytes 0-3/1000000',
+              'content-range': 'bytes 1-1/1000000',
               'accept-ranges': 'bytes',
             },
           });
@@ -1739,7 +1739,7 @@ describe('Source-Invisible Release Merging & Neutral Labels', () => {
             status: 206,
             headers: {
               'content-type': 'video/x-matroska',
-              'content-range': 'bytes 0-3/1000',
+              'content-range': 'bytes 1-1/1000',
               'accept-ranges': 'bytes',
             },
           });
@@ -2217,4 +2217,115 @@ describe('Source-Invisible Release Merging & Neutral Labels', () => {
       globalThis.fetch = origFetch;
     }
   });
+});
+
+describe('playback hotfix', () => {
+  it('only trusts the requested nonzero byte on both probe paths', async () => {
+    const original = globalThis.fetch;
+    const url = 'https://cdn.example.com/movie.mp4';
+    try {
+      for (const [status, range, expected] of [
+        [200, '', false],
+        [206, 'bytes 0-0/5000', false],
+        [206, 'bytes 1-1/5000', true],
+      ] as const) {
+        const requests: string[] = [];
+        globalThis.fetch = (async (_input, init) => {
+          requests.push(new Headers(init?.headers).get('range') || '');
+          return new Response(null, {
+            status,
+            headers: { 'accept-ranges': 'bytes', 'content-range': range },
+          });
+        }) as typeof fetch;
+        for (const result of [await aggregator.probeStream(url), await preflightWithSeekable(url)]) {
+          expect(result.isSeekable).toBe(expected);
+          expect(result.isHealthy).toBe(status === 200 || expected);
+        }
+        expect(requests).toEqual(['bytes=1-1', 'bytes=1-1']);
+      }
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
+  it('tries GDFlix when HubCloud unpack succeeds but every probe fails', async () => {
+    const original = globalThis.fetch;
+    try {
+      globalThis.fetch = (async (input) => {
+        const url = String(input);
+        if (url.includes('/archives/')) return new Response(
+          '<a href="https://hubcloud.test/drive/a">HubCloud</a><a href="https://gdflix.test/file/b">Backup</a>'
+        );
+        if (url.includes('hubcloud.test')) return new Response('https://pixeldrain.com/u/dead');
+        if (url.includes('gdflix.test')) return new Response('<a href="https://busycdn.test/movie.mkv">Instant DL</a>');
+        if (url.includes('busycdn.test')) return new Response(null, {
+          status: 206, headers: { 'content-range': 'bytes 1-1/5000' },
+        });
+        return new Response(null, { status: 404 });
+      }) as typeof fetch;
+      const result = await resolveMirrorsInParallel([
+        { label: 'Download', resolverUrl: 'https://dflinks.test/archives/1' },
+      ]);
+      expect(result.url).toBe('https://busycdn.test/movie.mkv');
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+});
+
+it('recovers with another mirror of the same release when its fastest URL already failed', async () => {
+  const original = globalThis.fetch;
+  const failed = 'https://a.workers.dev/failed.mkv';
+  const backup = 'https://cdn.example.com/backup.mkv';
+  const probes: string[] = [];
+  try {
+    globalThis.fetch = (async (input) => {
+      probes.push(String(input));
+      return new Response(null, { status: 206, headers: { 'content-range': 'bytes 1-1/5000' } });
+    }) as typeof fetch;
+    const source = await aggregator.resolveWithFallback([{
+      provider: 'hdhub4u', filename: 'movie.mkv', quality: '1080p', resolution: 1080,
+      mirrors: [failed, backup].map(resolverUrl => ({ label: 'Movie', resolverUrl })),
+    }], { excludeUrls: new Set([failed]) });
+    expect(source.url).toBe(backup);
+    expect(probes).toEqual([backup]);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+it('ends a stalled initial movie lookup with a visible timeout error', async () => {
+  const service = new AggregatorService();
+  const provider = service.getProvider('fourkhdhub')!;
+  let aborted = false;
+  provider.resolveStream = async (_, signal) => new Promise(() => {
+    signal?.addEventListener('abort', () => { aborted = true; });
+  });
+  jest.useFakeTimers();
+  try {
+    const lookup = service.resolveWithFallback([{
+      provider: 'fourkhdhub', filename: 'movie.mkv', quality: '1080p', resolution: 1080,
+      mirrors: [{ label: 'Movie', resolverUrl: 'https://cdn.example.com/slow' }],
+    }]);
+    jest.advanceTimersByTime(35_000);
+    expect(aborted).toBe(true);
+    await expect(lookup).rejects.toThrow('Stream lookup timed out');
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it('distinguishes an unavailable release provider from a successful empty lookup', async () => {
+  const service = new AggregatorService();
+  const item = { provider: 'hdhub4u' as const, id: 'movie' };
+  const provider = service.getProvider(item.provider)!;
+  provider.releases = async () => { throw new Error('InterruptedIOException: timeout'); };
+  await expect(service.getAllReleases([item])).rejects.toThrow('Could not load streams');
+  const other = service.getProvider('fourkhdhub')!;
+  other.releases = async () => [{
+    filename: 'backup.mkv', quality: '720p', resolution: 720, provider: 'fourkhdhub', mirrors: [],
+  }];
+  expect(await service.getAllReleases([item, { provider: 'fourkhdhub', id: 'movie' }])).toHaveLength(1);
+  provider.releases = async () => [];
+  expect(await service.getAllReleases([item])).toEqual([]);
 });

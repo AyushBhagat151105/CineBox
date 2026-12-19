@@ -235,7 +235,16 @@ class CineBoxHttpDataSource(
 
     val code = validResponse.code
     val contentRangeHeader = validResponse.header("Content-Range")
-    val hasPartialContent = code == 206 && !contentRangeHeader.isNullOrBlank()
+    val hasPartialContent = code == 206
+    if (hasPartialContent && contentRangeHeader?.startsWith("bytes $rangeStart-", ignoreCase = true) != true) {
+      validResponse.close()
+      onCallFinished?.invoke(validCall)
+      if (activeCall === validCall) activeCall = null
+      throw DataSourceException(
+        IOException("Unexpected Content-Range at offset $rangeStart"),
+        PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE
+      )
+    }
     val totalLength = if (hasPartialContent) parseTotalLength(contentRangeHeader) else C.LENGTH_UNSET.toLong()
 
     return OpenResult(

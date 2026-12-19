@@ -554,6 +554,8 @@ export default function DetailsScreen() {
 
   const [details, setDetails] = useState<MediaDetails | null>(null);
   const [releases, setReleases] = useState<Release[]>([]);
+  const [releaseFailure, setReleaseFailure] = useState(false);
+  const [releaseAttempt, setReleaseAttempt] = useState(0);
   const [loadingReleases, setLoadingReleases] = useState(true);
   const [resolvingRelease, setResolvingRelease] = useState<string | null>(null);
   const [resolveStatusText, setResolveStatusText] = useState<string | null>(null);
@@ -613,6 +615,7 @@ export default function DetailsScreen() {
         if (active) setLoadingReleases(false);
         return;
       }
+      setReleaseFailure(false);
       setLoadingReleases(true);
       try {
         const prov = aggregator.getProvider(provider);
@@ -623,11 +626,13 @@ export default function DetailsScreen() {
           fallbackMeta.paramProviderIds
         );
 
-        const detailsTask = prov
-          ? prov.details(mediaId).then(
-              (d) => {
-                if (active) setDetails(d);
-              },
+        const publishDetails = (next: MediaDetails) => {
+          if (active) setDetails(next);
+        };
+        const providerDetails = prov?.details(mediaId, publishDetails);
+        const detailsTask = providerDetails
+          ? providerDetails.then(
+              publishDetails,
               () => {
                 if (active) {
                   setDetails({
@@ -645,23 +650,30 @@ export default function DetailsScreen() {
             )
           : Promise.resolve();
 
-        const releasesTask = aggregator.getAllReleases(releaseTargets).then((rels) => {
-          if (!active) return;
-          setReleases(rels);
-          const seasonsFound = Array.from(
-            new Set(rels.filter((r) => r.season !== undefined).map((r) => r.season!))
-          ).sort((a, b) => a - b);
-          const activeProg = useAppStore.getState().getProgress(mediaId);
-          const initialSeason = pickInitialSeason(seasonsFound, activeProg);
-          if (initialSeason !== undefined) {
-            setSelectedSeason(initialSeason);
-          }
-        });
+        const releasesTask = aggregator
+          .getAllReleases(releaseTargets)
+          .then((rels) => {
+            if (!active) return;
+            setReleases(rels);
+            const seasonsFound = Array.from(
+              new Set(rels.filter((r) => r.season !== undefined).map((r) => r.season!))
+            ).sort((a, b) => a - b);
+            const activeProg = useAppStore.getState().getProgress(mediaId);
+            const initialSeason = pickInitialSeason(seasonsFound, activeProg);
+            if (initialSeason !== undefined) {
+              setSelectedSeason(initialSeason);
+            }
+          })
+          .catch(() => {
+            if (active) setReleaseFailure(true);
+          })
+          .finally(() => {
+            if (active) setLoadingReleases(false);
+          });
 
         await Promise.allSettled([detailsTask, releasesTask]);
       } catch (err) {
         console.warn('Failed loading releases:', err);
-      } finally {
         if (active) setLoadingReleases(false);
       }
     }
@@ -670,7 +682,7 @@ export default function DetailsScreen() {
       active = false;
       resolveAbortRef.current?.abort();
     };
-  }, [provider, mediaId]);
+  }, [provider, mediaId, releaseAttempt]);
 
   const hasEpisodeReleases = useMemo(
     () => releases.some((r) => r.season !== undefined || r.episode !== undefined),
@@ -1419,7 +1431,7 @@ export default function DetailsScreen() {
       ? details.dubs.map((d) => d.language || d.label).filter(Boolean).slice(0, 4).join(' · ')
       : null;
 
-  const primaryLabel =
+  const playLabel =
     resolvingRelease === 'quick_play'
       ? 'Resolving...'
       : nextEpisodeTarget
@@ -1441,6 +1453,11 @@ export default function DetailsScreen() {
                 : loadingReleases
                   ? 'Finding Streams...'
                   : 'No Streams';
+
+  const canRetry = releaseFailure && !loadingReleases && !isContentOffline;
+  const primaryLabel = canRetry ? 'Retry Streams' : playLabel;
+  const primaryDisabled = (!canRetry && !releases.length && !isContentOffline) || resolvingRelease !== null;
+  const onPrimaryPress = canRetry ? () => setReleaseAttempt(attempt => attempt + 1) : handleQuickPlay;
 
   const currentSelection = nextEpisodeTarget?.releases[0] || quickPlayPool[0] || preferredPool[0];
   const currentSelectionTags = useMemo(() => {
@@ -1547,8 +1564,8 @@ export default function DetailsScreen() {
                       : 'play'
             }
             label={primaryLabel}
-            disabled={(releases.length === 0 && !isContentOffline) || resolvingRelease !== null}
-            onPress={handleQuickPlay}
+            disabled={primaryDisabled}
+            onPress={onPrimaryPress}
           />
           {resumeFraction > 0 && !nextEpisodeTarget ? (
             <ScaleProgressBar
@@ -1599,13 +1616,13 @@ export default function DetailsScreen() {
     <View style={styles.actionsWrap}>
       <View style={styles.phoneCtaRow}>
         <Pressable
-          disabled={(releases.length === 0 && !isContentOffline) || resolvingRelease !== null}
+          disabled={primaryDisabled}
           accessibilityRole="button"
           accessibilityLabel={primaryLabel}
-          onPress={() => void handleQuickPlay()}
+          onPress={onPrimaryPress}
           style={({ pressed }) => [
             styles.phonePrimaryPill,
-            ((releases.length === 0 && !isContentOffline) || resolvingRelease !== null) && {
+            primaryDisabled && {
               opacity: 0.5,
             },
             pressed && { opacity: 0.85, transform: [{ scale: 0.98 }] },
@@ -1928,6 +1945,7 @@ export default function DetailsScreen() {
               </FrostHeading>
 
               {actionButtons}
+              {canRetry && <Text style={styles.loadingText}>Couldn’t load streams. Try again.</Text>}
 
               {currentSelection ? (
                 <Pressable
@@ -2188,6 +2206,7 @@ export default function DetailsScreen() {
       isContentOffline,
       displayTitle,
       actionButtons,
+      canRetry,
       currentSelection,
       currentSelectionTags,
       preferredLanguage,

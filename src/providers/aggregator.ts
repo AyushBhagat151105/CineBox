@@ -4,7 +4,9 @@ import { FourKHdHubProvider } from './fourkhdhub/client';
 import { DudeFilmsProvider } from './dudefilms/client';
 import {
   createAbortError,
+  createTimedController,
   isIntermediateWebUrl,
+  matchesProbeRange,
   probeRangeTransport,
   withAbortSignal,
 } from './hdhub4u/resolver';
@@ -19,13 +21,10 @@ import { sanitizeStreamUrl, parseReleaseTags } from '@/utils';
 
 export interface ResolveFallbackOptions {
   signal?: AbortSignal;
+  excludeUrls?: ReadonlySet<string>;
   /** Invoked when attempting each candidate release (`index` is 1-based: 1..total). */
   onStatus?: (info: { index: number; total: number; release: Release }) => void;
 }
-
-type CancellableProvider = MediaProvider & {
-  resolveStream(release: Release, signal?: AbortSignal): Promise<PlaybackSource>;
-};
 
 function isAbortError(err: unknown): boolean {
   return Boolean(err && typeof err === 'object' && (err as { name?: string }).name === 'AbortError');
@@ -137,7 +136,7 @@ export class AggregatorService {
           } catch {}
         }
         console.warn(`[Aggregator] Failed getting releases for ${provider}:`, err);
-        return [];
+        throw err;
       }
     });
 
@@ -148,6 +147,10 @@ export class AggregatorService {
       if (res.status === 'fulfilled') {
         allReleases.push(...res.value);
       }
+    }
+
+    if (!allReleases.length && results.some(result => result.status === 'rejected')) {
+      throw new Error('Could not load streams. Please retry.');
     }
 
     // Sort: 4K UHD (2160p) -> 1080p -> 720p -> 480p
@@ -176,7 +179,7 @@ export class AggregatorService {
       return { isHealthy: false, isSeekable: false, status: 0 };
     }
 
-    // Send a lightweight Range probe (bytes=0-8191) with 2.2s timeout via native OkHttp on Android
+    // Send a lightweight Range probe (bytes=1-1) with 2.2s timeout via native OkHttp on Android
     // (or bounded fetch fallback) so multi-gigabyte streams are never buffered into Java/JS memory.
     const probe = await probeRangeTransport(url, headers, 2200, signal);
 
@@ -199,10 +202,8 @@ export class AggregatorService {
 
     const status = probe.status;
     const contentType = probe.contentType.toLowerCase();
-    const contentRange = probe.contentRange;
-    const acceptRanges = probe.acceptRanges.toLowerCase();
-    const isSeekable = status === 206 || !!contentRange || acceptRanges === 'bytes';
-    const isHealthy = status >= 200 && status < 400 && !contentType.includes('text/html');
+    const isSeekable = matchesProbeRange(probe);
+    const isHealthy = (status === 200 || isSeekable) && !contentType.includes('text/html');
 
     if (isHealthy) {
       console.log(
@@ -220,7 +221,19 @@ export class AggregatorService {
     releases: Release[],
     options?: ResolveFallbackOptions
   ): Promise<PlaybackSource> {
-    const signal = options?.signal;
+    const { controller, cleanup } = createTimedController(35_000, options?.signal);
+    try {
+      return await this.resolveCandidates(releases, controller.signal, options);
+    } finally {
+      cleanup();
+    }
+  }
+
+  private async resolveCandidates(
+    releases: Release[],
+    signal: AbortSignal,
+    options?: ResolveFallbackOptions
+  ): Promise<PlaybackSource> {
     const onStatus = options?.onStatus;
 
     if (signal?.aborted) {
@@ -255,7 +268,7 @@ export class AggregatorService {
 
       try {
         const source = await withAbortSignal(
-          (provider as CancellableProvider).resolveStream(release, signal),
+          provider.resolveStream(release, signal, options?.excludeUrls),
           signal
         );
         if (signal?.aborted) {
@@ -263,6 +276,10 @@ export class AggregatorService {
         }
         if (source && source.url) {
           source.url = sanitizeStreamUrl(source.url);
+          if (options?.excludeUrls?.has(source.url)) {
+            errors.push(`${release.filename} already tried`);
+            continue;
+          }
           console.log(`[Aggregator] 🔍 [${i + 1}/${releases.length}] Obtained resolved source: ${source.url.slice(0, 80)}...`);
           const preverified = typeof source.isSeekable === 'boolean';
           const probe = preverified
@@ -301,7 +318,11 @@ export class AggregatorService {
           errors.push(`${release.filename} returned empty source`);
         }
       } catch (err: any) {
-        if (signal?.aborted || isAbortError(err)) {
+        if (signal.aborted && !options?.signal?.aborted) {
+          if (unseekableFallback) return unseekableFallback;
+          throw new Error('Stream lookup timed out. Try another release.');
+        }
+        if (signal.aborted || isAbortError(err)) {
           throw isAbortError(err) ? err : createAbortError();
         }
         console.warn(`[Aggregator] ❌ [${i + 1}/${releases.length}] Resolution error on "${release.filename}":`, err?.message);

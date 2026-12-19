@@ -169,7 +169,7 @@ class CineBoxPlayerModule : Module() {
           .callTimeout(timeout, TimeUnit.MILLISECONDS)
           .readTimeout(timeout, TimeUnit.MILLISECONDS)
           .build()
-        val call = client.newCall(buildNetworkRequest(url, headers, "bytes=0-8191"))
+        val call = client.newCall(buildNetworkRequest(url, headers, "bytes=1-1"))
         try {
           call.execute().use { res ->
             val status = res.code
@@ -244,7 +244,10 @@ class CineBoxPlayerModule : Module() {
       withContext(Dispatchers.IO) {
         val timeout = (timeoutMs ?: 15_000).coerceIn(1000, 30_000).toLong()
         val cap = (maxBytes ?: 1_572_864).coerceIn(1024, 4_194_304)
+        // Leave time for another address when the first route is unreachable.
         val client = CineBoxHttpDataSource.Factory.sharedClient.newBuilder()
+          .dns(okhttp3.Dns.SYSTEM)
+          .connectTimeout(minOf(2500L, timeout / 2), TimeUnit.MILLISECONDS)
           .callTimeout(timeout, TimeUnit.MILLISECONDS)
           .readTimeout(timeout, TimeUnit.MILLISECONDS)
           .build()

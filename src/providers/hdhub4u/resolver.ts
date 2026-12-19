@@ -61,6 +61,7 @@ export interface FetchHtmlOptions {
 
 export interface ResolveMirrorsOptions {
   seekableGraceMs?: number;
+  excludeUrls?: ReadonlySet<string>;
 }
 
 export function createAbortError(message = 'Request aborted'): Error {
@@ -128,7 +129,7 @@ export function extractGreenmotorsPayload(html: string): string | null {
   return null;
 }
 
-function createTimedController(timeoutMs: number, parentSignal?: AbortSignal): {
+export function createTimedController(timeoutMs: number, parentSignal?: AbortSignal): {
   controller: AbortController;
   cleanup: () => void;
 } {
@@ -273,8 +274,13 @@ export async function fetchHtmlText(
   }
 }
 
+export function matchesProbeRange(probe: NativeProbeResult): boolean {
+  const match = /^bytes 1-1\/(\d+|\*)$/i.exec(probe.contentRange.trim());
+  return probe.status === 206 && !!match && (match[1] === '*' || Number(match[1]) > 1);
+}
+
 /**
- * Performs a memory-safe `GET Range: bytes=0-8191` probe using Android's native OkHttp module
+ * Performs a memory-safe `GET Range: bytes=1-1` probe using Android's native OkHttp module
  * when available (bypassing `expo/fetch`'s unbounded body buffer pump) or falling back to `fetch`.
  */
 export async function probeRangeTransport(
@@ -312,7 +318,7 @@ export async function probeRangeTransport(
       headers: {
         'User-Agent': BROWSER_UA,
         ...(headers || {}),
-        Range: 'bytes=0-8191',
+        Range: 'bytes=1-1',
       },
       redirect: 'follow',
       signal: controller.signal,
@@ -515,7 +521,7 @@ function extractWrappedLinkUrl(url: string): string | null {
 }
 
 /**
- * Probes a candidate URL using `GET Range: bytes=0-8191` (3.5s timeout),
+ * Probes a candidate URL using `GET Range: bytes=1-1` (3.5s timeout),
  * detecting HTML error landing pages and unwrapping `?link=` wrappers cleanly.
  */
 export async function preflightWithSeekable(
@@ -541,8 +547,6 @@ export async function preflightWithSeekable(
   const rawFinalUrl = res.finalUrl || cleanTarget;
   const finalUrl = sanitizeStreamUrl(rawFinalUrl);
   const contentType = res.contentType.toLowerCase();
-  const contentRange = res.contentRange;
-  const acceptRanges = res.acceptRanges.toLowerCase();
 
   if (status === 403 && (requestHeaders.Referer || requestHeaders.referer) && depth < 1) {
     const noRef = { ...requestHeaders };
@@ -584,7 +588,10 @@ export async function preflightWithSeekable(
     return { isHealthy: false, isSeekable: false, status, finalUrl };
   }
 
-  const isSeekable = status === 206 || !!contentRange || acceptRanges === 'bytes';
+  const isSeekable = matchesProbeRange(res);
+  if (status !== 200 && !isSeekable) {
+    return { isHealthy: false, isSeekable: false, status, finalUrl };
+  }
   return {
     isHealthy: true,
     isSeekable,
@@ -906,6 +913,7 @@ async function unpackGdFlixCandidates(
 
 async function unpackMirrorToCandidates(
   mirrorUrl: string,
+  backups: Set<string>,
   parentSignal?: AbortSignal
 ): Promise<MirrorCandidate[]> {
   let targetUrl = mirrorUrl;
@@ -977,7 +985,9 @@ async function unpackMirrorToCandidates(
 
   if (targetUrl.includes('hubcloud.')) {
     try {
-      return await unpackHubCloudCandidates(targetUrl, parentSignal);
+      const candidates = await unpackHubCloudCandidates(targetUrl, parentSignal);
+      if (gdflixFallbackUrl) backups.add(gdflixFallbackUrl);
+      return candidates;
     } catch (err) {
       if (gdflixFallbackUrl) {
         return unpackGdFlixCandidates(gdflixFallbackUrl, parentSignal);
@@ -1021,7 +1031,7 @@ async function unpackMirrorToCandidates(
 
 /**
  * Unpacks all release mirrors concurrently (22s per-mirror timeout) and races up to 6
- * simultaneous Range preflight probes (`bytes=0-8191`, 3.5s each).
+ * simultaneous Range preflight probes (`bytes=1-1`, 3.5s each).
  * Direct Cloudflare R2 (`score = 0`) wins immediately; `score <= 1` (`workers.dev`, etc.)
  * wins early once no `score = 0` R2 probe remains queued or in flight. Once any seekable
  * mirror (e.g. PixelDrain) is verified, a 3.5s grace timeout prevents slower mirrors from stalling.
@@ -1041,8 +1051,9 @@ export async function resolveMirrorsInParallel(
   type QueuedCandidate = { candidate: MirrorCandidate; mirrorIndex: number };
   type HealthyCandidate = QueuedCandidate & { preflight: PreflightResult };
 
+  const backups = new Set<string>();
   const raceController = new AbortController();
-  const seenUrls = new Set<string>();
+  const seenUrls = new Set(options?.excludeUrls);
   const pendingQueue: QueuedCandidate[] = [];
   const activeItems = new Set<QueuedCandidate>();
   const healthyResults: HealthyCandidate[] = [];
@@ -1150,6 +1161,11 @@ export async function resolveMirrorsInParallel(
         settled = true;
         cleanupAll();
         raceController.abort();
+        if (backups.size) {
+          const mirrors = Array.from(backups, resolverUrl => ({ label: 'GDFlix', resolverUrl }));
+          resolve(resolveMirrorsInParallel(mirrors, parentSignal, options));
+          return;
+        }
         reject(lastError || new Error('All release mirrors failed preflight checks'));
         return;
       }
@@ -1167,7 +1183,11 @@ export async function resolveMirrorsInParallel(
         probeCandidate(nextItem.candidate, raceController.signal)
           .then((preflight) => {
             if (settled) return;
-            if (preflight.isHealthy && !ARCHIVE_EXTENSION_RE.test(preflight.finalUrl)) {
+            if (
+              preflight.isHealthy &&
+              !options?.excludeUrls?.has(preflight.finalUrl) &&
+              !ARCHIVE_EXTENSION_RE.test(preflight.finalUrl)
+            ) {
               healthyResults.push({ ...nextItem, preflight });
             }
           })
@@ -1191,7 +1211,7 @@ export async function resolveMirrorsInParallel(
         raceController.signal
       );
 
-      unpackMirrorToCandidates(mirror.resolverUrl, controller.signal)
+      unpackMirrorToCandidates(mirror.resolverUrl, backups, controller.signal)
         .then((candidates) => {
           if (settled) return;
           for (const candidate of candidates) {

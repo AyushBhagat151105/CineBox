@@ -63,6 +63,8 @@ interface PersistedHomeFeeds {
 let cachedFeeds: PersistedHomeFeeds | null = null;
 let inFlightLoad: Promise<HomeCuratedFeeds> | null = null;
 let inFlightNetwork: Promise<HomeCuratedFeeds> | null = null;
+let partialFeeds: HomeCuratedFeeds | null = null;
+const partialFeedListeners = new Set<(feeds: HomeCuratedFeeds) => void>();
 
 function hasAnyFeedContent(data: HomeCuratedFeeds): boolean {
   return Object.values(data).some((shelf) => Array.isArray(shelf) && shelf.length > 0);
@@ -350,110 +352,99 @@ export function buildHomeSpotlightDeck(
 }
 
 async function fetchFreshHomeFeedsFromNetwork(): Promise<HomeCuratedFeeds> {
-  // Launch slow HTML browse scrapes concurrently, but never block Pingora IMDb resolution on them.
-  const browsePromise = Promise.allSettled([
-    aggregator.browseCategory('all', 1),
-    aggregator.browseCategory('4k', 1),
-    aggregator.browseCategory('bollywood', 1),
-    aggregator.browseCategory('gujarati', 1),
-  ]);
+  const browse = (category: Parameters<typeof aggregator.browseCategory>[0]) =>
+    aggregator.browseCategory(category, 1).catch(() => []);
 
-  const [
-    movieTopRes,
-    seriesTopRes,
-    movieImdbRes,
-    seriesImdbRes,
-    actionRes,
-    thrillerRes,
-    sciFiRes,
-    domainRes,
-  ] = await Promise.allSettled([
-    fetchCinemetaCatalog('/catalog/movie/top.json'),
-    fetchCinemetaCatalog('/catalog/series/top.json'),
+  const browsePromise = Promise.all([browse('all'), browse('4k'), browse('bollywood')]);
+  const gujaratiPromise = browse('gujarati');
+  const imdbPromise = Promise.all([
     fetchCinemetaCatalog('/catalog/movie/imdbRating.json'),
     fetchCinemetaCatalog('/catalog/series/imdbRating.json'),
+  ]).then(([movies, series]) => [...movies.slice(0, 22), ...series.slice(0, 14)]);
+  const domainPromise = getActiveHDHub4uDomain().catch(() => 'https://hdhub4u.eco');
+
+  const [movieTop, seriesTop, actionTop, thrillerTop, sciFiTop, activeDomain] = await Promise.all([
+    fetchCinemetaCatalog('/catalog/movie/top.json'),
+    fetchCinemetaCatalog('/catalog/series/top.json'),
     fetchCinemetaCatalog('/catalog/movie/top/genre=Action.json'),
     fetchCinemetaCatalog('/catalog/movie/top/genre=Thriller.json'),
     fetchCinemetaCatalog('/catalog/movie/top/genre=Sci-Fi.json'),
-    getActiveHDHub4uDomain(),
+    domainPromise,
   ]);
 
-  const movieTop = movieTopRes.status === 'fulfilled' ? movieTopRes.value : [];
-  const seriesTop = seriesTopRes.status === 'fulfilled' ? seriesTopRes.value : [];
-  const movieImdb = movieImdbRes.status === 'fulfilled' ? movieImdbRes.value : [];
-  const seriesImdb = seriesImdbRes.status === 'fulfilled' ? seriesImdbRes.value : [];
-  const actionTop = actionRes.status === 'fulfilled' ? actionRes.value : [];
-  const thrillerTop = thrillerRes.status === 'fulfilled' ? thrillerRes.value : [];
-  const sciFiTop = sciFiRes.status === 'fulfilled' ? sciFiRes.value : [];
-  const activeDomain = domainRes.status === 'fulfilled' ? domainRes.value : 'https://hdhub4u.eco';
+  const getImdbIds = (metas: CinemetaMeta[]) => metas.map((meta) => meta.imdb_id || meta.id);
+  const coreIds = getImdbIds([...movieTop, ...seriesTop, ...actionTop, ...thrillerTop, ...sciFiTop]);
+  const coreIdSet = new Set(coreIds);
+  const imdbMatches = imdbPromise.then(async (candidates) => ({
+    candidates,
+    matches: await matchImdbIdsToPingora(
+      getImdbIds(candidates).filter((id) => !coreIdSet.has(id)),
+      activeDomain
+    ),
+  }));
 
-  const allImdbIds = [
-    ...movieTop,
-    ...seriesTop,
-    ...movieImdb,
-    ...seriesImdb,
-    ...actionTop,
-    ...thrillerTop,
-    ...sciFiTop,
-  ]
-    .map((m) => m.imdb_id || m.id)
-    .filter(Boolean);
-
-  // Start Pingora matching as soon as Cinemeta + domain settle while browse scrapes finish in parallel.
-  const [playableMap, [latestRes, fourKRes, bollywoodRes, gujaratiRes]] = await Promise.all([
-    matchImdbIdsToPingora(allImdbIds, activeDomain),
+  const [corePlayable, [latestRaw, fourKRaw, bollywoodRaw]] = await Promise.all([
+    matchImdbIdsToPingora(coreIds, activeDomain),
     browsePromise,
   ]);
 
-  const latestRaw = latestRes.status === 'fulfilled' ? latestRes.value : [];
-  const fourKRaw = fourKRes.status === 'fulfilled' ? fourKRes.value : [];
-  const bollywoodRaw = bollywoodRes.status === 'fulfilled' ? bollywoodRes.value : [];
-  const gujaratiRaw = gujaratiRes.status === 'fulfilled' ? gujaratiRes.value : [];
+  function buildFeeds(
+    topRatedMetas: CinemetaMeta[],
+    playableMap: Map<string, PingoraDoc>,
+    gujaratiRaw: CatalogItem[],
+    seriesFallback: CatalogItem[] = []
+  ): HomeCuratedFeeds {
+    const seenKeys = new Set<string>();
+    const topRatedCandidates = mergeCinemetaWithPlayable(topRatedMetas, playableMap)
+      .sort((a, b) => (parseFloat(b.rating || '0') || 0) - (parseFloat(a.rating || '0') || 0));
+    const topRatedImdb = takeUniqueForShelf(topRatedCandidates, seenKeys, 16);
+    let popularSeries = takeUniqueForShelf(
+      mergeCinemetaWithPlayable(seriesTop, playableMap),
+      seenKeys
+    );
+    const latestReleases = takeUniqueForShelf(latestRaw, seenKeys);
+    const trendingMovies = takeUniqueForShelf(
+      mergeCinemetaWithPlayable(movieTop, playableMap),
+      seenKeys
+    );
+    const fourKUhd = takeUniqueForShelf(fourKRaw, seenKeys);
+    const actionThrillers = takeUniqueForShelf(
+      mergeCinemetaWithPlayable([...actionTop, ...thrillerTop], playableMap),
+      seenKeys
+    );
+    const sciFiPicks = takeUniqueForShelf(mergeCinemetaWithPlayable(sciFiTop, playableMap), seenKeys);
+    const bollywoodHindi = takeUniqueForShelf(bollywoodRaw, seenKeys);
+    const gujaratiMovies = takeUniqueForShelf(gujaratiRaw, seenKeys);
+    if (popularSeries.length === 0) {
+      popularSeries = takeUniqueForShelf(seriesFallback, seenKeys);
+    }
 
-  const seenKeys = new Set<string>();
-  const topRatedCandidates = mergeCinemetaWithPlayable(
-    [...movieImdb.slice(0, 22), ...seriesImdb.slice(0, 14)],
-    playableMap
-  ).sort((a, b) => (parseFloat(b.rating || '0') || 0) - (parseFloat(a.rating || '0') || 0));
-
-  const topRatedImdb = takeUniqueForShelf(topRatedCandidates, seenKeys, 16);
-  let popularSeries = takeUniqueForShelf(
-    mergeCinemetaWithPlayable(seriesTop, playableMap),
-    seenKeys
-  );
-  const latestReleases = takeUniqueForShelf(latestRaw, seenKeys);
-  const trendingMovies = takeUniqueForShelf(
-    mergeCinemetaWithPlayable(movieTop, playableMap),
-    seenKeys
-  );
-  const fourKUhd = takeUniqueForShelf(fourKRaw, seenKeys);
-  const actionThrillers = takeUniqueForShelf(
-    mergeCinemetaWithPlayable([...actionTop, ...thrillerTop], playableMap),
-    seenKeys
-  );
-  const sciFiPicks = takeUniqueForShelf(
-    mergeCinemetaWithPlayable(sciFiTop, playableMap),
-    seenKeys
-  );
-  const bollywoodHindi = takeUniqueForShelf(bollywoodRaw, seenKeys);
-  const gujaratiMovies = takeUniqueForShelf(gujaratiRaw, seenKeys);
-
-  if (popularSeries.length === 0) {
-    const seriesFallback = await aggregator.browseCategory('series', 1).catch(() => []);
-    popularSeries = takeUniqueForShelf(seriesFallback, seenKeys);
+    return {
+      topRatedImdb,
+      trendingMovies,
+      popularSeries,
+      latestReleases,
+      fourKUhd,
+      actionThrillers,
+      sciFiPicks,
+      bollywoodHindi,
+      gujaratiMovies,
+    };
   }
 
-  const data: HomeCuratedFeeds = {
-    topRatedImdb,
-    trendingMovies,
-    popularSeries,
-    latestReleases,
-    fourKUhd,
-    actionThrillers,
-    sciFiPicks,
-    bollywoodHindi,
-    gujaratiMovies,
-  };
+  const coreFeeds = buildFeeds([], corePlayable, []);
+  if (hasAnyFeedContent(coreFeeds)) {
+    partialFeeds = coreFeeds;
+    for (const listener of partialFeedListeners) listener(coreFeeds);
+  }
+
+  const seriesPromise = coreFeeds.popularSeries.length === 0 ? browse('series') : undefined;
+  const [{ candidates, matches }, gujaratiRaw] = await Promise.all([imdbMatches, gujaratiPromise]);
+  const playableMap = new Map([...corePlayable, ...matches]);
+  let data = buildFeeds(candidates, playableMap, gujaratiRaw);
+  if (data.popularSeries.length === 0) {
+    data = buildFeeds(candidates, playableMap, gujaratiRaw, await (seriesPromise ?? browse('series')));
+  }
 
   if (hasAnyFeedContent(data)) {
     const entry: PersistedHomeFeeds = { timestamp: Date.now(), data, hasFullFeedSchema: true };
@@ -470,6 +461,7 @@ function startNetworkFeedFetch(): Promise<HomeCuratedFeeds> {
   }
   inFlightNetwork = fetchFreshHomeFeedsFromNetwork().finally(() => {
     inFlightNetwork = null;
+    partialFeeds = null;
   });
   return inFlightNetwork;
 }
@@ -481,6 +473,30 @@ function startNetworkFeedFetch(): Promise<HomeCuratedFeeds> {
  */
 export async function fetchHomeCuratedFeeds(
   forceRefresh = false,
+  onRevalidated?: (feeds: HomeCuratedFeeds) => void,
+  onPartial?: (feeds: HomeCuratedFeeds) => void
+): Promise<HomeCuratedFeeds> {
+  const load = loadHomeCuratedFeeds(forceRefresh, onRevalidated);
+  if (!onPartial) return load;
+
+  const listener = (feeds: HomeCuratedFeeds) => {
+    try {
+      onPartial(feeds);
+    } catch (error) {
+      console.warn('Failed to publish partial Home feeds:', error);
+    }
+  };
+  partialFeedListeners.add(listener);
+  try {
+    if (partialFeeds) listener(partialFeeds);
+    return await load;
+  } finally {
+    partialFeedListeners.delete(listener);
+  }
+}
+
+async function loadHomeCuratedFeeds(
+  forceRefresh: boolean,
   onRevalidated?: (feeds: HomeCuratedFeeds) => void
 ): Promise<HomeCuratedFeeds> {
   if (forceRefresh) {
