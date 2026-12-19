@@ -4,16 +4,18 @@ import { usePathname, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { THEME } from '@/constants/theme';
+import { CineBoxMark } from './ui/CineBoxMark';
 
 const DISPLAY_FONT = Platform.OS === 'ios' ? 'Georgia' : 'serif';
 
 const DESTINATIONS: {
   label: string;
-  path: '/' | '/discover' | '/search' | '/downloads' | '/settings';
+  path: '/' | '/discover' | '/collections' | '/search' | '/downloads' | '/settings';
   icon: keyof typeof Ionicons.glyphMap;
 }[] = [
   { label: 'Home', path: '/', icon: 'home-outline' },
   { label: 'Discover', path: '/discover', icon: 'compass-outline' },
+  { label: 'Sagas', path: '/collections', icon: 'albums-outline' },
   { label: 'Search', path: '/search', icon: 'search-outline' },
   { label: 'Library', path: '/downloads', icon: 'download-outline' },
   { label: 'Settings', path: '/settings', icon: 'settings-outline' },
@@ -28,7 +30,7 @@ export function TVSidebar() {
   return (
     <View style={[styles.bar, { paddingTop: Math.max(insets.top, 10) }]}>
       <View style={styles.brandRow}>
-        <View style={styles.brandMark} />
+        <CineBoxMark size={20} />
         <Text style={styles.brand}>CineBox</Text>
       </View>
 
@@ -46,7 +48,7 @@ export function TVSidebar() {
               onFocus={() => setFocus(path)}
               onBlur={() => setFocus((prev) => (prev === path ? '' : prev))}
               onPress={() => {
-                if (!active) router.replace(path);
+                if (!active) router.replace(path as any);
               }}
               style={[styles.tab, active && styles.active, focused && styles.focus]}>
               <Ionicons
@@ -79,12 +81,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-  },
-  brandMark: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: THEME.colors.primary,
   },
   brand: {
     color: THEME.colors.text,

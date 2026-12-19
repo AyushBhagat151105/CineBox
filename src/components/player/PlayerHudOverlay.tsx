@@ -67,6 +67,16 @@ interface PlayerHudOverlayProps {
   onRetryStream: () => void;
 }
 
+function friendlyErrorMessage(raw: string, isCodecError: boolean): string {
+  if (isCodecError) {
+    return 'This video format is not supported by hardware decoding. Try an external player like VLC or switch mirrors.';
+  }
+  if (/unable to play stream|preflight validation|all mirrors/i.test(raw)) {
+    return 'Could not connect to a playable stream mirror right now. Retry or try another player.';
+  }
+  return raw;
+}
+
 export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
   title,
   season,
@@ -131,7 +141,9 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
           <Text style={styles.errorTitle}>
             {errorState.isCodecError ? 'Hardware Decoder Issue' : 'Stream Playback Error'}
           </Text>
-          <Text style={styles.errorMsg}>{errorState.message}</Text>
+          <Text style={styles.errorMsg}>
+            {friendlyErrorMessage(errorState.message, errorState.isCodecError)}
+          </Text>
           <View style={styles.errorActions}>
             <Pressable
               focusable
@@ -515,7 +527,7 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
                 style={[styles.drawerBtn, focusedBtn === 'controls' && styles.focusedRing]}>
                 <Ionicons name="options-outline" size={16} color={THEME.colors.text} />
                 <Text style={styles.drawerBtnText}>
-                  Quality & Controls{playbackSpeed !== 1 ? ` · ${playbackSpeed}x` : ''}
+                  Mirrors & Speed{playbackSpeed !== 1 ? ` · ${playbackSpeed}x` : ''}
                 </Text>
               </Pressable>
 
@@ -615,7 +627,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 14,
     height: 44,
-    borderRadius: 6,
+    borderRadius: THEME.borderRadius.full,
     backgroundColor: 'rgba(23, 26, 32, 0.88)',
     borderWidth: 2,
     borderColor: THEME.colors.border,
@@ -735,7 +747,7 @@ const styles = StyleSheet.create({
     gap: 7,
     paddingHorizontal: 14,
     height: 46,
-    borderRadius: 6,
+    borderRadius: THEME.borderRadius.full,
     backgroundColor: 'rgba(23, 26, 32, 0.9)',
     borderWidth: 2,
     borderColor: THEME.colors.border,
@@ -751,7 +763,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 16,
     height: 46,
-    borderRadius: 6,
+    borderRadius: THEME.borderRadius.full,
     backgroundColor: THEME.colors.primary,
     marginLeft: 'auto',
     borderWidth: 2,
@@ -803,7 +815,7 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 16,
     height: 44,
-    borderRadius: 6,
+    borderRadius: THEME.borderRadius.full,
     backgroundColor: 'rgba(23, 26, 32, 0.92)',
     borderWidth: 1,
     borderColor: THEME.colors.border,
@@ -819,7 +831,7 @@ const styles = StyleSheet.create({
     bottom: 92,
     width: 268,
     padding: 16,
-    borderRadius: 8,
+    borderRadius: 16,
     backgroundColor: THEME.colors.surface,
     borderWidth: 1,
     borderColor: THEME.colors.border,
@@ -845,7 +857,7 @@ const styles = StyleSheet.create({
   upNextCancelBtn: {
     flex: 1,
     height: 44,
-    borderRadius: 6,
+    borderRadius: THEME.borderRadius.full,
     backgroundColor: THEME.colors.tile,
     alignItems: 'center',
     justifyContent: 'center',
@@ -862,7 +874,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 5,
     height: 44,
-    borderRadius: 6,
+    borderRadius: THEME.borderRadius.full,
     backgroundColor: THEME.colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
@@ -885,7 +897,7 @@ const styles = StyleSheet.create({
     width: '90%',
     maxWidth: 440,
     backgroundColor: THEME.colors.surface,
-    borderRadius: 10,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: THEME.colors.border,
     padding: 22,
@@ -915,7 +927,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 16,
     height: 46,
-    borderRadius: 6,
+    borderRadius: THEME.borderRadius.full,
     backgroundColor: THEME.colors.primary,
     borderWidth: 2,
     borderColor: 'transparent',
@@ -931,7 +943,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 14,
     height: 46,
-    borderRadius: 6,
+    borderRadius: THEME.borderRadius.full,
     backgroundColor: THEME.colors.tile,
     borderWidth: 2,
     borderColor: THEME.colors.border,

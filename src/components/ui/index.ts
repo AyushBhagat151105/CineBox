@@ -1,4 +1,5 @@
 export * from './GlowingCapsule';
+export * from './CineBoxMark';
 export * from './RuledEyebrow';
 export * from './LuminousGlassCard';
 export * from './CircuitBackdrop';

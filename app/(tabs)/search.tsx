@@ -239,6 +239,7 @@ export default function SearchScreen() {
               size="sm"
               label={t.label}
               active={selectedType === t.id}
+              accessibilityRole="tab"
               onPress={() => setSelectedType(t.id)}
             />
           ))}
@@ -259,6 +260,7 @@ export default function SearchScreen() {
               label={f.label}
               active={selectedIntent === f.id}
               variant={selectedIntent === f.id ? 'active' : 'ghost'}
+              accessibilityRole="tab"
               onPress={() => setSelectedIntent(f.id)}
             />
           ))}
@@ -471,19 +473,20 @@ const styles = StyleSheet.create({
     fontFamily: DISPLAY_FONT,
   },
   searchBox: {
-    minHeight: 50,
-    borderRadius: 8,
+    minHeight: 48,
+    borderRadius: THEME.borderRadius.full,
     backgroundColor: THEME.colors.surface,
-    borderWidth: 2,
+    borderWidth: 1,
     borderColor: THEME.colors.border,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingLeft: 14,
+    paddingLeft: 16,
     paddingRight: 4,
     gap: 10,
   },
   searchBoxFocused: {
     borderColor: THEME.colors.primary,
+    borderWidth: 1.5,
     backgroundColor: THEME.colors.surfaceElevated,
   },
   input: {

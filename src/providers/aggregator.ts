@@ -12,12 +12,11 @@ import {
 } from './hdhub4u/resolver';
 import {
   CatalogItem,
-  MediaDetails,
   PlaybackSource,
   ProviderId,
   Release,
 } from '@/types';
-import { sanitizeStreamUrl, parseReleaseTags } from '@/utils';
+import { cleanDisplayTitle, parseReleaseTags, parseSizeBytes, sanitizeStreamUrl } from '@/utils';
 
 export interface ResolveFallbackOptions {
   signal?: AbortSignal;
@@ -40,23 +39,44 @@ const GENRE_QUERY_MAP: Record<string, { hdhub: string; fourk: string }> = {
   anime: { hdhub: 'Animation', fourk: 'Anime' },
 };
 
+function normalizeMirrorUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  try {
+    const u = new URL(trimmed);
+    const cleanPath = u.pathname.replace(/\/+$/, '');
+    return `${u.protocol.toLowerCase()}//${u.host.toLowerCase()}${cleanPath}${u.search}`;
+  } catch {
+    return trimmed.replace(/\/+$/, '');
+  }
+}
+
 function buildReleaseMergeKey(rel: Release): string {
   const tags = parseReleaseTags(`${rel.releaseName || ''} ${rel.filename}`, {
     audioLanguage: rel.audioLanguage,
     size: rel.size,
   });
-  const normSize = tags.size ? tags.size.replace(/\s+/g, '').toUpperCase() : `NO_SIZE:${rel.provider}:${rel.filename}`;
+  const bytes = rel.sizeBytes || parseSizeBytes(tags.size || rel.size);
+  const sizeBucket = bytes
+    ? `MB:${Math.round(bytes / (1024 * 1024) / 50) * 50}`
+    : `NO_SIZE:${rel.provider}:${rel.filename}`;
   const edition = tags.isRemux ? 'REMUX' : tags.isImax ? 'IMAX' : tags.edition || 'GENERIC';
+  const hdrProfile = tags.isDoVi ? 'DV' : tags.isHdr10Plus ? 'HDR10+' : tags.isHdr ? 'HDR' : 'SDR';
   const lang = (tags.language || rel.audioLanguage || '').toLowerCase();
   const codec = (tags.codec || '').toLowerCase();
+  const audio = (tags.audio || '').toLowerCase();
   return [
     rel.season ?? -1,
     rel.episode ?? -1,
     rel.resolution || 0,
     edition,
     codec,
+    hdrProfile,
+    tags.is60Fps ? '60' : 'std',
+    tags.is10Bit ? '10b' : '8b',
+    audio,
     lang,
-    normSize,
+    sizeBucket,
   ].join('|');
 }
 
@@ -69,22 +89,25 @@ export function mergeDuplicateReleases(releases: Release[]): Release[] {
     if (!existing) {
       const seenMirrorUrls = new Set<string>();
       const dedupedMirrors = rel.mirrors.filter((m) => {
-        if (!m.resolverUrl || seenMirrorUrls.has(m.resolverUrl)) return false;
-        seenMirrorUrls.add(m.resolverUrl);
+        const norm = normalizeMirrorUrl(m.resolverUrl || '');
+        if (!norm || seenMirrorUrls.has(norm)) return false;
+        seenMirrorUrls.add(norm);
         return true;
       });
       mergedMap.set(key, { ...rel, mirrors: dedupedMirrors });
       continue;
     }
 
-    const seenUrls = new Set(existing.mirrors.map((m) => m.resolverUrl));
+    const seenUrls = new Set(existing.mirrors.map((m) => normalizeMirrorUrl(m.resolverUrl || '')));
     for (const mirror of rel.mirrors) {
-      if (mirror.resolverUrl && !seenUrls.has(mirror.resolverUrl)) {
-        seenUrls.add(mirror.resolverUrl);
+      const norm = normalizeMirrorUrl(mirror.resolverUrl || '');
+      if (norm && !seenUrls.has(norm)) {
+        seenUrls.add(norm);
         existing.mirrors.push(mirror);
       }
     }
     if (!existing.size && rel.size) existing.size = rel.size;
+    if (!existing.sizeBytes && rel.sizeBytes) existing.sizeBytes = rel.sizeBytes;
     if (!existing.audioLanguage && rel.audioLanguage) existing.audioLanguage = rel.audioLanguage;
     if (!existing.releaseName && rel.releaseName) existing.releaseName = rel.releaseName;
   }
@@ -363,6 +386,15 @@ export class AggregatorService {
         if (!existing.providerIds[item.id.provider]) {
           existing.providerIds[item.id.provider] = item.id.value;
         }
+        // Keep the shorter clean display title when merging noisy provider titles with clean ones.
+        const cleanExisting = cleanDisplayTitle(existing.title);
+        const cleanIncoming = cleanDisplayTitle(item.title);
+        if (cleanIncoming && (!cleanExisting || cleanIncoming.length < cleanExisting.length)) {
+          existing.title = cleanIncoming;
+        }
+        if (!existing.year && item.year) {
+          existing.year = item.year;
+        }
         if (!existing.posterUrl && item.posterUrl) {
           existing.posterUrl = item.posterUrl;
         }
@@ -393,8 +425,13 @@ export class AggregatorService {
     return Array.from(map.values());
   }
 
-  private normalizeTitleKey(title: string, year?: string): string {
-    const clean = title
+  normalizeTitleKey(title: string, year?: string): string {
+    const stripped = cleanDisplayTitle(title)
+      .replace(/\(\s*(?:19|20)\d{2}\s*\)/g, '')
+      .replace(/\b(?:imax|extended|unrated|uncut|remastered|director'?s\s*cut|theatrical)\b/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const clean = stripped
       .toLowerCase()
       .replace(/[^a-z0-9]/g, '')
       .trim();

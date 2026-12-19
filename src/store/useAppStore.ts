@@ -6,9 +6,19 @@ import {
   FavoriteItem,
   PreferredPlayer,
   PreferredQuality,
+  ProviderId,
   SearchHistoryItem,
   WatchHistoryItem,
 } from '@/types';
+
+function safeParseJson<T>(raw: string | null, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
 
 export type { PreferredPlayer, PreferredQuality };
 
@@ -24,9 +34,11 @@ function isSameWatchHistoryEntry(
   h: WatchHistoryItem,
   mediaId: string,
   season?: number,
-  episode?: number
+  episode?: number,
+  provider?: ProviderId
 ): boolean {
   if (h.mediaId !== mediaId) return false;
+  if (provider && h.provider && h.provider !== provider) return false;
   if (episode !== undefined) {
     return (
       h.episode === episode &&
@@ -52,8 +64,8 @@ interface AppState {
 
   loadStorage: () => Promise<void>;
   saveProgress: (item: Omit<WatchHistoryItem, 'timestamp'>) => Promise<void>;
-  getProgress: (mediaId: string, season?: number, episode?: number) => WatchHistoryItem | undefined;
-  removeFromHistory: (mediaId: string, season?: number, episode?: number) => Promise<void>;
+  getProgress: (mediaId: string, season?: number, episode?: number, provider?: ProviderId) => WatchHistoryItem | undefined;
+  removeFromHistory: (mediaId: string, season?: number, episode?: number, provider?: ProviderId) => Promise<void>;
   setSkipSeconds: (seconds: number) => Promise<void>;
   setPreferredPlayer: (player: PreferredPlayer) => Promise<void>;
   setPreferredQuality: (quality: PreferredQuality) => Promise<void>;
@@ -61,7 +73,7 @@ interface AppState {
   setGesturesEnabled: (enabled: boolean) => Promise<void>;
   setAutoFailoverEnabled: (enabled: boolean) => Promise<void>;
   toggleFavorite: (item: Omit<FavoriteItem, 'addedAt'>) => Promise<void>;
-  isFavorite: (mediaId: string) => boolean;
+  isFavorite: (mediaId: string, provider?: ProviderId) => boolean;
   clearHistory: () => Promise<void>;
   addSearchQuery: (query: string) => Promise<void>;
   removeSearchQuery: (id: string) => Promise<void>;
@@ -73,7 +85,7 @@ interface AppState {
   persistDownloads: () => Promise<void>;
   removeDownload: (id: string) => Promise<void>;
   clearCompletedDownloads: () => Promise<void>;
-  getDownload: (mediaId: string, season?: number, episode?: number) => DownloadItem | undefined;
+  getDownload: (mediaId: string, season?: number, episode?: number, provider?: ProviderId) => DownloadItem | undefined;
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -116,10 +128,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         AsyncStorage.getItem('@cinebox_auto_failover'),
       ]);
 
-      const parsedHistory: WatchHistoryItem[] = historyJson ? JSON.parse(historyJson) : [];
-
-      // Validate watch history records, discarding null or malformed entries
-      const sanitizedHistory = parsedHistory.filter(
+      const parsedHistory = safeParseJson<WatchHistoryItem[]>(historyJson, []);
+      const sanitizedHistory = (Array.isArray(parsedHistory) ? parsedHistory : []).filter(
         (item) => item && typeof item.mediaId === 'string' && typeof item.title === 'string' && item.title.trim().length > 0
       );
 
@@ -127,14 +137,16 @@ export const useAppStore = create<AppState>((set, get) => ({
         AsyncStorage.setItem('@cinebox_history', JSON.stringify(sanitizedHistory)).catch(() => {});
       }
 
-      // Interrupted active downloads become queued/paused cleanly; preserve queued items for startup recovery
-      const parsedDownloads: DownloadItem[] = downloadsJson ? JSON.parse(downloadsJson) : [];
-      const sanitizedDownloads = parsedDownloads.map((item) => {
+      // Interrupted active downloads become paused cleanly; preserve queued items for startup recovery
+      const parsedDownloads = safeParseJson<DownloadItem[]>(downloadsJson, []);
+      const sanitizedDownloads = (Array.isArray(parsedDownloads) ? parsedDownloads : []).map((item) => {
         if (item.status === 'downloading') {
           return { ...item, status: 'paused' as DownloadStatus };
         }
         return item;
       });
+      const parsedFavorites = safeParseJson<FavoriteItem[]>(favsJson, []);
+      const parsedSearch = safeParseJson<SearchHistoryItem[]>(searchJson, []);
 
       const normalizedPlayer: PreferredPlayer =
         playerStr === 'chooser'
@@ -144,8 +156,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       console.log(`[Store] 📦 loadStorage finished. Loaded ${sanitizedHistory.length} history, ${sanitizedDownloads.length} downloads`);
       set({
         watchHistory: sanitizedHistory,
-        favorites: favsJson ? JSON.parse(favsJson) : [],
-        searchHistory: searchJson ? JSON.parse(searchJson) : [],
+        favorites: Array.isArray(parsedFavorites) ? parsedFavorites : [],
+        searchHistory: Array.isArray(parsedSearch) ? parsedSearch : [],
         downloads: sanitizedDownloads,
         downloadProgress: {},
         skipSeconds: skipStr ? parseInt(skipStr, 10) : 10,
@@ -223,13 +235,13 @@ export const useAppStore = create<AppState>((set, get) => ({
     await AsyncStorage.setItem('@cinebox_auto_failover', String(enabled));
   },
 
-  getProgress: (mediaId: string, season?: number, episode?: number) => {
-    return get().watchHistory.find((h) => isSameWatchHistoryEntry(h, mediaId, season, episode));
+  getProgress: (mediaId: string, season?: number, episode?: number, provider?: ProviderId) => {
+    return get().watchHistory.find((h) => isSameWatchHistoryEntry(h, mediaId, season, episode, provider));
   },
 
-  removeFromHistory: async (mediaId: string, season?: number, episode?: number) => {
+  removeFromHistory: async (mediaId: string, season?: number, episode?: number, provider?: ProviderId) => {
     const current = get().watchHistory;
-    const filtered = current.filter((h) => !isSameWatchHistoryEntry(h, mediaId, season, episode));
+    const filtered = current.filter((h) => !isSameWatchHistoryEntry(h, mediaId, season, episode, provider));
 
     set({ watchHistory: filtered });
     await AsyncStorage.setItem('@cinebox_history', JSON.stringify(filtered));
@@ -239,7 +251,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const current = get().watchHistory;
     // Match either exact episode (including single-season series where season is undefined) or the movie
     const filtered = current.filter(
-      (h) => !isSameWatchHistoryEntry(h, item.mediaId, item.season, item.episode)
+      (h) => !isSameWatchHistoryEntry(h, item.mediaId, item.season, item.episode, item.provider)
     );
 
     const isDone =
@@ -260,12 +272,16 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   toggleFavorite: async (item) => {
     const current = get().favorites;
-    const exists = current.some((f) => f.mediaId === item.mediaId);
+    const exists = current.some(
+      (f) => f.mediaId === item.mediaId && (!item.provider || !f.provider || f.provider === item.provider)
+    );
     console.log(`[Store] 🔖 toggleFavorite for "${item.mediaId}". Exists: ${exists}, Count before: ${current.length}`);
 
     let newFavs: FavoriteItem[];
     if (exists) {
-      newFavs = current.filter((f) => f.mediaId !== item.mediaId);
+      newFavs = current.filter(
+        (f) => !(f.mediaId === item.mediaId && (!item.provider || !f.provider || f.provider === item.provider))
+      );
     } else {
       newFavs = [{ ...item, addedAt: Date.now() }, ...current];
     }
@@ -275,8 +291,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     await AsyncStorage.setItem('@cinebox_favorites', JSON.stringify(newFavs));
   },
 
-  isFavorite: (mediaId: string) => {
-    return get().favorites.some((f) => f.mediaId === mediaId);
+  isFavorite: (mediaId: string, provider?: ProviderId) => {
+    return get().favorites.some(
+      (f) => f.mediaId === mediaId && (!provider || !f.provider || f.provider === provider)
+    );
   },
 
   clearHistory: async () => {
@@ -352,13 +370,15 @@ export const useAppStore = create<AppState>((set, get) => ({
     await AsyncStorage.setItem('@cinebox_downloads', JSON.stringify(updated));
   },
 
-  getDownload: (mediaId: string, season?: number, episode?: number) => {
+  getDownload: (mediaId: string, season?: number, episode?: number, provider?: ProviderId) => {
     const downloads = get().downloads;
-    if (season !== undefined && episode !== undefined) {
-      return downloads.find(
-        (d) => d.mediaId === mediaId && d.season === season && d.episode === episode
-      );
-    }
-    return downloads.find((d) => d.mediaId === mediaId);
+    return downloads.find((d) => {
+      if (d.mediaId !== mediaId) return false;
+      if (provider && d.provider && d.provider !== provider) return false;
+      if (episode !== undefined) {
+        return d.episode === episode && (season === undefined ? d.season === undefined : d.season === season);
+      }
+      return season === undefined || d.season === season;
+    });
   },
 }));

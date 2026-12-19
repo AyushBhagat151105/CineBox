@@ -32,6 +32,7 @@ interface GlowingCapsuleProps {
   focusable?: boolean;
   hasTVPreferredFocus?: boolean;
   accessibilityLabel?: string;
+  accessibilityRole?: 'button' | 'tab';
 }
 
 export function GlowingCapsule({
@@ -51,6 +52,7 @@ export function GlowingCapsule({
   focusable = true,
   hasTVPreferredFocus = false,
   accessibilityLabel,
+  accessibilityRole = 'button',
 }: GlowingCapsuleProps) {
   const [focused, setFocused] = useState(false);
   const resolvedVariant: CapsuleVariant = active && variant === 'default' ? 'active' : variant;
@@ -88,8 +90,8 @@ export function GlowingCapsule({
         ? THEME.colors.text
         : THEME.colors.actionInk;
 
-  const height = size === 'lg' ? 52 : 48;
-  const paddingHorizontal = label ? (size === 'sm' ? 14 : size === 'lg' ? 18 : 16) : 0;
+  const height = size === 'lg' ? 50 : size === 'sm' ? (Platform.isTV ? 48 : 42) : 46;
+  const paddingHorizontal = label ? (size === 'sm' ? 14 : size === 'lg' ? 20 : 16) : 0;
   const minWidth = label ? undefined : height;
   const iconSize = size === 'sm' ? 15 : size === 'lg' ? 18 : 16;
 
@@ -98,7 +100,8 @@ export function GlowingCapsule({
       focusable={focusable && !disabled}
       hasTVPreferredFocus={hasTVPreferredFocus}
       disabled={disabled}
-      accessibilityRole="button"
+      hitSlop={Platform.isTV ? undefined : 3}
+      accessibilityRole={accessibilityRole}
       accessibilityState={{ selected: active, disabled }}
       accessibilityLabel={accessibilityLabel || label}
       onPress={onPress}
@@ -118,7 +121,7 @@ export function GlowingCapsule({
           paddingHorizontal,
           backgroundColor: bgColor,
           borderColor,
-          borderWidth: focused ? 2.5 : 2,
+          borderWidth: focused || Platform.isTV ? 2 : 1,
           opacity: disabled ? 0.45 : 1,
           transform: focused && Platform.isTV ? [{ scale: 1.06 }] : undefined,
         },
@@ -157,8 +160,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    borderRadius: 6,
-    borderWidth: 2,
+    borderRadius: THEME.borderRadius.full,
+    borderWidth: 1,
     overflow: 'hidden',
     position: 'relative',
   },

@@ -11,7 +11,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { ProviderId, Release } from '@/types';
 import { THEME } from '@/constants/theme';
-import { cleanDisplayTitle } from '@/utils';
+import { cleanDisplayTitle, isDualAudioRelease, parseReleaseTags } from '@/utils';
 import { downloaderService, formatBytes } from '@/services/downloader';
 import {
   FrostHeading,
@@ -54,55 +54,52 @@ export function extractSeasonEditions(releases: Release[], seasonNumber: number)
   >();
 
   for (const r of targetReleases) {
-    const f = (r.filename || '').toUpperCase();
-    const is1080p = f.includes('1080P');
-    const is720p = f.includes('720P');
-    const is480p = f.includes('480P');
-    const is4K =
-      !is1080p &&
-      !is720p &&
-      !is480p &&
-      (f.includes('2160P') || f.includes('4K') || f.includes('UHD') || r.quality === '4K');
-
-    const isRemux = /\bREMUX\b/i.test(f);
-    const isHdr = /\b(HDR10\+|HDR10|HDR|DOVI|DV|DOLBY[\s._-]?VISION)\b/i.test(f);
-    const isHevc = f.includes('HEVC') || f.includes('X265') || f.includes('10BIT');
-    const isDual = /dual|hindi|multi/i.test(r.filename);
-
-    const qualityLabel = is4K
-      ? '4K UHD'
-      : is1080p
-        ? '1080p FHD'
-        : is720p
-          ? '720p HD'
-          : is480p
-            ? '480p SD'
-            : r.quality || '1080p';
-    const printType = isRemux
+    const rawSpec = `${r.releaseName || ''} ${r.filename || ''}`.trim();
+    const parsed = parseReleaseTags(rawSpec, {
+      audioLanguage: r.audioLanguage,
+      size: r.size,
+    });
+    const isDual = isDualAudioRelease(rawSpec, r.audioLanguage);
+    const qualityLabel =
+      parsed.resolution === '4K UHD'
+        ? '4K UHD'
+        : parsed.resolution === '1080p'
+          ? '1080p FHD'
+          : parsed.resolution === '720p'
+            ? '720p HD'
+            : '480p SD';
+    const printType = parsed.isRemux
       ? 'REMUX'
-      : isHdr
-        ? 'HDR / DV'
-        : isHevc
-          ? '10-Bit HEVC'
-          : 'WEB-DL x264';
+      : parsed.isDoVi
+        ? 'Dolby Vision'
+        : parsed.isHdr10Plus
+          ? 'HDR10+'
+          : parsed.isHdr
+            ? 'HDR'
+            : parsed.is60Fps
+              ? '60fps'
+              : parsed.codec || parsed.edition || 'Standard';
 
     const tags: string[] = [];
-    if (isDual) tags.push('Dual Audio (Hindi + Eng)');
-    if (f.includes('ATMOS')) tags.push('Dolby Atmos');
-    if (f.includes('DD5.1') || f.includes('DD+')) tags.push('5.1 Surround');
-    if (f.includes('ESUB') || f.includes('ESUBS')) tags.push('English Subs');
-    if (isHdr) tags.push('HDR10 / DV');
-    if (isHevc) tags.push('10-Bit HEVC');
+    if (isDual) tags.push(parsed.language ? `Dual Audio (${parsed.language})` : 'Dual Audio');
+    else if (parsed.language) tags.push(parsed.language);
+    if (parsed.audio) tags.push(parsed.audio);
+    if (/\besubs?\b/i.test(rawSpec)) tags.push('English Subs');
+    if (parsed.isDoVi) tags.push('Dolby Vision');
+    else if (parsed.isHdr10Plus) tags.push('HDR10+');
+    else if (parsed.isHdr) tags.push('HDR');
+    if (parsed.is10Bit) tags.push('10-Bit');
+    if (parsed.codec) tags.push(parsed.codec);
 
-    const cleanSignature = (r.filename || '')
-      .replace(/S0?\d+\s*E0?\d+/gi, '')
-      .replace(/·\s*E\d+/gi, '')
-      .replace(/\bE0?\d+\b/gi, '')
-      .replace(/\[.*?E\d+.*?\]/gi, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-
-    const key = `${qualityLabel}_${printType}_${isDual ? 'dual' : 'orig'}_${cleanSignature.slice(0, 35)}`;
+    const key = [
+      qualityLabel,
+      printType,
+      parsed.edition || '',
+      parsed.codec || '',
+      parsed.audio || '',
+      parsed.language || '',
+      isDual ? 'dual' : 'single',
+    ].join('|');
 
     if (!map.has(key)) {
       map.set(key, {

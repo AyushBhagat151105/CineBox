@@ -8,9 +8,9 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '@/constants/theme';
 import { useAppStore } from '@/store';
+import { CineBoxMark } from './CineBoxMark';
 import { FrostHeading } from './FrostHeading';
 import { ScaleProgressBar } from './ScaleProgressBar';
 
@@ -26,7 +26,9 @@ export function AnimatedSplashOverlay({ ready, onFinish }: AnimatedSplashOverlay
   const markOpacity = useSharedValue(reducedMotion ? 1 : 0);
   const progressSV = useSharedValue(isReady ? 1 : 0.35);
   const onFinishRef = useRef(onFinish);
-  onFinishRef.current = onFinish;
+  useEffect(() => {
+    onFinishRef.current = onFinish;
+  }, [onFinish]);
   const finishedRef = useRef(false);
 
   useEffect(() => {
@@ -63,7 +65,7 @@ export function AnimatedSplashOverlay({ ready, onFinish }: AnimatedSplashOverlay
       <View style={styles.center}>
         <Animated.View style={[styles.emblemCard, markStyle]}>
           <View style={styles.markFrame}>
-            <Ionicons name="film-outline" size={38} color={THEME.colors.primary} />
+            <CineBoxMark size={40} />
           </View>
           <FrostHeading serif size={34} lineHeight={40}>
             CineBox
@@ -107,7 +109,7 @@ const styles = StyleSheet.create({
   markFrame: {
     width: 72,
     height: 72,
-    borderRadius: 12,
+    borderRadius: 18,
     backgroundColor: THEME.colors.surface,
     borderWidth: 1,
     borderColor: THEME.colors.border,

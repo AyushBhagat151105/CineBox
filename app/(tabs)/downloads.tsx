@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAppStore } from '@/store';
 import { downloaderService, formatBytes } from '@/services/downloader';
 import { CatalogItem, DownloadItem } from '@/types';
@@ -156,7 +156,7 @@ const DownloadRowCard = React.memo(function DownloadRowCard({
                   : isFailed
                     ? item.error || 'Mirror expired'
                     : isPaused
-                      ? 'Paused · Resume download to continue'
+                      ? 'Paused · Tap Resume to continue'
                       : 'Waiting turn in queue'}
             </Text>
 
@@ -174,7 +174,7 @@ const DownloadRowCard = React.memo(function DownloadRowCard({
                   size="sm"
                   variant={isFailed ? 'active' : 'default'}
                   icon={isDownloading ? 'pause' : isFailed ? 'refresh' : 'play'}
-                  label={isDownloading ? 'Pause' : isFailed ? 'Retry' : 'Resume download'}
+                  label={isDownloading ? 'Pause' : isFailed ? 'Retry' : 'Resume'}
                   onPress={() =>
                     isDownloading
                       ? downloaderService.pauseDownload(item.id)
@@ -216,25 +216,38 @@ const ActiveQueueValue = React.memo(function ActiveQueueValue({
     )
   );
   const speed = liveSpeed ?? fallbackSpeed;
-  return (
-    <Text style={styles.kpiValue}>
-      {speed ? `${activeCount} · ${speed}` : `${activeCount}`}
-    </Text>
-  );
+  return <Text numberOfLines={1} style={styles.kpiValue}>{activeCount}</Text>;
 });
 
 export default function DownloadsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const params = useLocalSearchParams<{ tab?: string }>();
   const { isTV, isWide, numColumns, cardSpacing, horizontalPadding, cardWidth, cardHeight } =
     useResponsiveLayout(16);
 
   const downloads = useAppStore((s) => s.downloads);
   const favorites = useAppStore((s) => s.favorites);
 
-  const [activeTab, setActiveTab] = useState<FilterTab>('all');
+  const initialTab: FilterTab =
+    params.tab === 'saved' || params.tab === 'completed' || params.tab === 'active'
+      ? params.tab
+      : 'all';
+  const [activeTab, setActiveTab] = useState<FilterTab>(initialTab);
   const [freeSpaceBytes, setFreeSpaceBytes] = useState<number>(0);
   const [refreshing, setRefreshing] = useState(false);
+
+  useEffect(() => {
+    if (
+      params.tab === 'all' ||
+      params.tab === 'completed' ||
+      params.tab === 'active' ||
+      params.tab === 'saved'
+    ) {
+      setActiveTab(params.tab);
+      router.setParams({ tab: '' });
+    }
+  }, [params.tab, router]);
 
   const refreshStorage = useCallback(async () => {
     const space = await downloaderService.getFreeDiskSpace();
@@ -291,6 +304,10 @@ export default function DownloadsScreen() {
     return downloads;
   }, [downloads, activeTab]);
 
+  const queueCount = useMemo(
+    () => downloads.filter((d) => d.status === 'downloading' || d.status === 'queued').length,
+    [downloads]
+  );
   const activeCount = useMemo(
     () => downloads.filter((d) => d.status !== 'completed').length,
     [downloads]
@@ -468,27 +485,27 @@ export default function DownloadsScreen() {
       <View style={{ paddingHorizontal: horizontalPadding }}>
         <LuminousGlassCard tone="surface" radius={THEME.borderRadius.sm} style={styles.summaryStrip}>
           <View style={styles.summaryCell}>
-            <Text style={styles.kpiLabel}>Storage used</Text>
-            <Text style={styles.kpiValue}>{formatBytes(totalDownloadedBytes)}</Text>
+            <Text numberOfLines={1} style={styles.kpiLabel}>Used</Text>
+            <Text numberOfLines={1} style={styles.kpiValue}>{formatBytes(totalDownloadedBytes)}</Text>
           </View>
           <View style={styles.summarySep} />
           <View style={styles.summaryCell}>
-            <Text style={styles.kpiLabel}>Device free</Text>
-            <Text style={styles.kpiValue}>{formatBytes(freeSpaceBytes)}</Text>
+            <Text numberOfLines={1} style={styles.kpiLabel}>Free</Text>
+            <Text numberOfLines={1} style={styles.kpiValue}>{formatBytes(freeSpaceBytes)}</Text>
           </View>
           <View style={styles.summarySep} />
           <View style={styles.summaryCell}>
-            <Text style={styles.kpiLabel}>Queue</Text>
+            <Text numberOfLines={1} style={styles.kpiLabel}>Queue</Text>
             <ActiveQueueValue
-              activeCount={activeCount}
+              activeCount={queueCount}
               activeDownloadId={activeDownloadItem?.id}
               fallbackSpeed={activeDownloadItem?.downloadSpeed}
             />
           </View>
           <View style={styles.summarySep} />
           <View style={styles.summaryCell}>
-            <Text style={styles.kpiLabel}>Offline</Text>
-            <Text style={styles.kpiValue}>{completedCount}</Text>
+            <Text numberOfLines={1} style={styles.kpiLabel}>Offline</Text>
+            <Text numberOfLines={1} style={styles.kpiValue}>{completedCount}</Text>
           </View>
         </LuminousGlassCard>
       </View>
@@ -502,7 +519,7 @@ export default function DownloadsScreen() {
           [
             { id: 'all', label: `All (${downloads.length})` },
             { id: 'completed', label: `Offline (${completedCount})` },
-            { id: 'active', label: `Queue (${activeCount})` },
+            { id: 'active', label: `Active (${activeCount})` },
             { id: 'saved', label: `Saved (${favorites.length})` },
           ] as { id: FilterTab; label: string }[]
         ).map((tab) => (
@@ -511,6 +528,7 @@ export default function DownloadsScreen() {
             size="sm"
             label={tab.label}
             active={activeTab === tab.id}
+            accessibilityRole="tab"
             onPress={() => setActiveTab(tab.id)}
           />
         ))}
@@ -783,7 +801,7 @@ const styles = StyleSheet.create({
   statusPill: {
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: THEME.borderRadius.xs,
+    borderRadius: THEME.borderRadius.full,
     borderWidth: 1,
     borderColor: THEME.colors.borderSubtle,
   },

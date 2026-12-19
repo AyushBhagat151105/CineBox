@@ -9,6 +9,7 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '@/constants/theme';
@@ -96,13 +97,17 @@ export const TrackSelectorModal: React.FC<TrackSelectorModalProps> = ({
   onSelectResizeMode,
   onOpenExternalPlayer,
 }) => {
+  const { height: windowHeight } = useWindowDimensions();
+  const bodyMaxHeight = Math.max(150, Math.min(380, Math.round(windowHeight * 0.56)));
   const [activeTab, setActiveTab] = useState<TrackDrawerTab>(initialTab);
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
   const [subUrlInput, setSubUrlInput] = useState('');
+  const [subNotice, setSubNotice] = useState<{ text: string; isError: boolean } | null>(null);
 
   React.useEffect(() => {
     if (visible) {
       setActiveTab(initialTab);
+      setSubNotice(null);
     }
   }, [visible, initialTab]);
 
@@ -112,9 +117,17 @@ export const TrackSelectorModal: React.FC<TrackSelectorModalProps> = ({
 
   const handleLoadSubUrl = () => {
     const trimmed = subUrlInput.trim();
-    if (!trimmed.startsWith('http') && !trimmed.startsWith('file://')) return;
+    if (!trimmed) {
+      setSubNotice({ text: 'Paste a subtitle URL ending in .srt or .vtt.', isError: true });
+      return;
+    }
+    if (!/^https?:\/\//i.test(trimmed) && !trimmed.startsWith('file://') && !trimmed.startsWith('content://')) {
+      setSubNotice({ text: 'URL must start with https://, http://, or file://.', isError: true });
+      return;
+    }
     onAddExternalSubtitle(trimmed, 'Custom Subtitle');
     setSubUrlInput('');
+    setSubNotice({ text: 'External subtitle loaded.', isError: false });
   };
 
   return (
@@ -183,7 +196,7 @@ export const TrackSelectorModal: React.FC<TrackSelectorModalProps> = ({
             </Pressable>
           </View>
 
-          <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
+          <ScrollView style={[styles.body, { maxHeight: bodyMaxHeight }]} contentContainerStyle={styles.bodyContent}>
             {activeTab === 'audio' && (
               <View style={styles.listGap}>
                 {audioTracks.length === 0 ? (
@@ -309,7 +322,10 @@ export const TrackSelectorModal: React.FC<TrackSelectorModalProps> = ({
                   <View style={styles.sidecarInputRow}>
                     <TextInput
                       value={subUrlInput}
-                      onChangeText={setSubUrlInput}
+                      onChangeText={(text) => {
+                        setSubUrlInput(text);
+                        if (subNotice) setSubNotice(null);
+                      }}
                       placeholder="https://example.com/subtitles.srt"
                       placeholderTextColor={THEME.colors.textMuted}
                       style={styles.sidecarInput}
@@ -325,6 +341,15 @@ export const TrackSelectorModal: React.FC<TrackSelectorModalProps> = ({
                       <Text style={styles.sidecarBtnText}>Load</Text>
                     </Pressable>
                   </View>
+                  {subNotice ? (
+                    <Text
+                      style={{
+                        color: subNotice.isError ? THEME.colors.error : THEME.colors.success,
+                        fontSize: 12,
+                      }}>
+                      {subNotice.text}
+                    </Text>
+                  ) : null}
                 </View>
               </View>
             )}
@@ -477,7 +502,7 @@ const styles = StyleSheet.create({
     maxWidth: 720,
     maxHeight: '86%',
     backgroundColor: THEME.colors.surface,
-    borderRadius: 10,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: THEME.colors.border,
     overflow: 'hidden',
@@ -503,8 +528,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 14,
-    height: 46,
-    borderRadius: 6,
+    height: 44,
+    borderRadius: THEME.borderRadius.full,
     backgroundColor: THEME.colors.tile,
     borderWidth: 2,
     borderColor: THEME.colors.borderSubtle,
@@ -522,9 +547,9 @@ const styles = StyleSheet.create({
     color: THEME.colors.text,
   },
   closeBtn: {
-    width: 46,
-    height: 46,
-    borderRadius: 6,
+    width: 44,
+    height: 44,
+    borderRadius: THEME.borderRadius.full,
     backgroundColor: THEME.colors.tile,
     alignItems: 'center',
     justifyContent: 'center',
@@ -685,9 +710,9 @@ const styles = StyleSheet.create({
   },
   speedChip: {
     paddingHorizontal: 16,
-    height: 46,
+    height: 44,
     justifyContent: 'center',
-    borderRadius: 6,
+    borderRadius: THEME.borderRadius.full,
     backgroundColor: THEME.colors.tile,
     borderWidth: 2,
     borderColor: THEME.colors.borderSubtle,

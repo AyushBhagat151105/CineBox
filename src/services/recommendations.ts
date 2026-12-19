@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { aggregator } from '@/providers';
 import { getActiveHDHub4uDomain } from '@/providers/hdhub4u/domain';
 import { CatalogItem } from '@/types';
+import { scorePingoraTitleMatch } from '@/utils/collections';
 import { cleanMovieTitle } from '@/utils';
 
 const CINEMETA_BASE = 'https://v3-cinemeta.strem.io';
@@ -183,13 +184,14 @@ async function fetchCinemetaCatalog(path: string): Promise<CinemetaMeta[]> {
  * Batch-resolves IMDb IDs against HDHub4u's Typesense index so every Home card
  * opens directly to a verified playable source.
  */
-async function matchImdbIdsToPingora(
+export async function matchImdbIdsToPingora(
   imdbIds: string[],
-  activeDomain: string
+  activeDomain: string,
+  expectedTitles?: Map<string, string>
 ): Promise<Map<string, PingoraDoc>> {
   const uniqueIds = Array.from(new Set(imdbIds.filter((id) => /^tt\d+$/.test(id))));
-  const bestByImdb = new Map<string, PingoraDoc>();
-  if (uniqueIds.length === 0) return bestByImdb;
+  const bestByImdb = new Map<string, { doc: PingoraDoc; score: number }>();
+  if (uniqueIds.length === 0) return new Map();
 
   const chunks: string[][] = [];
   for (let i = 0; i < uniqueIds.length; i += 40) {
@@ -212,6 +214,12 @@ async function matchImdbIdsToPingora(
       const imdbId = doc?.imdb_id;
       if (!doc || !imdbId || !doc.permalink) continue;
 
+      const expectedTitle = expectedTitles?.get(imdbId);
+      const titleScore = expectedTitle
+        ? scorePingoraTitleMatch(doc.post_title || '', expectedTitle)
+        : 0;
+      if (expectedTitle && titleScore === 0) continue;
+
       let resolvedPermalink = doc.permalink;
       try {
         const parsed = new URL(resolvedPermalink);
@@ -223,14 +231,15 @@ async function matchImdbIdsToPingora(
       }
 
       const candidate: PingoraDoc = { ...doc, permalink: resolvedPermalink };
+      const score = scorePingoraDoc(candidate) + titleScore;
       const existing = bestByImdb.get(imdbId);
-      if (!existing || scorePingoraDoc(candidate) > scorePingoraDoc(existing)) {
-        bestByImdb.set(imdbId, candidate);
+      if (!existing || score > existing.score) {
+        bestByImdb.set(imdbId, { doc: candidate, score });
       }
     }
   }
 
-  return bestByImdb;
+  return new Map(Array.from(bestByImdb.entries(), ([id, entry]) => [id, entry.doc]));
 }
 
 /**
@@ -285,13 +294,11 @@ export function takeUniqueForShelf(
   for (const item of items) {
     const urlKey = `${item.id.provider}:${item.id.value}`;
     const titleKey = normalizeDedupKey(item.title, item.year);
-    const titleOnlyKey = normalizeDedupKey(item.title);
-    if (seenKeys.has(urlKey) || seenKeys.has(titleKey) || seenKeys.has(titleOnlyKey)) {
+    if (seenKeys.has(urlKey) || seenKeys.has(titleKey)) {
       continue;
     }
     seenKeys.add(urlKey);
     seenKeys.add(titleKey);
-    seenKeys.add(titleOnlyKey);
     picked.push(item);
     if (picked.length >= limit) break;
   }
@@ -395,9 +402,6 @@ async function fetchFreshHomeFeedsFromNetwork(): Promise<HomeCuratedFeeds> {
     seriesFallback: CatalogItem[] = []
   ): HomeCuratedFeeds {
     const seenKeys = new Set<string>();
-    const topRatedCandidates = mergeCinemetaWithPlayable(topRatedMetas, playableMap)
-      .sort((a, b) => (parseFloat(b.rating || '0') || 0) - (parseFloat(a.rating || '0') || 0));
-    const topRatedImdb = takeUniqueForShelf(topRatedCandidates, seenKeys, 16);
     let popularSeries = takeUniqueForShelf(
       mergeCinemetaWithPlayable(seriesTop, playableMap),
       seenKeys
@@ -418,6 +422,10 @@ async function fetchFreshHomeFeedsFromNetwork(): Promise<HomeCuratedFeeds> {
     if (popularSeries.length === 0) {
       popularSeries = takeUniqueForShelf(seriesFallback, seenKeys);
     }
+    // Build Top Rated on IMDb after core shelves so late-arriving IMDb data never reshuffles rendered shelves or duplicates cards.
+    const topRatedCandidates = mergeCinemetaWithPlayable(topRatedMetas, playableMap)
+      .sort((a, b) => (parseFloat(b.rating || '0') || 0) - (parseFloat(a.rating || '0') || 0));
+    const topRatedImdb = takeUniqueForShelf(topRatedCandidates, seenKeys, 16);
 
     return {
       topRatedImdb,

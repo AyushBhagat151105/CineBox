@@ -19,6 +19,7 @@ import { getActiveHDHub4uDomain } from '@/providers/hdhub4u/domain';
 import { getActiveDudeFilmsDomain } from '@/providers/dudefilms/domain';
 import { ADS_ENABLED } from '@/services/ads';
 import { updaterService, UpdateInfo } from '@/services/updater';
+import { isBuiltinPlayerAvailable } from '../../modules/cinebox-player/src';
 import {
   FrostHeading,
   GlowingCapsule,
@@ -51,9 +52,9 @@ interface GatewayNodeDiag {
 }
 
 const INITIAL_NODES: GatewayNodeDiag[] = [
-  { id: 'node1', label: 'Catalog Node 1', role: 'Primary HD catalog', host: 'Probing...', latencyMs: 0, status: 'online' },
-  { id: 'node2', label: 'Catalog Node 2', role: '4K UHD catalog', host: 'Probing...', latencyMs: 0, status: 'online' },
-  { id: 'node3', label: 'Catalog Node 3', role: 'Gujarati catalog', host: 'Probing...', latencyMs: 0, status: 'online' },
+  { id: 'node1', label: 'Primary HD Catalog', role: 'Movies & Series', host: 'Probing...', latencyMs: 0, status: 'online' },
+  { id: 'node2', label: '4K UHD Catalog', role: 'High-bitrate 4K', host: 'Probing...', latencyMs: 0, status: 'online' },
+  { id: 'node3', label: 'Gujarati Catalog', role: 'Regional films', host: 'Probing...', latencyMs: 0, status: 'online' },
 ];
 
 export default function SettingsScreen() {
@@ -92,8 +93,8 @@ export default function SettingsScreen() {
         const origin = await getActiveHDHub4uDomain();
         return {
           id: 'node1',
-          label: 'Catalog Node 1',
-          role: 'Primary HD catalog',
+          label: 'Primary HD Catalog',
+          role: 'Movies & Series',
           host: origin.replace(/^https?:\/\//, ''),
           latencyMs: Date.now() - t0,
           status: 'online',
@@ -101,8 +102,8 @@ export default function SettingsScreen() {
       } catch {
         return {
           id: 'node1',
-          label: 'Catalog Node 1',
-          role: 'Primary HD catalog',
+          label: 'Primary HD Catalog',
+          role: 'Movies & Series',
           host: 'unreachable',
           latencyMs: Date.now() - t0,
           status: 'degraded',
@@ -134,8 +135,8 @@ export default function SettingsScreen() {
       } catch {
         return {
           id: 'node2',
-          label: 'Catalog Node 2',
-          role: '4K UHD catalog',
+          label: '4K UHD Catalog',
+          role: 'High-bitrate 4K',
           host: '4khdhub.one',
           latencyMs: Date.now() - t0,
           status: 'degraded',
@@ -149,8 +150,8 @@ export default function SettingsScreen() {
         const origin = await getActiveDudeFilmsDomain(forceRefresh);
         return {
           id: 'node3',
-          label: 'Catalog Node 3',
-          role: 'Gujarati catalog',
+          label: 'Gujarati Catalog',
+          role: 'Regional films',
           host: origin.replace(/^https?:\/\//, ''),
           latencyMs: Date.now() - t0,
           status: 'online',
@@ -158,8 +159,8 @@ export default function SettingsScreen() {
       } catch {
         return {
           id: 'node3',
-          label: 'Catalog Node 3',
-          role: 'Gujarati catalog',
+          label: 'Gujarati Catalog',
+          role: 'Regional films',
           host: 'unreachable',
           latencyMs: Date.now() - t0,
           status: 'degraded',
@@ -235,6 +236,7 @@ export default function SettingsScreen() {
     );
   };
 
+  const builtinAvailable = isBuiltinPlayerAvailable();
   const activePlayer = preferredPlayer === 'chooser' ? 'ask' : preferredPlayer || 'builtin';
   const activePlayerLabel = PLAYER_LABELS[activePlayer] || 'CineBox 60fps';
   const activeSkip = skipSeconds || 10;
@@ -245,14 +247,29 @@ export default function SettingsScreen() {
       <LuminousGlassCard tone="surface" style={styles.card}>
         <View style={styles.settingHeaderRow}>
           <View style={styles.settingTextWrap}>
-            <Text style={styles.settingTitle}>60fps Media3 + FFmpeg Core</Text>
+            <Text style={styles.settingTitle}>
+              {builtinAvailable ? 'Built-in 60fps Player' : 'External Player Mode'}
+            </Text>
             <Text style={styles.settingSubtitle}>
-              Native SurfaceView hardware decode with AC-3, EAC-3 & DTS audio
+              {builtinAvailable
+                ? 'Hardware-decoded playback with surround audio support'
+                : 'Built-in player unavailable on this device — opens an external player'}
             </Text>
           </View>
-          <View style={styles.statusChip}>
-            <View style={[styles.statusDot, { backgroundColor: THEME.colors.success }]} />
-            <Text style={[styles.statusChipText, { color: THEME.colors.success }]}>Active</Text>
+          <View style={[styles.statusChip, !builtinAvailable && styles.statusChipDegraded]}>
+            <View
+              style={[
+                styles.statusDot,
+                { backgroundColor: builtinAvailable ? THEME.colors.success : THEME.colors.warning },
+              ]}
+            />
+            <Text
+              style={[
+                styles.statusChipText,
+                { color: builtinAvailable ? THEME.colors.success : THEME.colors.warning },
+              ]}>
+              {builtinAvailable ? 'Active' : 'Fallback'}
+            </Text>
           </View>
         </View>
 
@@ -264,7 +281,7 @@ export default function SettingsScreen() {
             <Text style={styles.currentValue}>{activePlayerLabel}</Text>
           </View>
           <Text style={styles.settingSubtitle}>
-            Route playback directly or via Android external intent
+            Play inside CineBox or open an external video app
           </Text>
           <View style={styles.wrapRow}>
             {[
@@ -398,11 +415,11 @@ export default function SettingsScreen() {
           style={[styles.toggleRow, focusedRow === 'failover' && styles.focusedRow]}>
           <View style={styles.settingTextWrap}>
             <View style={styles.settingTitleRow}>
-              <Text style={styles.settingTitle}>Silent mirror auto-failover</Text>
+              <Text style={styles.settingTitle}>Auto-switch broken streams</Text>
               <Text style={styles.currentValue}>{autoFailoverEnabled ? 'On' : 'Off'}</Text>
             </View>
             <Text style={styles.settingSubtitle}>
-              Switches to the next mirror automatically if a CDN expires
+              Tries the next mirror automatically if a link stops working
             </Text>
           </View>
           <Switch
@@ -518,7 +535,7 @@ export default function SettingsScreen() {
           style={[styles.toggleRow, focusedRow === 'update' && styles.focusedRow]}>
           <View style={styles.settingTextWrap}>
             <View style={styles.settingTitleRow}>
-              <Text style={styles.settingTitle}>Check OTA updates</Text>
+              <Text style={styles.settingTitle}>Check for updates</Text>
               <Text style={styles.currentValue}>v{appVersion}</Text>
             </View>
             <Text style={styles.settingSubtitle}>

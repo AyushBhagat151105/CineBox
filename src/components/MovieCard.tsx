@@ -25,7 +25,6 @@ interface MovieCardProps {
   item: CatalogItem;
   width?: number;
   height?: number;
-  showProviders?: boolean;
   preferredFocus?: boolean;
   focusTag?: string;
   onFocus?: () => void;
@@ -40,7 +39,6 @@ export const MovieCard: React.FC<MovieCardProps> = React.memo(function MovieCard
   item,
   width,
   height,
-  showProviders = true,
   preferredFocus = false,
   focusTag,
   onFocus,

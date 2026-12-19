@@ -659,7 +659,7 @@ export default function PlayerScreen() {
         streamUrl: source.url,
         headers: source.headers,
         episode: nextEpNum,
-        releaseName: nextEpisodeRelease[0]?.releaseName || nextEpisodeRelease[0]?.filename,
+        releaseName: source.title || nextEpisodeRelease[0]?.releaseName || nextEpisodeRelease[0]?.filename,
         resumeSeconds: 0,
         isOffline: false,
         isSeekable: source.isSeekable ?? true,
@@ -858,7 +858,7 @@ export default function PlayerScreen() {
       (candidate) => !attemptedCandidatesRef.current.has(candidate)
     );
     if (!remaining.length) return false;
-    if (isCodecError || /2160p|4k|remux|dv/i.test(current.releaseName || '')) {
+    if (isCodecError || /\b(?:2160p|4k|remux|dv|dovi)\b/i.test(current.releaseName || '')) {
       remaining.sort((a, b) => Number(b.resolution === 1080) - Number(a.resolution === 1080));
     }
 
@@ -963,6 +963,7 @@ export default function PlayerScreen() {
         });
       } catch (error) {
         if (resolveAbortRef.current !== controller) return;
+        setDrawerVisible(false);
         setIsBuffering(false);
         setErrorState({
           message: controller.signal.aborted ? 'Mirror took too long to resolve'
@@ -1075,6 +1076,7 @@ export default function PlayerScreen() {
     },
   });
 
+  const verticalEnabledSV = useSharedValue(false);
   const verticalSide = useSharedValue<'brightness' | 'volume'>('brightness');
   const verticalPan = usePanGesture({
     enabled: touchActive && !isLocked,
@@ -1082,12 +1084,18 @@ export default function PlayerScreen() {
     failOffsetX: [-18, 18],
     onBegin: (e) => {
       'worklet';
+      // Leave edge margins free for Android notification shade, back swipe, and nav bar gestures.
+      const inEdgeZone =
+        e.y < 36 || e.y > screenHeight - 36 || e.x < 24 || e.x > screenWidth - 24;
+      verticalEnabledSV.value = !inEdgeZone;
+      if (inEdgeZone) return;
       const side = e.x < screenWidth / 2 ? 'brightness' : 'volume';
       verticalSide.value = side;
       scheduleOnRN(beginVerticalGesture, side);
     },
     onUpdate: (e) => {
       'worklet';
+      if (!verticalEnabledSV.value) return;
       const delta = -e.translationY / Math.max(200, screenHeight * 0.65);
       scheduleOnRN(updateVerticalGesture, verticalSide.value, delta);
     },

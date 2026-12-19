@@ -1,7 +1,7 @@
 import { SHOW_SPONSOR_OFFERS } from '@/services/ads';
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import 'react-native-reanimated';
 import { configureReanimatedLogger, ReanimatedLogLevel } from 'react-native-reanimated';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -11,6 +11,7 @@ import { useAppStore } from '@/store';
 import { AnimatedSplashOverlay, RewardedAdModal, UpdateModal } from '@/components';
 import { downloaderService } from '@/services/downloader';
 import { updaterService, UpdateInfo } from '@/services/updater';
+import { vlcService } from '@/services/vlc';
 
 configureReanimatedLogger({
   level: ReanimatedLogLevel.warn,
@@ -20,10 +21,14 @@ configureReanimatedLogger({
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
+  const router = useRouter();
   const loadStorage = useAppStore((s) => s.loadStorage);
   const isLoaded = useAppStore((s) => s.isLoaded);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [splashDone, setSplashDone] = useState(false);
+
+  // Bind context router so Activity recreation cannot break vlcService via global router unbind.
+  useLayoutEffect(() => vlcService.registerRouter(router), [router]);
 
   useEffect(() => {
     loadStorage()
@@ -64,6 +69,14 @@ export default function RootLayout() {
           name="details"
           options={{
             title: 'Details',
+            headerShown: false,
+            animation: 'slide_from_right',
+          }}
+        />
+        <Stack.Screen
+          name="collection"
+          options={{
+            title: 'Collection',
             headerShown: false,
             animation: 'slide_from_right',
           }}

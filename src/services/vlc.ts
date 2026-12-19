@@ -1,5 +1,4 @@
 import { Alert, AppState, Linking, NativeModules, Platform } from 'react-native';
-import { router } from 'expo-router';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as FileSystem from 'expo-file-system/legacy';
 import { PreferredPlayer, ProviderId, Release, SubtitleOption } from '@/types';
@@ -34,12 +33,22 @@ export interface VlcPlaybackOptions {
 }
 
 class VlcService {
+  private appRouter: { push: (href: '/player') => void } | null = null;
   private activeExternalSession: {
     options: VlcPlaybackOptions;
     startedAtMs: number;
     initialResumeSeconds: number;
   } | null = null;
   private appStateSubscription: ReturnType<typeof AppState.addEventListener> | null = null;
+
+  registerRouter(router: { push: (href: '/player') => void }): () => void {
+    this.appRouter = router;
+    return () => {
+      if (this.appRouter === router) {
+        this.appRouter = null;
+      }
+    };
+  }
 
   /**
    * Primary playback entry point:
@@ -106,7 +115,11 @@ class VlcService {
         candidates: options.candidates,
         allReleases: options.allReleases,
       });
-      router.push('/player');
+      if (!this.appRouter) {
+        Alert.alert('Playback Unavailable', 'App navigation is still starting. Please try again.');
+        return false;
+      }
+      this.appRouter.push('/player');
       return true;
     }
 
