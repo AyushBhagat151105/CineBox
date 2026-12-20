@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **17 New Sagas (40 Universes, 340 Titles)**: Expanded **Sagas** in `assets/data/collections.json` and `scripts/update-collections.mjs` with Resident Evil, The Walking Dead Universe (7 TV series), Final Destination, Evil Dead (including Ash vs Evil Dead), Wrong Turn, Saw, Scream, Insidious, A Quiet Place, Alien, Predator, Terminator, Mad Max, Planet of the Apes, Jason Bourne, Dhoom, and Krrish.
+
+### Fixed
+- **Sagas Background Artwork**: Fixed saga cards (`app/(tabs)/collections.tsx`) and hero banners (`app/collection.tsx`) displaying the first movie's portrait poster instead of a widescreen background. `scripts/update-collections.mjs` now resolves true 16:9 `image.tmdb.org/t/p/w1280/` backdrops via Cinemeta `moviedb_id`, and both screens prefer `backdropUrl` with `onError` fallback to `posterUrl`.
+
 ### Planned
 - **Multi-Server Provider Expansion**: Additional anime and international movie scrapers.
 

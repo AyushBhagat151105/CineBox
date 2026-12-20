@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-20T08:25:00.224Z",
+  "updatedAt": "2026-12-20T08:58:34.101Z",
   "source": "wikidata-sparql+cinemeta",
   "collections": [
     {
@@ -13,7 +13,7 @@
       "wikidataIds": [
         "Q642878"
       ],
-      "backdropUrl": "https://image.tmdb.org/t/p/w780/78lPtwv72eTNqFW9COBYI0dWDJa.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/cKvDv2LpwVEqbdXWoQl4XgGN6le.jpg",
       "posterUrl": "https://image.tmdb.org/t/p/w500/78lPtwv72eTNqFW9COBYI0dWDJa.jpg",
       "items": [
         {
@@ -22,7 +22,7 @@
           "year": "2008",
           "releaseDate": "2008-04-30",
           "posterUrl": "https://image.tmdb.org/t/p/w500/78lPtwv72eTNqFW9COBYI0dWDJa.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt0371746/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/cKvDv2LpwVEqbdXWoQl4XgGN6le.jpg",
           "rating": "7.9",
           "runtime": "126 min",
           "description": "After being held captive in an Afghan cave, billionaire engineer Tony Stark creates a unique weaponized suit of armor to fight evil."
@@ -665,7 +665,22 @@
         "tt20969586",
         "tt10676052",
         "tt22084616",
-        "tt21357150"
+        "tt21357150",
+        "tt9140560",
+        "tt9208876",
+        "tt9140554",
+        "tt10168312",
+        "tt10160804",
+        "tt10234724",
+        "tt10857164",
+        "tt10857160",
+        "tt13157618",
+        "tt13966962",
+        "tt15571732",
+        "tt18923754",
+        "tt13623126",
+        "tt21066182",
+        "tt23112594"
       ]
     },
     {
@@ -678,7 +693,7 @@
       "wikidataIds": [
         "Q18281265"
       ],
-      "backdropUrl": "https://image.tmdb.org/t/p/w780/dksTL9NXc3GqPBRHYHcy1aIwjS.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/69EFgWWPFWbRNHmQgYdSnyJ94Ge.jpg",
       "posterUrl": "https://image.tmdb.org/t/p/w500/dksTL9NXc3GqPBRHYHcy1aIwjS.jpg",
       "items": [
         {
@@ -687,7 +702,7 @@
           "year": "2013",
           "releaseDate": "2013-06-10",
           "posterUrl": "https://image.tmdb.org/t/p/w500/dksTL9NXc3GqPBRHYHcy1aIwjS.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt0770828/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/69EFgWWPFWbRNHmQgYdSnyJ94Ge.jpg",
           "rating": "7.1",
           "runtime": "143 min",
           "description": "An alien child is evacuated from his dying world and sent to Earth to live among humans. His peace is threatened when other survivors of his home planet invade Earth."
@@ -748,17 +763,6 @@
           "description": "Arthur Curry, the human-born heir to the underwater kingdom of Atlantis, goes on a quest to prevent a war between the worlds of ocean and land."
         },
         {
-          "imdbId": "tt7286456",
-          "title": "Joker",
-          "year": "2019",
-          "releaseDate": "",
-          "posterUrl": "https://image.tmdb.org/t/p/w500/udDclJoHjfjb8Ekgsd4FDteOkCU.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt7286456/img",
-          "rating": "8.3",
-          "runtime": "122 min",
-          "description": "Arthur Fleck, a party clown and a failed stand-up comedian, leads an impoverished life with his ailing mother. However, when society shuns him and brands him as a freak, he decides to embrace the life of chaos in Gotham City."
-        },
-        {
           "imdbId": "tt0448115",
           "title": "Shazam!",
           "year": "2019",
@@ -768,6 +772,17 @@
           "rating": "7.0",
           "runtime": "132 min",
           "description": "A newly fostered young boy in search of his mother instead finds unexpected super powers and soon gains a powerful enemy."
+        },
+        {
+          "imdbId": "tt7286456",
+          "title": "Joker",
+          "year": "2019",
+          "releaseDate": "",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/udDclJoHjfjb8Ekgsd4FDteOkCU.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt7286456/img",
+          "rating": "8.3",
+          "runtime": "122 min",
+          "description": "Arthur Fleck, a party clown and a failed stand-up comedian, leads an impoverished life with his ailing mother. However, when society shuns him and brands him as a freak, he decides to embrace the life of chaos in Gotham City."
         },
         {
           "imdbId": "tt7713068",
@@ -803,17 +818,6 @@
           "description": "Supervillains Harley Quinn, Bloodsport, Peacemaker, and a collection of nutty cons at Belle Reve prison join the super-secret, super-shady Task Force X as they are dropped off at the remote, enemy-infused island of Corto Maltese."
         },
         {
-          "imdbId": "tt1877830",
-          "title": "The Batman",
-          "year": "2022",
-          "releaseDate": "",
-          "posterUrl": "https://myimg.click/images/2022/04/18/The-BatMan-2022-Hindi-WEBRip-Full-Movie.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt1877830/img",
-          "rating": "7.8",
-          "runtime": "177 min",
-          "description": "When a sadistic serial killer begins murdering key political figures in Gotham, the Batman is forced to investigate the city's hidden corruption and question his family's involvement."
-        },
-        {
           "imdbId": "tt13146488",
           "mediaType": "series",
           "title": "Peacemaker",
@@ -824,6 +828,17 @@
           "rating": "8.2",
           "runtime": "42 min",
           "description": "Picking up where The Suicide Squad (2021) left off, Peacemaker returns home after recovering from his encounter with Bloodsport - only to discover that his freedom comes at a price."
+        },
+        {
+          "imdbId": "tt1877830",
+          "title": "The Batman",
+          "year": "2022",
+          "releaseDate": "",
+          "posterUrl": "https://myimg.click/images/2022/04/18/The-BatMan-2022-Hindi-WEBRip-Full-Movie.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt1877830/img",
+          "rating": "7.8",
+          "runtime": "177 min",
+          "description": "When a sadistic serial killer begins murdering key political figures in Gotham, the Batman is forced to investigate the city's hidden corruption and question his family's involvement."
         },
         {
           "imdbId": "tt6443346",
@@ -938,7 +953,7 @@
       "wikidataIds": [
         "Q12859908"
       ],
-      "backdropUrl": "https://image.tmdb.org/t/p/w780/4MpN4kIEqUjW8OPtOQJXlTdHiJV.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/9IIBboV7MCT0bTxzXHmWK1Hq558.jpg",
       "posterUrl": "https://image.tmdb.org/t/p/w500/4MpN4kIEqUjW8OPtOQJXlTdHiJV.jpg",
       "items": [
         {
@@ -947,7 +962,7 @@
           "year": "2005",
           "releaseDate": "2005-06-15",
           "posterUrl": "https://image.tmdb.org/t/p/w500/4MpN4kIEqUjW8OPtOQJXlTdHiJV.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt0372784/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/9IIBboV7MCT0bTxzXHmWK1Hq558.jpg",
           "rating": "8.2",
           "runtime": "140 min",
           "description": "After witnessing his parents' death, billionaire Bruce Wayne learns the art of fighting to confront injustice. When he returns to Gotham as Batman, he must stop a secret society that intends to destroy the city."
@@ -986,7 +1001,7 @@
       "wikidataIds": [
         "Q2006869"
       ],
-      "backdropUrl": "https://imgshare.info/images/2025/05/21/X-Men.2000..jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/3QUVzbcNyfGe3ocWkYAT8emK8Co.jpg",
       "posterUrl": "https://imgshare.info/images/2025/05/21/X-Men.2000..jpg",
       "items": [
         {
@@ -995,7 +1010,7 @@
           "year": "2000",
           "releaseDate": "2000-07-13",
           "posterUrl": "https://imgshare.info/images/2025/05/21/X-Men.2000..jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt0120903/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/3QUVzbcNyfGe3ocWkYAT8emK8Co.jpg",
           "rating": "7.3",
           "runtime": "104 min",
           "description": "In a world where mutants (evolved super-powered humans) exist and are discriminated against, two groups form for an inevitable clash: the supremacist Brotherhood, and the pacifist X-Men."
@@ -1172,7 +1187,7 @@
         "Q216930",
         "Q27922181"
       ],
-      "backdropUrl": "https://image.tmdb.org/t/p/w780/wuMc08IPKEatf9rnMNXvIDxqP4W.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/lvOLivVeX3DVVcwfVkxKf0R22D8.jpg",
       "posterUrl": "https://image.tmdb.org/t/p/w500/wuMc08IPKEatf9rnMNXvIDxqP4W.jpg",
       "items": [
         {
@@ -1181,7 +1196,7 @@
           "year": "2001",
           "releaseDate": "2001-11-04",
           "posterUrl": "https://image.tmdb.org/t/p/w500/wuMc08IPKEatf9rnMNXvIDxqP4W.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt0241527/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/lvOLivVeX3DVVcwfVkxKf0R22D8.jpg",
           "rating": "7.7",
           "runtime": "152 min",
           "description": "An orphaned boy enrolls in a school of wizardry, where he learns the truth about himself, his family and the terrible evil that haunts the magical world."
@@ -1321,7 +1336,7 @@
       "wikidataIds": [
         "Q26451486"
       ],
-      "backdropUrl": "https://imgshare.info/images/2025/10/22/Dr-No-1962.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/srgq7bzZsuDw7NoGXdazRXp7Hl6.jpg",
       "posterUrl": "https://imgshare.info/images/2025/10/22/Dr-No-1962.jpg",
       "items": [
         {
@@ -1330,7 +1345,7 @@
           "year": "1962",
           "releaseDate": "1962-01-01",
           "posterUrl": "https://imgshare.info/images/2025/10/22/Dr-No-1962.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt0055928/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/srgq7bzZsuDw7NoGXdazRXp7Hl6.jpg",
           "rating": "7.2",
           "runtime": "110 min",
           "description": "A resourceful British government agent seeks answers in a case involving the disappearance of a colleague and the disruption of the American space program."
@@ -1338,7 +1353,7 @@
         {
           "imdbId": "tt0057076",
           "title": "From Russia with Love",
-          "year": "1964",
+          "year": "1963",
           "releaseDate": "1963-01-01",
           "posterUrl": "https://imgshare.info/images/2025/10/22/From.Russia.with.Love.1963-V.jpg",
           "backdropUrl": "https://live.metahub.space/background/medium/tt0057076/img",
@@ -1349,7 +1364,7 @@
         {
           "imdbId": "tt0058150",
           "title": "Goldfinger",
-          "year": "1965",
+          "year": "1964",
           "releaseDate": "1964-09-17",
           "posterUrl": "https://imgshare.info/images/2025/10/22/Goldfinger.1964.jpg",
           "backdropUrl": "https://live.metahub.space/background/medium/tt0058150/img",
@@ -1611,7 +1626,7 @@
       "wikidataIds": [
         "Q22092344"
       ],
-      "backdropUrl": "https://imgshare.info/images/2026/10/15/Star.Wars.Episode.V.1980..jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/zqkmTXzjkAgXmEWLRsY4UpTWCeo.jpg",
       "posterUrl": "https://imgshare.info/images/2026/10/15/Star.Wars.Episode.V.1980..jpg",
       "items": [
         {
@@ -1620,7 +1635,7 @@
           "year": "1977",
           "releaseDate": "1977-05-25",
           "posterUrl": "https://live.metahub.space/poster/medium/tt0076759/img",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt0076759/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/zqkmTXzjkAgXmEWLRsY4UpTWCeo.jpg",
           "rating": "8.6",
           "runtime": "121 min",
           "description": "A farmboy joins forces with various allies to save their galaxy from the evil Empire's planet-destroying battle station, while also rescuing the princess leading the rebellion against them."
@@ -1819,7 +1834,15 @@
         "tt0086190",
         "tt2488496",
         "tt2527336",
-        "tt2527338"
+        "tt2527338",
+        "tt0458290",
+        "tt8111088",
+        "tt13668894",
+        "tt8466564",
+        "tt9253284",
+        "tt13622776",
+        "tt12262202",
+        "tt20600980"
       ]
     },
     {
@@ -1832,7 +1855,7 @@
       "wikidataIds": [
         "Q26214973"
       ],
-      "backdropUrl": "https://image.tmdb.org/t/p/w780/6oom5QYQ2yQTMJIbnvbkBL9cHo6.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/z51Wzj94hvAIsWfknifKTqKJRwp.jpg",
       "posterUrl": "https://image.tmdb.org/t/p/w500/6oom5QYQ2yQTMJIbnvbkBL9cHo6.jpg",
       "items": [
         {
@@ -1841,7 +1864,7 @@
           "year": "2001",
           "releaseDate": "2001-12-19",
           "posterUrl": "https://image.tmdb.org/t/p/w500/6oom5QYQ2yQTMJIbnvbkBL9cHo6.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt0120737/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/z51Wzj94hvAIsWfknifKTqKJRwp.jpg",
           "rating": "8.9",
           "runtime": "179 min",
           "description": "A meek Hobbit from the Shire and eight companions set out on a journey to destroy the powerful One Ring and save Middle-earth from the Dark Lord Sauron."
@@ -1920,7 +1943,8 @@
         "tt2310332",
         "tt0120737",
         "tt0167261",
-        "tt0167260"
+        "tt0167260",
+        "tt7631058"
       ]
     },
     {
@@ -1933,7 +1957,7 @@
       "wikidataIds": [
         "Q1576873"
       ],
-      "backdropUrl": "https://catimages.org/images/2025/03/13/1.The.Fast.And.The.Furious.2001.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/jY9ef5nqY4xIIMu3yzW3qamUCoi.jpg",
       "posterUrl": "https://catimages.org/images/2025/03/13/1.The.Fast.And.The.Furious.2001.jpg",
       "items": [
         {
@@ -1942,7 +1966,7 @@
           "year": "2001",
           "releaseDate": "2001-06-22",
           "posterUrl": "https://catimages.org/images/2025/03/13/1.The.Fast.And.The.Furious.2001.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt0232500/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/jY9ef5nqY4xIIMu3yzW3qamUCoi.jpg",
           "rating": "6.8",
           "runtime": "106 min",
           "description": "An undercover Los Angeles police officer infiltrates an illegal street racing crew suspected of high-speed cargo hijackings."
@@ -2070,7 +2094,7 @@
       "wikidataIds": [
         "Q1356213"
       ],
-      "backdropUrl": "https://image.tmdb.org/t/p/w780/rDjkoaGUXFPmFgECgMRW36HZCeP.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/sra8XnL96OyLHENcglmZJg6HA8z.jpg",
       "posterUrl": "https://image.tmdb.org/t/p/w500/rDjkoaGUXFPmFgECgMRW36HZCeP.jpg",
       "items": [
         {
@@ -2079,7 +2103,7 @@
           "year": "1996",
           "releaseDate": "1996-05-22",
           "posterUrl": "https://image.tmdb.org/t/p/w500/rDjkoaGUXFPmFgECgMRW36HZCeP.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt0117060/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/sra8XnL96OyLHENcglmZJg6HA8z.jpg",
           "rating": "7.2",
           "runtime": "111 min",
           "description": "An American agent, under false suspicion of disloyalty, must discover and expose the real spy without the help of his organization."
@@ -2173,7 +2197,7 @@
       "wikidataIds": [
         "Q106544377"
       ],
-      "backdropUrl": "https://image.tmdb.org/t/p/w780/fZPSd91yGE9fCcCe6OoQr6E3Bev.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/ff2ti5DkA9UYLzyqhQfI2kZqEuh.jpg",
       "posterUrl": "https://image.tmdb.org/t/p/w500/fZPSd91yGE9fCcCe6OoQr6E3Bev.jpg",
       "items": [
         {
@@ -2182,7 +2206,7 @@
           "year": "2014",
           "releaseDate": "2014-10-24",
           "posterUrl": "https://image.tmdb.org/t/p/w500/fZPSd91yGE9fCcCe6OoQr6E3Bev.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt2911666/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/ff2ti5DkA9UYLzyqhQfI2kZqEuh.jpg",
           "rating": "7.5",
           "runtime": "101 min",
           "description": "John Wick is a former hitman grieving the loss of his true love. When his home is broken into, robbed, and his dog killed, he is forced to return to action to exact revenge."
@@ -2244,7 +2268,7 @@
       "wikidataIds": [
         "Q17862144"
       ],
-      "backdropUrl": "https://catimages.org/images/2025/03/15/1.-Jurassic-Park-1993.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/yDouuYvRwt1Z8oAyi2ZplngPDrZ.jpg",
       "posterUrl": "https://catimages.org/images/2025/03/15/1.-Jurassic-Park-1993.jpg",
       "items": [
         {
@@ -2253,7 +2277,7 @@
           "year": "1993",
           "releaseDate": "1993-06-09",
           "posterUrl": "https://catimages.org/images/2025/03/15/1.-Jurassic-Park-1993.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt0107290/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/yDouuYvRwt1Z8oAyi2ZplngPDrZ.jpg",
           "rating": "8.2",
           "runtime": "127 min",
           "description": "An industrialist invites some experts to visit his theme park of cloned dinosaurs. After a power failure, the creatures run loose, putting everyone's lives, including his grandchildren's, in danger."
@@ -2336,7 +2360,7 @@
       "wikidataIds": [
         "Q194318"
       ],
-      "backdropUrl": "https://myimg.click/images/2022/06/15/mHwpNCGgeujjllrCM97Fd7KRI9G.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/uRNgkJSkNBFbbn9fPsEjDIy8Sh3.jpg",
       "posterUrl": "https://myimg.click/images/2022/06/15/mHwpNCGgeujjllrCM97Fd7KRI9G.jpg",
       "items": [
         {
@@ -2345,7 +2369,7 @@
           "year": "2003",
           "releaseDate": "2003-07-09",
           "posterUrl": "https://myimg.click/images/2022/06/15/mHwpNCGgeujjllrCM97Fd7KRI9G.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt0325980/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/uRNgkJSkNBFbbn9fPsEjDIy8Sh3.jpg",
           "rating": "8.1",
           "runtime": "143 min",
           "description": "An intrepid blacksmith teams up with an eccentric pirate captain to save his love from an undead pirate crew."
@@ -2406,7 +2430,7 @@
       "wikidataIds": [
         "Q1210827"
       ],
-      "backdropUrl": "https://catimages.org/images/2023/10/07/The-Matrix-1999945b25f1bced83e9.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/tlm8UkiQsitc8rSuIAscQDCnP8d.jpg",
       "posterUrl": "https://catimages.org/images/2023/10/07/The-Matrix-1999945b25f1bced83e9.jpg",
       "items": [
         {
@@ -2415,7 +2439,7 @@
           "year": "1999",
           "releaseDate": "1999-03-31",
           "posterUrl": "https://catimages.org/images/2023/10/07/The-Matrix-1999945b25f1bced83e9.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt0133093/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/tlm8UkiQsitc8rSuIAscQDCnP8d.jpg",
           "rating": "8.7",
           "runtime": "136 min",
           "description": "A computer hacker discovers that his life is nothing more than an elaborate simulation run by an evil AI."
@@ -2465,7 +2489,7 @@
       "wikidataIds": [
         "Q2073466"
       ],
-      "backdropUrl": "https://image.tmdb.org/t/p/w780/nnFgBA6nR0pHorxdFaDvdY4nVHL.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/iCDMBi6WLjUBnt24dNwHqqF81UL.jpg",
       "posterUrl": "https://image.tmdb.org/t/p/w500/nnFgBA6nR0pHorxdFaDvdY4nVHL.jpg",
       "items": [
         {
@@ -2474,7 +2498,7 @@
           "year": "2007",
           "releaseDate": "2007-06-12",
           "posterUrl": "https://image.tmdb.org/t/p/w500/nnFgBA6nR0pHorxdFaDvdY4nVHL.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt0418279/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/iCDMBi6WLjUBnt24dNwHqqF81UL.jpg",
           "rating": "7.1",
           "runtime": "144 min",
           "description": "An ancient struggle between two Cybertronian races, the heroic Autobots and the evil Decepticons, comes to Earth, with a clue to the ultimate power held by a teenager."
@@ -2557,7 +2581,7 @@
       "wikidataIds": [
         "Q109300883"
       ],
-      "backdropUrl": "https://image.tmdb.org/t/p/w780/v1tRXZ4JtD2Iv6fjkPvT4GiwslV.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/fAccm71iLrz8MTZ5ite2hgWV7I4.jpg",
       "posterUrl": "https://image.tmdb.org/t/p/w500/v1tRXZ4JtD2Iv6fjkPvT4GiwslV.jpg",
       "items": [
         {
@@ -2566,7 +2590,7 @@
           "year": "2021",
           "releaseDate": "2021-09-03",
           "posterUrl": "https://image.tmdb.org/t/p/w500/v1tRXZ4JtD2Iv6fjkPvT4GiwslV.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt1160419/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/fAccm71iLrz8MTZ5ite2hgWV7I4.jpg",
           "rating": "8.0",
           "runtime": "155 min",
           "description": "Paul Atreides arrives on Arrakis after his father accepts the stewardship of the dangerous planet. However, chaos ensues after a betrayal as forces clash to control melange, a precious resource."
@@ -2615,7 +2639,7 @@
       "region": "hollywood",
       "description": "Ed and Lorraine Warren’s case files, Annabelle, and The Nun.",
       "wikidataIds": [],
-      "backdropUrl": "https://image.tmdb.org/t/p/w780/wVYREutTvI2tmxr6ujrHT704wGF.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/ecKQlAEG95k62SMGhvX83oEqANK.jpg",
       "posterUrl": "https://image.tmdb.org/t/p/w500/wVYREutTvI2tmxr6ujrHT704wGF.jpg",
       "items": [
         {
@@ -2624,7 +2648,7 @@
           "year": "2013",
           "releaseDate": "",
           "posterUrl": "https://image.tmdb.org/t/p/w500/wVYREutTvI2tmxr6ujrHT704wGF.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt1457767/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/ecKQlAEG95k62SMGhvX83oEqANK.jpg",
           "rating": "7.5",
           "runtime": "112 min",
           "description": "Paranormal investigators Ed and Lorraine Warren work to help a family terrorized by a dark presence in their farmhouse."
@@ -2731,6 +2755,1326 @@
       ]
     },
     {
+      "slug": "resident-evil",
+      "title": "Resident Evil",
+      "shortTitle": "Resident Evil",
+      "category": "horror",
+      "region": "hollywood",
+      "description": "Umbrella Corporation outbreaks across every live-action Resident Evil film.",
+      "wikidataIds": [
+        "Q1276325"
+      ],
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/WcmrlndXAPw3a2l9VJw9hHeKOo.jpg",
+      "posterUrl": "https://imgshare.info/images/2025/07/19/Resident-Evil-2002.jpg",
+      "items": [
+        {
+          "imdbId": "tt0120804",
+          "title": "Resident Evil",
+          "year": "2002",
+          "releaseDate": "2002-01-01",
+          "posterUrl": "https://imgshare.info/images/2025/07/19/Resident-Evil-2002.jpg",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/WcmrlndXAPw3a2l9VJw9hHeKOo.jpg",
+          "rating": "6.6",
+          "runtime": "100 min",
+          "description": "A special military unit fights a powerful, out-of-control supercomputer and hundreds of scientists who have mutated into flesh-eating creatures after a laboratory accident."
+        },
+        {
+          "imdbId": "tt0318627",
+          "title": "Resident Evil: Apocalypse",
+          "year": "2004",
+          "releaseDate": "2004-01-01",
+          "posterUrl": "https://imgshare.info/images/2025/07/19/Resident-Evil-Apocalypse-2004.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0318627/img",
+          "rating": "6.1",
+          "runtime": "94 min",
+          "description": "Alice wakes up in the Raccoon City hospital after the area has been overrun by zombies, and must now make it out of the city before a nuclear bomb is dropped."
+        },
+        {
+          "imdbId": "tt0432021",
+          "title": "Resident Evil: Extinction",
+          "year": "2007",
+          "releaseDate": "2007-09-21",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt0432021/img",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0432021/img",
+          "rating": "6.2",
+          "runtime": "94 min",
+          "description": "Survivors of the Raccoon City catastrophe travel across the Nevada desert, hoping to make it to Alaska. Alice joins the caravan and their fight against the evil Umbrella Corp."
+        },
+        {
+          "imdbId": "tt1220634",
+          "title": "Resident Evil: Afterlife",
+          "year": "2010",
+          "releaseDate": "2010-01-01",
+          "posterUrl": "https://imgshare.info/images/2025/07/19/Resident-Evil-Afterlife-2010.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt1220634/img",
+          "rating": "5.8",
+          "runtime": "97 min",
+          "description": "Alice and her friends keep her promise to see Umbrella in Japan. After that, she continues her search for Arcadia, which leads her to LA, where she finds a small group of survivors trapped in a prison."
+        },
+        {
+          "imdbId": "tt1855325",
+          "title": "Resident Evil: Retribution",
+          "year": "2012",
+          "releaseDate": "2012-01-01",
+          "posterUrl": "https://imgshare.info/images/2025/07/20/Resident-Evil-Retribution.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt1855325/img",
+          "rating": "5.3",
+          "runtime": "95 min",
+          "description": "Alice fights alongside a resistance movement to regain her freedom from an Umbrella Corporation testing facility."
+        },
+        {
+          "imdbId": "tt2592614",
+          "title": "Resident Evil: The Final Chapter",
+          "year": "2016",
+          "releaseDate": "2016-12-26",
+          "posterUrl": "https://imgshare.info/images/2025/07/20/Resident-Evil-The-Final-Chapter-2016.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt2592614/img",
+          "rating": "5.5",
+          "runtime": "107 min",
+          "description": "Alice returns to where the nightmare began: The Hive in Raccoon City, where the Umbrella Corporation is gathering its forces for a final strike against the only remaining survivors of the apocalypse."
+        },
+        {
+          "imdbId": "tt6920084",
+          "title": "Resident Evil: Welcome to Raccoon City",
+          "year": "2021",
+          "releaseDate": "2021-11-19",
+          "posterUrl": "https://image.tmdb.org/t/p/original/sR3iV0Jt080jgvPBtJhs3Tta1y9.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt6920084/img",
+          "rating": "5.2",
+          "runtime": "107 min",
+          "description": "Set in 1998, this origin story explores the secrets of the mysterious Spencer Mansion and the ill-fated Raccoon City."
+        },
+        {
+          "imdbId": "tt35538033",
+          "title": "Resident Evil",
+          "year": "2026",
+          "releaseDate": "2026-09-15",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/i7UyjfPio0VFHB9rBUZSFyhOoM8.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt35538033/img",
+          "rating": "",
+          "runtime": "94 min",
+          "description": "Follows a hapless courier tasked with delivering a package to a remote hospital. He soon finds himself caught in the middle of an outbreak and must fight through hordes of mutated creatures to survive."
+        }
+      ]
+    },
+    {
+      "slug": "walking-dead",
+      "title": "The Walking Dead Universe",
+      "shortTitle": "Walking Dead",
+      "category": "horror",
+      "region": "hollywood",
+      "description": "The flagship survival drama and every spin-off across the apocalypse.",
+      "wikidataIds": [],
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/rAOjnEFTuNysY7bot8zonhImGMh.jpg",
+      "posterUrl": "https://live.metahub.space/poster/medium/tt1520211/img",
+      "items": [
+        {
+          "imdbId": "tt1520211",
+          "mediaType": "series",
+          "title": "The Walking Dead",
+          "year": "2010",
+          "releaseDate": "2010-10-31",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt1520211/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/rAOjnEFTuNysY7bot8zonhImGMh.jpg",
+          "rating": "8.1",
+          "runtime": "46 min",
+          "description": "Sheriff Deputy Rick Grimes wakes up from a coma to learn the world is in ruins and must lead a group of survivors to stay alive."
+        },
+        {
+          "imdbId": "tt3743822",
+          "mediaType": "series",
+          "title": "Fear the Walking Dead",
+          "year": "2015",
+          "releaseDate": "2015-08-23",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt3743822/img",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt3743822/img",
+          "rating": "6.7",
+          "runtime": "46 min",
+          "description": "A Walking Dead spinoff set in Los Angeles, California. Follows two families who must band together to survive the undead apocalypse."
+        },
+        {
+          "imdbId": "tt10148174",
+          "mediaType": "series",
+          "title": "The Walking Dead: World Beyond",
+          "year": "2020",
+          "releaseDate": "2020-10-01",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt10148174/img",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt10148174/img",
+          "rating": "4.6",
+          "runtime": "47 min",
+          "description": "The series focuses on the first generation to grow up during the zombie apocalypse."
+        },
+        {
+          "imdbId": "tt15669534",
+          "mediaType": "series",
+          "title": "Tales of the Walking Dead",
+          "year": "2022",
+          "releaseDate": "2022-08-14",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt15669534/img",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt15669534/img",
+          "rating": "5.9",
+          "runtime": "45 min",
+          "description": "An episodic anthology that will follow individual characters from the The Walking Dead TV universe, both new and old."
+        },
+        {
+          "imdbId": "tt18546730",
+          "mediaType": "series",
+          "title": "The Walking Dead: Dead City",
+          "year": "2023",
+          "releaseDate": "2023-06-15",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt18546730/img",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt18546730/img",
+          "rating": "7.0",
+          "runtime": "50 min",
+          "description": "Maggie and Negan travel into a post-apocalyptic Manhattan long ago cut off from the mainland. The city is filled with the dead and denizens who have made New York City their own world."
+        },
+        {
+          "imdbId": "tt13062500",
+          "mediaType": "series",
+          "title": "The Walking Dead: Daryl Dixon",
+          "year": "2023",
+          "releaseDate": "2023-09-10",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt13062500/img",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt13062500/img",
+          "rating": "7.5",
+          "runtime": "55 min",
+          "description": "Daryl's journey across a broken but resilient France as he hopes to find a way back home."
+        },
+        {
+          "imdbId": "tt9859436",
+          "mediaType": "series",
+          "title": "The Walking Dead: The Ones Who Live",
+          "year": "2024",
+          "releaseDate": "2024-02-25",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt9859436/img",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt9859436/img",
+          "rating": "7.7",
+          "runtime": "51 min",
+          "description": "The love story between Rick and Michonne. Changed by a world that is constantly changing, will they find themselves in a war against the living or will they discover that they too are The Walking Dead?"
+        }
+      ]
+    },
+    {
+      "slug": "final-destination",
+      "title": "Final Destination",
+      "shortTitle": "Final Dest.",
+      "category": "horror",
+      "region": "hollywood",
+      "description": "Cheat Death once, and the design comes back to collect.",
+      "wikidataIds": [
+        "Q223261"
+      ],
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/7isarjYDEKZ5t1CgcvbuqEUby8P.jpg",
+      "posterUrl": "https://image.tmdb.org/t/p/w500/1mXhlQMnlfvJ2frxTjZSQNnA9Vp.jpg",
+      "items": [
+        {
+          "imdbId": "tt0195714",
+          "title": "Final Destination",
+          "year": "2000",
+          "releaseDate": "2000-01-01",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/1mXhlQMnlfvJ2frxTjZSQNnA9Vp.jpg",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/7isarjYDEKZ5t1CgcvbuqEUby8P.jpg",
+          "rating": "6.7",
+          "runtime": "98 min",
+          "description": "After getting a premonition about a plane crash on his school trip, Alex, a student, saves a few of his classmates. However, their situation gets complicated when death starts chasing them."
+        },
+        {
+          "imdbId": "tt0309593",
+          "title": "Final Destination 2",
+          "year": "2003",
+          "releaseDate": "2003-01-31",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/dg6Tf98InieJSClSKQJTQevYWmB.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0309593/img",
+          "rating": "6.2",
+          "runtime": "90 min",
+          "description": "Death is stalking Kimberly Corman and multiple survivors of a deadly highway accident."
+        },
+        {
+          "imdbId": "tt0414982",
+          "title": "Final Destination 3",
+          "year": "2006",
+          "releaseDate": "2006-01-01",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/p7ARuNKUGPGvkBiDtIDvAzYzonX.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0414982/img",
+          "rating": "5.9",
+          "runtime": "92 min",
+          "description": "Wendy Christensen and a group of teens who escaped a fatal roller-coaster crash face a bloody date with Death."
+        },
+        {
+          "imdbId": "tt1144884",
+          "title": "The Final Destination",
+          "year": "2009",
+          "releaseDate": "2009-08-26",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/5vxXrr1MqGsT4NNeRITpfDnl4Rq.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt1144884/img",
+          "rating": "5.1",
+          "runtime": "82 min",
+          "description": "A horrifying premonition saves a young man and his friends from death during a racetrack accident but terrible fates await them nonetheless."
+        },
+        {
+          "imdbId": "tt1622979",
+          "title": "Final Destination 5",
+          "year": "2011",
+          "releaseDate": "2011-01-01",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/Akx1Po4ZLetOWfYJhQf75tbhTtK.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt1622979/img",
+          "rating": "5.9",
+          "runtime": "91 min",
+          "description": "Death returns to claim the lucky survivors of a deadly bridge collapse in this fifth frightening installment in the series."
+        },
+        {
+          "imdbId": "tt9619824",
+          "title": "Final Destination: Bloodlines",
+          "year": "2025",
+          "releaseDate": "2025-05-14",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/6WxhEvFsauuACfv8HyoVX6mZKFj.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt9619824/img",
+          "rating": "6.7",
+          "runtime": "110 min",
+          "description": "Plagued by a recurring violent nightmare, a college student returns home to find the one person who can break the cycle and save her family from the horrific fate that inevitably awaits them."
+        }
+      ]
+    },
+    {
+      "slug": "evil-dead",
+      "title": "Evil Dead",
+      "shortTitle": "Evil Dead",
+      "category": "horror",
+      "region": "hollywood",
+      "description": "The Necronomicon saga from Sam Raimi’s cabin classic to Evil Dead Rise and Ash vs Evil Dead.",
+      "wikidataIds": [
+        "Q921605"
+      ],
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/qBayL198ACrAVX9ixzFPYtqvxQX.jpg",
+      "posterUrl": "https://image.tmdb.org/t/p/w500/5ik4ATKmNtmJU6AYD0bLm56BCVM.jpg",
+      "items": [
+        {
+          "imdbId": "tt0083907",
+          "title": "The Evil Dead",
+          "year": "1981",
+          "releaseDate": "1981-01-01",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt0083907/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/qBayL198ACrAVX9ixzFPYtqvxQX.jpg",
+          "rating": "7.3",
+          "runtime": "85 min",
+          "description": "Five friends travel to a cabin in the woods, where they unknowingly release flesh-possessing demons."
+        },
+        {
+          "imdbId": "tt0092991",
+          "title": "Evil Dead II",
+          "year": "1987",
+          "releaseDate": "1987-01-01",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt0092991/img",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0092991/img",
+          "rating": "7.6",
+          "runtime": "84 min",
+          "description": "Ash Williams, the lone survivor of an earlier onslaught of flesh-possessing spirits, holes up in a cabin with a group of strangers while the demons continue their attack."
+        },
+        {
+          "imdbId": "tt0106308",
+          "title": "Army of Darkness",
+          "year": "1992",
+          "releaseDate": "1992-01-01",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt0106308/img",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0106308/img",
+          "rating": "7.4",
+          "runtime": "89 min",
+          "description": "When Ash Williams is accidentally transported to 1300 A.D., he must retrieve the Necronomicon and battle an army of the dead in order to return home."
+        },
+        {
+          "imdbId": "tt1288558",
+          "title": "Evil Dead",
+          "year": "2013",
+          "releaseDate": "2013-01-01",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt1288558/img",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt1288558/img",
+          "rating": "6.5",
+          "runtime": "91 min",
+          "description": "Five friends head to a remote cabin, where the discovery of a Book of the Dead leads them to unwittingly summon up demons living in the nearby woods."
+        },
+        {
+          "imdbId": "tt4189022",
+          "mediaType": "series",
+          "title": "Ash vs Evil Dead",
+          "year": "2015",
+          "releaseDate": "2015-10-31",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt4189022/img",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt4189022/img",
+          "rating": "8.4",
+          "runtime": "28 min",
+          "description": "Ash has spent the last thirty years avoiding responsibility, maturity, and the terrors of the Evil Dead until a Deadite plague threatens to destroy all of mankind and Ash becomes mankind's only hope."
+        },
+        {
+          "imdbId": "tt13345606",
+          "title": "Evil Dead Rise",
+          "year": "2023",
+          "releaseDate": "2023-03-15",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/5ik4ATKmNtmJU6AYD0bLm56BCVM.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt13345606/img",
+          "rating": "6.5",
+          "runtime": "96 min",
+          "description": "A twisted tale of two estranged sisters whose reunion is cut short by the rise of flesh-possessing demons, thrusting them into a primal battle for survival as they face the most nightmarish version of family imaginable."
+        }
+      ]
+    },
+    {
+      "slug": "wrong-turn",
+      "title": "Wrong Turn",
+      "shortTitle": "Wrong Turn",
+      "category": "horror",
+      "region": "hollywood",
+      "description": "Backwoods survival horror across all seven Wrong Turn films.",
+      "wikidataIds": [
+        "Q3166407"
+      ],
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/6FYkeJOKKEdrUVg9g5sSye802RH.jpg",
+      "posterUrl": "https://imgshare.info/images/2026/08/19/Wrong-Turn-2003.jpg",
+      "items": [
+        {
+          "imdbId": "tt0295700",
+          "title": "Wrong Turn",
+          "year": "2003",
+          "releaseDate": "2003-05-30",
+          "posterUrl": "https://imgshare.info/images/2026/08/19/Wrong-Turn-2003.jpg",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/6FYkeJOKKEdrUVg9g5sSye802RH.jpg",
+          "rating": "6.1",
+          "runtime": "84 min",
+          "description": "Chris and a group of five friends are left stranded deep in the middle of the woods after their cars collide. As they venture deeper into the woods, they face an uncertain and bloodcurdling fate."
+        },
+        {
+          "imdbId": "tt0804555",
+          "title": "Wrong Turn 2: Dead End",
+          "year": "2007",
+          "releaseDate": "2007-01-01",
+          "posterUrl": "https://imgshare.info/images/2026/08/18/Wrong-Turn-2-Dead-End-2007.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0804555/img",
+          "rating": "5.5",
+          "runtime": "97 min",
+          "description": "A group of reality show contestants find themselves fighting for their survival against a family of hideously deformed inbred cannibals who plan to ruthlessly butcher them all."
+        },
+        {
+          "imdbId": "tt1261978",
+          "title": "Wrong Turn 3: Left for Dead",
+          "year": "2009",
+          "releaseDate": "2009-01-01",
+          "posterUrl": "https://imgshare.info/images/2026/08/18/Wrong-Turn-3-Left-for-Dead-2009cbdb6ce905c1b6bb.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt1261978/img",
+          "rating": "4.6",
+          "runtime": "91 min",
+          "description": "When their transfer bus crashes in a West Virginia forest, a group of convicts and a corrections officer meet a rafter who is on the run from cannibalistic hillbillies who have murdered her friends."
+        },
+        {
+          "imdbId": "tt1865567",
+          "title": "Wrong Turn 4: Bloody Beginnings",
+          "year": "2011",
+          "releaseDate": "2011-01-01",
+          "posterUrl": "https://imgshare.info/images/2026/08/18/Wrong-Turn-4-Bloody-Beginnings-2011.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt1865567/img",
+          "rating": "4.6",
+          "runtime": "93 min",
+          "description": "A group of college students gets lost in a storm during their snowmobiling trip and takes shelter in an abandoned sanitarium which, unbeknown to them, is home to three deformed cannibals."
+        },
+        {
+          "imdbId": "tt2375779",
+          "title": "Wrong Turn 5: Bloodlines",
+          "year": "2012",
+          "releaseDate": "2012-01-01",
+          "posterUrl": "https://imgshare.info/images/2026/08/18/Wrong-Turn-5-Bloodlines-2012a9418bb05cca45ef.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt2375779/img",
+          "rating": "4.1",
+          "runtime": "91 min",
+          "description": "A group of college students, on a trip to the Mountain Man Festival on Halloween in West Virginia, encounter a clan of cannibals."
+        },
+        {
+          "imdbId": "tt3612032",
+          "title": "Wrong Turn 6: Last Resort",
+          "year": "2014",
+          "releaseDate": "2014-01-01",
+          "posterUrl": "https://imgshare.info/images/2026/08/18/Wrong-Turn-6-Last-Resort-2014.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt3612032/img",
+          "rating": "4.2",
+          "runtime": "91 min",
+          "description": "An inheritance leads a young man and his friends to an abandoned resort inhabited by two sketchy caretakers and a clan of mutant cannibals."
+        },
+        {
+          "imdbId": "tt9110170",
+          "title": "Wrong Turn",
+          "year": "2021",
+          "releaseDate": "2021-01-26",
+          "posterUrl": "https://imgshare.info/images/2026/08/19/Wrong-Turn-2021.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt9110170/img",
+          "rating": "5.6",
+          "runtime": "110 min",
+          "description": "Friends hiking the Appalachian Trail are confronted by 'The Foundation', a community of people who have lived in the mountains for hundreds of years."
+        }
+      ]
+    },
+    {
+      "slug": "saw",
+      "title": "Saw",
+      "shortTitle": "Saw",
+      "category": "horror",
+      "region": "hollywood",
+      "description": "Jigsaw’s traps, twists, and legacy from the original bathroom to Saw X.",
+      "wikidataIds": [
+        "Q1145690"
+      ],
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/ok4ot3YbfDYZcINXf91JUfq3maB.jpg",
+      "posterUrl": "https://imgshare.info/images/2025/10/07/Saw-2004.jpg",
+      "items": [
+        {
+          "imdbId": "tt0387564",
+          "title": "Saw",
+          "year": "2003",
+          "releaseDate": "2003-01-01",
+          "posterUrl": "https://imgshare.info/images/2025/10/07/Saw-2004.jpg",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/ok4ot3YbfDYZcINXf91JUfq3maB.jpg",
+          "rating": "7.6",
+          "runtime": "103 min",
+          "description": "Two men awaken to find themselves on the opposite sides of a dead body, each with specific instructions to kill the other, escape or face the consequences. These two are the latest contestants in Jigsaw's games."
+        },
+        {
+          "imdbId": "tt0432348",
+          "title": "Saw II",
+          "year": "2005",
+          "releaseDate": "2005-01-01",
+          "posterUrl": "https://imgshare.info/images/2025/10/08/Saw-II-2005.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0432348/img",
+          "rating": "6.6",
+          "runtime": "93 min",
+          "description": "A detective and his team must rescue eight people trapped in a factory by a man known as Jigsaw."
+        },
+        {
+          "imdbId": "tt0489270",
+          "title": "Saw III",
+          "year": "2006",
+          "releaseDate": "2006-01-01",
+          "posterUrl": "https://imagetot.com/images/2021/10/29/c6cc5ce8ede8a37344125c59b8ea691f.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0489270/img",
+          "rating": "6.2",
+          "runtime": "108 min",
+          "description": "Jigsaw abducts a doctor in order to keep himself alive while he watches his new apprentice put an unlucky citizen named Jeff through a brutal test."
+        },
+        {
+          "imdbId": "tt0890870",
+          "title": "Saw IV",
+          "year": "2007",
+          "releaseDate": "2007-10-25",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt0890870/img",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0890870/img",
+          "rating": "5.9",
+          "runtime": "93 min",
+          "description": "Despite Jigsaw's death, and in order to save the lives of two of his colleagues, Lieutenant Rigg is forced to take part in a new game, which promises to test him to the limit."
+        },
+        {
+          "imdbId": "tt1132626",
+          "title": "Saw V",
+          "year": "2008",
+          "releaseDate": "2008-01-01",
+          "posterUrl": "https://imgshare.info/images/2025/10/08/Saw-V-2008.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt1132626/img",
+          "rating": "5.8",
+          "runtime": "95 min",
+          "description": "Following Jigsaw's grisly demise, Mark Hoffman is commended as a hero, but Agent Strahm is suspicious, and delves into Hoffman's past. Meanwhile, another group of people are put through a series of gruesome tests."
+        },
+        {
+          "imdbId": "tt1233227",
+          "title": "Saw VI",
+          "year": "2009",
+          "releaseDate": "2009-01-01",
+          "posterUrl": "https://imagetot.com/images/2021/11/03/9a74bea8e1d499c48f9b31347b09d08f.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt1233227/img",
+          "rating": "6.1",
+          "runtime": "90 min",
+          "description": "Agent Strahm is dead, and FBI agent Erickson draws nearer to Hoffman. Meanwhile, a pair of insurance executives find themselves in another game set by Jigsaw."
+        },
+        {
+          "imdbId": "tt1477076",
+          "title": "Saw 3D",
+          "year": "2010",
+          "releaseDate": "2010-10-21",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt1477076/img",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt1477076/img",
+          "rating": "5.5",
+          "runtime": "90 min",
+          "description": "As a deadly battle rages over Jigsaw's brutal legacy, a group of Jigsaw survivors gathers to seek the support of self-help guru and fellow survivor Bobby Dagen, a man whose own dark secrets unleash a new wave of terror."
+        },
+        {
+          "imdbId": "tt3348730",
+          "title": "Jigsaw",
+          "year": "2017",
+          "releaseDate": "2017-10-26",
+          "posterUrl": "https://imgshare.info/images/2025/10/06/Jigsaw.2017.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt3348730/img",
+          "rating": "5.7",
+          "runtime": "91 min",
+          "description": "Police search for a supposed to be dead killer who forces his victims to play sadistic games of life and death."
+        },
+        {
+          "imdbId": "tt10342730",
+          "title": "Spiral",
+          "year": "2021",
+          "releaseDate": "2021-05-14",
+          "posterUrl": "https://imagetot.com/images/2021/06/01/aa9e96aa842b6b7640b76e94befaaaef.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt10342730/img",
+          "rating": "5.2",
+          "runtime": "93 min",
+          "description": "In this new chapter from the Book of Saw, a detective and his partner investigate grisly murders that are eerily reminiscent of the past."
+        },
+        {
+          "imdbId": "tt21807222",
+          "title": "Saw X",
+          "year": "2023",
+          "releaseDate": "2023-09-28",
+          "posterUrl": "https://image.tmdb.org/t/p/original/4WE0yEe6SNHuPRj3BQ9i5bD5qdX.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt21807222/img",
+          "rating": "6.6",
+          "runtime": "118 min",
+          "description": "A sick and desperate John travels to Mexico for a risky and experimental medical procedure in hopes of a miracle cure for his cancer only to discover the entire operation is a scam to defraud the most vulnerable."
+        }
+      ]
+    },
+    {
+      "slug": "scream",
+      "title": "Scream",
+      "shortTitle": "Scream",
+      "category": "horror",
+      "region": "hollywood",
+      "description": "Ghostface slashes through Woodsboro and beyond.",
+      "wikidataIds": [
+        "Q388659"
+      ],
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/4w6nQYAY0eb7B0VVRDXilXcgAUV.jpg",
+      "posterUrl": "https://image.tmdb.org/t/p/w500/lr9ZIrmuwVmZhpZuTCW8D9g0ZJe.jpg",
+      "items": [
+        {
+          "imdbId": "tt0117571",
+          "title": "Scream",
+          "year": "1996",
+          "releaseDate": "1996-12-18",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/lr9ZIrmuwVmZhpZuTCW8D9g0ZJe.jpg",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/4w6nQYAY0eb7B0VVRDXilXcgAUV.jpg",
+          "rating": "7.4",
+          "runtime": "112 min",
+          "description": "In the small town of Woodsboro, California, a masked killer known as Ghostface begins murdering high school students, and a group of friends must use their knowledge of horror movies to unmask the killer."
+        },
+        {
+          "imdbId": "tt0120082",
+          "title": "Scream 2",
+          "year": "1997",
+          "releaseDate": "1997-12-10",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/dORlVasiaDkJXTqt9bdH7nFNs6C.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0120082/img",
+          "rating": "6.4",
+          "runtime": "120 min",
+          "description": "A year after the Woodsboro murders, the survivors try to move on at Windsor College in Ohio-but when a new Ghostface killer starts a campus killing spree, they must face terror all over again."
+        },
+        {
+          "imdbId": "tt0134084",
+          "title": "Scream 3",
+          "year": "2000",
+          "releaseDate": "2000-02-03",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/qpH8ToZVlFD1bakL04LkEKodyDI.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0134084/img",
+          "rating": "5.7",
+          "runtime": "116 min",
+          "description": "In Hollywood, a new Ghostface starts killing the cast of Stab 3, a movie sequel whose previous movies were based on the Woodsboro and Windsor College killings. Forcing the survivors of those previous attacks to confront terror onc..."
+        },
+        {
+          "imdbId": "tt1262416",
+          "title": "Scream 4",
+          "year": "2011",
+          "releaseDate": "2011-04-11",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/3cf8p2qw9qnsaaFWc64AG6U05eT.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt1262416/img",
+          "rating": "6.3",
+          "runtime": "111 min",
+          "description": "Ten years after the original Woodsboro murders, one of the survivors returns home to promote their new book about surviving trauma, only for a new Ghostface killer to emerge, targeting a new group of teens."
+        },
+        {
+          "imdbId": "tt11245972",
+          "title": "Scream",
+          "year": "2022",
+          "releaseDate": "2022-01-12",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/nD4M4Bx457ryLuKYpxFwQ2IBJ5w.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt11245972/img",
+          "rating": "6.3",
+          "runtime": "114 min",
+          "description": "25 years after the original Woodsboro killings, a new Ghostface begins targeting teens connected to the town's dark past, drawing the final 3 survivors of the first attack back once more."
+        },
+        {
+          "imdbId": "tt17663992",
+          "title": "Scream VI",
+          "year": "2023",
+          "releaseDate": "2023-03-08",
+          "posterUrl": "https://image.tmdb.org/t/p/original/aePBN8ffLCHoUXp8lkA5P29CXdx.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt17663992/img",
+          "rating": "6.4",
+          "runtime": "123 min",
+          "description": "After surviving the latest Woodsboro murders, a group of teens move to New York City, hoping for a fresh start, only to find a new killer picking up where the last Ghostface killer left off."
+        },
+        {
+          "imdbId": "tt27047903",
+          "title": "Scream 7",
+          "year": "2026",
+          "releaseDate": "2026-02-25",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/nDoicT2EXLfXtzxaVyqP2HdB7Js.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt27047903/img",
+          "rating": "5.5",
+          "runtime": "114 min",
+          "description": "Sidney fights to protect her daughter when Ghostface stalks their quiet Indiana town, forcing a survivor's family to confront old trauma, media spectacle, and a killer who weaponizes deep-fakes."
+        }
+      ]
+    },
+    {
+      "slug": "insidious",
+      "title": "Insidious",
+      "shortTitle": "Insidious",
+      "category": "horror",
+      "region": "hollywood",
+      "description": "Journeys into The Further with the Lambert family and Elise Rainier.",
+      "wikidataIds": [
+        "Q16997013"
+      ],
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/aXOUc4dkzp9wmJG5lC2iAE6VUdt.jpg",
+      "posterUrl": "https://image.tmdb.org/t/p/w500/1egpmVXuXed58TH2UOnX1nATTrf.jpg",
+      "items": [
+        {
+          "imdbId": "tt1591095",
+          "title": "Insidious",
+          "year": "2010",
+          "releaseDate": "2010-09-14",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/1egpmVXuXed58TH2UOnX1nATTrf.jpg",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/aXOUc4dkzp9wmJG5lC2iAE6VUdt.jpg",
+          "rating": "6.8",
+          "runtime": "102 min",
+          "description": "A family looks to prevent evil spirits from trapping their comatose child in a realm called The Further."
+        },
+        {
+          "imdbId": "tt2226417",
+          "title": "Insidious: Chapter 2",
+          "year": "2013",
+          "releaseDate": "2013-09-13",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/w5JjiB3O1CLDXbTJe1QpU5RHmlU.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt2226417/img",
+          "rating": "6.6",
+          "runtime": "106 min",
+          "description": "The Lamberts believe that they have defeated the spirits that have haunted their family, but they soon discover that evil is not beaten so easily."
+        },
+        {
+          "imdbId": "tt3195644",
+          "title": "Insidious: Chapter 3",
+          "year": "2015",
+          "releaseDate": "2015-01-01",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/iDdGfdNvY1EX0uDdA4Ru77fwMfc.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt3195644/img",
+          "rating": "6.1",
+          "runtime": "97 min",
+          "description": "A prequel set before the haunting of the Lambert family that reveals how gifted psychic Elise Rainier reluctantly agrees to use her ability to contact the dead in order to help a teenage girl who has been targeted by a dangerous s..."
+        },
+        {
+          "imdbId": "tt5726086",
+          "title": "Insidious: The Last Key",
+          "year": "2018",
+          "releaseDate": "2018-01-04",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/6c9ti2JcR3dHyR3qFXoZqVMx0SH.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt5726086/img",
+          "rating": "5.7",
+          "runtime": "103 min",
+          "description": "Parapsychologist Dr. Elise Rainier faces her most fearsome and personal haunting yet, as she is drawn back to her ghostly childhood home where the terror began."
+        },
+        {
+          "imdbId": "tt13405778",
+          "title": "Insidious: The Red Door",
+          "year": "2023",
+          "releaseDate": "2023-06-27",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/d07phJqCx6z5wILDYqkyraorDPi.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt13405778/img",
+          "rating": "5.5",
+          "runtime": "107 min",
+          "description": "The Lamberts must go deeper into The Further than ever before to put their demons to rest once and for all."
+        },
+        {
+          "imdbId": "tt32393988",
+          "title": "Insidious: Out of the Further",
+          "year": "2026",
+          "releaseDate": "2026-08-18",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/qjTXaKgyFgCNjdESw1pbR5g8XB8.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt32393988/img",
+          "rating": "6.0",
+          "runtime": "106 min",
+          "description": "Gemma, a young mother raising her daughter in the house she grew up in, discovers she can travel into The Further, where she possesses an ability to bring what lives there back to the real world."
+        }
+      ]
+    },
+    {
+      "slug": "a-quiet-place",
+      "title": "A Quiet Place",
+      "shortTitle": "Quiet Place",
+      "category": "horror",
+      "region": "hollywood",
+      "description": "Stay silent to survive humanity’s invasion by sound-hunting predators.",
+      "wikidataIds": [
+        "Q111993071"
+      ],
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/nHRUtBwFNnNN70vcQ7lAsjc2T6S.jpg",
+      "posterUrl": "https://imgshare.info/images/2025/07/28/A-Quiet-Place-2018.jpg",
+      "items": [
+        {
+          "imdbId": "tt6644200",
+          "title": "A Quiet Place",
+          "year": "2018",
+          "releaseDate": "2018-04-05",
+          "posterUrl": "https://imgshare.info/images/2025/07/28/A-Quiet-Place-2018.jpg",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/nHRUtBwFNnNN70vcQ7lAsjc2T6S.jpg",
+          "rating": "7.5",
+          "runtime": "91 min",
+          "description": "A family struggles for survival in a world invaded by blind alien creatures with ultra-sensitive hearing."
+        },
+        {
+          "imdbId": "tt8332922",
+          "title": "A Quiet Place Part II",
+          "year": "2020",
+          "releaseDate": "2020-03-08",
+          "posterUrl": "https://imgshare.info/images/2026/02/05/A.Quiet.Place.Part.II.2020.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt8332922/img",
+          "rating": "7.2",
+          "runtime": "97 min",
+          "description": "Following the events at home, the Abbott family now face the terrors of the outside world. Forced to venture into the unknown, they realize the creatures that hunt by sound are not the only threats lurking beyond the sand path."
+        },
+        {
+          "imdbId": "tt13433802",
+          "title": "A Quiet Place: Day One",
+          "year": "2024",
+          "releaseDate": "2024-06-26",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/hU42CRk14JuPEdqZG3AWmagiPAP.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt13433802/img",
+          "rating": "6.2",
+          "runtime": "100 min",
+          "description": "A young woman named Sam finds herself trapped in New York City during the early stages of an invasion by alien creatures with ultra-sensitive hearing."
+        }
+      ]
+    },
+    {
+      "slug": "alien",
+      "title": "Alien",
+      "shortTitle": "Alien",
+      "category": "scifi",
+      "region": "hollywood",
+      "description": "Xenomorph terror from the Nostromo to Prometheus and Romulus.",
+      "wikidataIds": [
+        "Q1990792"
+      ],
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/gZbcm1ADEXuxs1TsBVOBdk4heGI.jpg",
+      "posterUrl": "https://imgshare.info/images/2025/02/09/8a8e91c0d6990a7f00e9e04c0edc44af.jpg",
+      "items": [
+        {
+          "imdbId": "tt0078748",
+          "title": "Alien",
+          "year": "1979",
+          "releaseDate": "1979-05-25",
+          "posterUrl": "https://imgshare.info/images/2025/02/09/8a8e91c0d6990a7f00e9e04c0edc44af.jpg",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/gZbcm1ADEXuxs1TsBVOBdk4heGI.jpg",
+          "rating": "8.4",
+          "runtime": "117 min",
+          "description": "After investigating a mysterious transmission of unknown origin, the crew of a commercial spacecraft encounters a deadly lifeform."
+        },
+        {
+          "imdbId": "tt0090605",
+          "title": "Aliens",
+          "year": "1986",
+          "releaseDate": "1986-07-18",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt0090605/img",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0090605/img",
+          "rating": "8.4",
+          "runtime": "137 min",
+          "description": "Decades after surviving the Nostromo incident, Ellen Ripley is sent out to re-establish contact with a terraforming colony but finds herself battling the Alien Queen and her offspring."
+        },
+        {
+          "imdbId": "tt0103644",
+          "title": "Alien³",
+          "year": "1992",
+          "releaseDate": "1992-05-22",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt0103644/img",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0103644/img",
+          "rating": "6.4",
+          "runtime": "114 min",
+          "description": "Returning from LV-426, Ellen Ripley crash-lands on the maximum-security prison Fiorina 161, where she discovers that she has unwittingly brought along an unwelcome visitor."
+        },
+        {
+          "imdbId": "tt0118583",
+          "title": "Alien: Resurrection",
+          "year": "1997",
+          "releaseDate": "1997-11-26",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt0118583/img",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0118583/img",
+          "rating": "6.2",
+          "runtime": "109 min",
+          "description": "Two centuries after her death, a powerful human/alien hybrid clone of Ellen Ripley aids a crew of space pirates in stopping the aliens from reaching Earth."
+        },
+        {
+          "imdbId": "tt1446714",
+          "title": "Prometheus",
+          "year": "2012",
+          "releaseDate": "2012-05-30",
+          "posterUrl": "https://imgshare.info/images/2026/02/07/Prometheus.2012.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt1446714/img",
+          "rating": "7.0",
+          "runtime": "124 min",
+          "description": "Following clues to the origin of mankind, a team finds a structure on a distant moon, but they soon realize they are not alone."
+        },
+        {
+          "imdbId": "tt2316204",
+          "title": "Alien: Covenant",
+          "year": "2017",
+          "releaseDate": "2017-05-12",
+          "posterUrl": "https://imgshare.info/images/2025/05/14/Alien.Covenant.2017..jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt2316204/img",
+          "rating": "6.4",
+          "runtime": "122 min",
+          "description": "The crew of a colony ship, bound for a remote planet, discover an uncharted paradise with a threat beyond their imagination, and must attempt a harrowing escape."
+        },
+        {
+          "imdbId": "tt18412256",
+          "title": "Alien: Romulus",
+          "year": "2024",
+          "releaseDate": "2024-08-15",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/b33nnKl1GSFbao4l3fZDDqsMx0F.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt18412256/img",
+          "rating": "7.1",
+          "runtime": "119 min",
+          "description": "While scavenging the deep ends of a derelict space station, a group of young space colonists come face to face with the most terrifying life form in the universe."
+        }
+      ]
+    },
+    {
+      "slug": "predator",
+      "title": "Predator",
+      "shortTitle": "Predator",
+      "category": "scifi",
+      "region": "hollywood",
+      "description": "The Yautja hunt across jungles, cities, and frontiers.",
+      "wikidataIds": [
+        "Q2138108"
+      ],
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/YL3GPOiDcNraIJOVDCZsoOBoDy.jpg",
+      "posterUrl": "https://imgshare.info/images/2026/03/05/Predator.1987.jpg",
+      "items": [
+        {
+          "imdbId": "tt0093773",
+          "title": "Predator",
+          "year": "1987",
+          "releaseDate": "1987-06-12",
+          "posterUrl": "https://imgshare.info/images/2026/03/05/Predator.1987.jpg",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/YL3GPOiDcNraIJOVDCZsoOBoDy.jpg",
+          "rating": "7.8",
+          "runtime": "107 min",
+          "description": "A team of commandos on a mission in a Central American jungle find themselves hunted by an extraterrestrial warrior."
+        },
+        {
+          "imdbId": "tt0100403",
+          "title": "Predator 2",
+          "year": "1990",
+          "releaseDate": "1990-11-21",
+          "posterUrl": "https://imgshare.info/images/2026/03/17/Predator.2.1990.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0100403/img",
+          "rating": "6.3",
+          "runtime": "108 min",
+          "description": "Los Angeles police hunt an alien creature in 1997."
+        },
+        {
+          "imdbId": "tt1424381",
+          "title": "Predators",
+          "year": "2010",
+          "releaseDate": "2010-07-08",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/sx5EuckP7SBQrlMlxg0PLt282WS.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt1424381/img",
+          "rating": "6.4",
+          "runtime": "107 min",
+          "description": "A group of elite warriors parachute into an unfamiliar jungle and are hunted by members of a merciless alien race."
+        },
+        {
+          "imdbId": "tt3829266",
+          "title": "The Predator",
+          "year": "2018",
+          "releaseDate": "2018-09-13",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/a3eWGF6YPF7No5Rbtjc8QpDvz7l.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt3829266/img",
+          "rating": "5.3",
+          "runtime": "107 min",
+          "description": "When a young boy accidentally triggers the universe's most lethal hunters' return to Earth, only a ragtag crew of ex-soldiers and a disgruntled scientist can prevent the end of the human race."
+        },
+        {
+          "imdbId": "tt11866324",
+          "title": "Prey",
+          "year": "2022",
+          "releaseDate": "2022-07-21",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/2FKjLRt7oK1bRRIrxgWmthbBdFh.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt11866324/img",
+          "rating": "7.1",
+          "runtime": "100 min",
+          "description": "Naru, a skilled warrior of the Comanche Nation, fights to protect her tribe against one of the first highly-evolved Predators to land on Earth."
+        },
+        {
+          "imdbId": "tt31227572",
+          "title": "Predator: Badlands",
+          "year": "2025",
+          "releaseDate": "2025-11-05",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/s4LOi1nn6PemZLSG46g3MkwUKyF.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt31227572/img",
+          "rating": "7.2",
+          "runtime": "107 min",
+          "description": "A young Predator outcast from his clan finds an unlikely ally on his journey in search of the ultimate adversary."
+        }
+      ]
+    },
+    {
+      "slug": "terminator",
+      "title": "Terminator",
+      "shortTitle": "Terminator",
+      "category": "scifi",
+      "region": "hollywood",
+      "description": "Skynet, Judgment Day, and the war to save John Connor.",
+      "wikidataIds": [
+        "Q98063049"
+      ],
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/ffdqHMWkh1h9MABwIfbfRJhgFW6.jpg",
+      "posterUrl": "https://imgshare.info/images/2026/09/24/The-Terminator-1984.jpg",
+      "items": [
+        {
+          "imdbId": "tt0088247",
+          "title": "The Terminator",
+          "year": "1984",
+          "releaseDate": "1984-10-26",
+          "posterUrl": "https://imgshare.info/images/2026/09/24/The-Terminator-1984.jpg",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/ffdqHMWkh1h9MABwIfbfRJhgFW6.jpg",
+          "rating": "8.1",
+          "runtime": "108 min",
+          "description": "A cyborg assassin from the future attempts to find and kill a young woman who is destined to give birth to a warrior that will lead a resistance to save humankind from extinction."
+        },
+        {
+          "imdbId": "tt0103064",
+          "title": "Terminator 2: Judgment Day",
+          "year": "1991",
+          "releaseDate": "1991-01-01",
+          "posterUrl": "https://catimages.org/images/2025/03/23/Terminator.2.Judgment.Day.1991..jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0103064/img",
+          "rating": "8.6",
+          "runtime": "137 min",
+          "description": "A cyborg from the future, identical to the one who failed to kill Sarah Connor, must now protect her ten-year-old son John from an even more advanced and powerful cyborg."
+        },
+        {
+          "imdbId": "tt0181852",
+          "title": "Terminator 3: Rise of the Machines",
+          "year": "2003",
+          "releaseDate": "2003-07-02",
+          "posterUrl": "https://catimages.org/images/2025/03/23/Terminator.3.Rise.of.the.Machines.2003.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0181852/img",
+          "rating": "6.3",
+          "runtime": "109 min",
+          "description": "John Connor must face a female Terminator with power over all the machines. But a new Terminator unit, a T-850, is sent back through time to help guide him through the coming battle."
+        },
+        {
+          "imdbId": "tt0438488",
+          "title": "Terminator Salvation",
+          "year": "2009",
+          "releaseDate": "2009-05-21",
+          "posterUrl": "https://catimages.org/images/2025/03/23/Terminator.Salvation.2009.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0438488/img",
+          "rating": "6.5",
+          "runtime": "115 min",
+          "description": "As the machines prepare for a final attack, John Connor and a mysterious stranger delve into the heart of Skynet and uncover a terrible secret involving the annihilation of mankind."
+        },
+        {
+          "imdbId": "tt1340138",
+          "title": "Terminator Genisys",
+          "year": "2015",
+          "releaseDate": "2015-06-25",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/oZRVDpNtmHk8M1VYy1aeOWUXgbC.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt1340138/img",
+          "rating": "6.3",
+          "runtime": "126 min",
+          "description": "When John Connor, leader of the human resistance, sends Sgt. Kyle Reese back to 1984 to protect Sarah Connor and safeguard the future, an unexpected turn of events creates a fractured timeline."
+        },
+        {
+          "imdbId": "tt6450804",
+          "title": "Terminator: Dark Fate",
+          "year": "2019",
+          "releaseDate": "2019-10-23",
+          "posterUrl": "https://imgshare.info/images/2025/04/30/Terminator.Dark.Fate.2019.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt6450804/img",
+          "rating": "6.2",
+          "runtime": "128 min",
+          "description": "An augmented human and Sarah Connor must stop an advanced liquid Terminator from hunting down a young girl, whose fate is critical to the human race."
+        }
+      ]
+    },
+    {
+      "slug": "mad-max",
+      "title": "Mad Max",
+      "shortTitle": "Mad Max",
+      "category": "action",
+      "region": "hollywood",
+      "description": "George Miller’s high-octane Wasteland saga from 1979 to Furiosa.",
+      "wikidataIds": [
+        "Q3275141"
+      ],
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/mWQg2INejtX1PCWRAN4vseadA6H.jpg",
+      "posterUrl": "https://catimages.org/images/2026/09/21/Mad-Max-1979.jpg",
+      "items": [
+        {
+          "imdbId": "tt0079501",
+          "title": "Mad Max",
+          "year": "1979",
+          "releaseDate": "1979-04-12",
+          "posterUrl": "https://catimages.org/images/2026/09/21/Mad-Max-1979.jpg",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/mWQg2INejtX1PCWRAN4vseadA6H.jpg",
+          "rating": "6.8",
+          "runtime": "91 min",
+          "description": "In a self-destructing world, a vengeful Australian policeman sets out to stop a violent motorcycle gang."
+        },
+        {
+          "imdbId": "tt0082694",
+          "title": "The Road Warrior",
+          "year": "1981",
+          "releaseDate": "1981-12-24",
+          "posterUrl": "https://catimages.org/images/2026/09/21/Mad-Max-2-1981.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0082694/img",
+          "rating": "7.6",
+          "runtime": "96 min",
+          "description": "In the post-apocalyptic Australian wasteland, a cynical drifter agrees to help a small, gasoline-rich community get rid of a horde of bandits."
+        },
+        {
+          "imdbId": "tt0089530",
+          "title": "Mad Max: Beyond Thunderdome",
+          "year": "1985",
+          "releaseDate": "1985-07-12",
+          "posterUrl": "https://catimages.org/images/2026/09/21/Mad-Max-Beyond-Thunderdome-1985.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0089530/img",
+          "rating": "6.2",
+          "runtime": "107 min",
+          "description": "After being exiled from the most advanced town in post-apocalyptic Australia, a drifter travels with a group of abandoned children to rebel against the town's queen."
+        },
+        {
+          "imdbId": "tt1392190",
+          "title": "Mad Max: Fury Road",
+          "year": "2015",
+          "releaseDate": "2015-05-13",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/hA2ple9q4qnwxp3hKVNhroipsir.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt1392190/img",
+          "rating": "8.1",
+          "runtime": "121 min",
+          "description": "In a post-apocalyptic wasteland, a woman rebels against a tyrannical ruler in search for her homeland with the aid of a group of female prisoners, a psychotic worshipper and a drifter named Max."
+        },
+        {
+          "imdbId": "tt12037194",
+          "title": "Furiosa: A Mad Max Saga",
+          "year": "2024",
+          "releaseDate": "2024-05-15",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/ekxqPg2t1xQqCKbSUtuYJRry0WL.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt12037194/img",
+          "rating": "7.4",
+          "runtime": "149 min",
+          "description": "After being snatched from the Green Place of Many Mothers, while the tyrants Dementus and Immortan Joe fight for power and control, the young Furiosa must survive many trials as she puts together the means to find her way home."
+        }
+      ]
+    },
+    {
+      "slug": "planet-of-the-apes",
+      "title": "Planet of the Apes",
+      "shortTitle": "Apes Saga",
+      "category": "scifi",
+      "region": "hollywood",
+      "description": "From Charlton Heston’s classic to Caesar and Noa’s modern trilogy.",
+      "wikidataIds": [
+        "Q731663"
+      ],
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/5t6ImiTApy90YJ2QgYOCkjeav58.jpg",
+      "posterUrl": "https://image.tmdb.org/t/p/w500/kB55VSuv4fR7ssDI5Z2TSgaaOnf.jpg",
+      "items": [
+        {
+          "imdbId": "tt0063442",
+          "title": "Planet of the Apes",
+          "year": "1968",
+          "releaseDate": "1968-02-08",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt0063442/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/5t6ImiTApy90YJ2QgYOCkjeav58.jpg",
+          "rating": "8.0",
+          "runtime": "112 min",
+          "description": "After being kept in hypersleep during a long expedition into deep space, an astronaut crew crash-lands in the 40th century on a planet where highly intelligent non-human ape species are dominant and humans are enslaved."
+        },
+        {
+          "imdbId": "tt0065462",
+          "title": "Beneath the Planet of the Apes",
+          "year": "1970",
+          "releaseDate": "1970-01-01",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt0065462/img",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0065462/img",
+          "rating": "6.0",
+          "runtime": "95 min",
+          "description": "The sole survivor of an interplanetary rescue mission searches for the only survivor of the previous expedition. He discovers a planet ruled by apes and an underground city run by telepathic humans."
+        },
+        {
+          "imdbId": "tt0067065",
+          "title": "Escape from the Planet of the Apes",
+          "year": "1971",
+          "releaseDate": "1971-01-01",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt0067065/img",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0067065/img",
+          "rating": "6.3",
+          "runtime": "98 min",
+          "description": "The world is shocked by the appearance of three talking chimpanzees, who arrived mysteriously in a U.S. spacecraft. They become the toast of society, but one man believes them to be a threat to the human race."
+        },
+        {
+          "imdbId": "tt0068408",
+          "title": "Conquest of the Planet of the Apes",
+          "year": "1972",
+          "releaseDate": "1972-01-01",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt0068408/img",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0068408/img",
+          "rating": "6.1",
+          "runtime": "88 min",
+          "description": "In a futuristic world that has embraced ape slavery, Caesar, the son of the late simians Cornelius and Zira, surfaces after almost twenty years of hiding out from the authorities, and prepares for a slave revolt against humanity."
+        },
+        {
+          "imdbId": "tt0069768",
+          "title": "Battle for the Planet of the Apes",
+          "year": "1973",
+          "releaseDate": "1973-01-01",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt0069768/img",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0069768/img",
+          "rating": "5.4",
+          "runtime": "93 min",
+          "description": "Ten years after a worldwide series of ape revolutions and a brutal nuclear war among humans, Caesar must protect survivors of both species from an insidious human cult and a militant ape faction alike."
+        },
+        {
+          "imdbId": "tt0133152",
+          "title": "Planet of the Apes",
+          "year": "2001",
+          "releaseDate": "2001-07-27",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/kB55VSuv4fR7ssDI5Z2TSgaaOnf.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0133152/img",
+          "rating": "5.7",
+          "runtime": "120 min",
+          "description": "In 2029, an Air Force astronaut crash-lands on a mysterious planet where evolved, talking apes dominate a race of primitive humans."
+        },
+        {
+          "imdbId": "tt1318514",
+          "title": "Rise of the Planet of the Apes",
+          "year": "2011",
+          "releaseDate": "2011-08-05",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/oqA45qMyyo1TtrnVEBKxqmTPhbN.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt1318514/img",
+          "rating": "7.6",
+          "runtime": "105 min",
+          "description": "A substance designed to help the brain repair itself gives advanced intelligence to a chimpanzee who leads an ape uprising."
+        },
+        {
+          "imdbId": "tt2103281",
+          "title": "Dawn of the Planet of the Apes",
+          "year": "2014",
+          "releaseDate": "2014-07-11",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/kScdQEwS9jPEdnO23XjGAtaoRcT.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt2103281/img",
+          "rating": "7.6",
+          "runtime": "130 min",
+          "description": "The fragile peace between apes and humans is threatened as mistrust and betrayal threaten to plunge both tribes into a war for dominance over the Earth."
+        },
+        {
+          "imdbId": "tt3450958",
+          "title": "War for the Planet of the Apes",
+          "year": "2017",
+          "releaseDate": "2017-07-14",
+          "posterUrl": "https://imgshare.info/images/2025/09/17/War.for.the.Planet.of.the.Apes.2017..jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt3450958/img",
+          "rating": "7.4",
+          "runtime": "140 min",
+          "description": "After the apes suffer unimaginable losses, Caesar wrestles with his darker instincts and begins his own mythic quest to avenge his kind."
+        },
+        {
+          "imdbId": "tt11389872",
+          "title": "Kingdom of the Planet of the Apes",
+          "year": "2024",
+          "releaseDate": "2024-05-08",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/jHV0bDiAqzzgtoHiJ03LhBPB05o.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt11389872/img",
+          "rating": "6.8",
+          "runtime": "145 min",
+          "description": "Many years after the reign of Caesar, a young ape goes on a journey that will lead him to question everything he's been taught about the past and make choices that will define a future for apes and humans alike."
+        }
+      ]
+    },
+    {
+      "slug": "bourne",
+      "title": "Jason Bourne",
+      "shortTitle": "Bourne",
+      "category": "action",
+      "region": "hollywood",
+      "description": "CIA black-ops espionage thriller saga led by Jason Bourne.",
+      "wikidataIds": [
+        "Q868683"
+      ],
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/kJaRWmy1BGq3pHyE94LOTteiHer.jpg",
+      "posterUrl": "https://image.tmdb.org/t/p/w500/aP8swke3gmowbkfZ6lmNidu0y9p.jpg",
+      "items": [
+        {
+          "imdbId": "tt0258463",
+          "title": "The Bourne Identity",
+          "year": "2002",
+          "releaseDate": "2002-06-06",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/aP8swke3gmowbkfZ6lmNidu0y9p.jpg",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/kJaRWmy1BGq3pHyE94LOTteiHer.jpg",
+          "rating": "7.8",
+          "runtime": "119 min",
+          "description": "A man is picked up by a fishing boat, bullet-riddled and suffering from amnesia, before racing to elude assassins and attempting to regain his memory."
+        },
+        {
+          "imdbId": "tt0372183",
+          "title": "The Bourne Supremacy",
+          "year": "2004",
+          "releaseDate": "2004-07-15",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/g09UIYfShY8uWGMGP3HkvWp8L8n.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0372183/img",
+          "rating": "7.7",
+          "runtime": "108 min",
+          "description": "When Jason Bourne is framed for a CIA operation gone awry, he is forced to resume his former life as a trained assassin to survive."
+        },
+        {
+          "imdbId": "tt0440963",
+          "title": "The Bourne Ultimatum",
+          "year": "2007",
+          "releaseDate": "2007-07-25",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/xqf7mzA77LmMJByvwxRLNdw5pz4.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0440963/img",
+          "rating": "8.0",
+          "runtime": "115 min",
+          "description": "Jason Bourne dodges a ruthless C.I.A. official and his Agents from a new assassination program while searching for the origins of his life as a trained killer."
+        },
+        {
+          "imdbId": "tt1194173",
+          "title": "The Bourne Legacy",
+          "year": "2012",
+          "releaseDate": "2012-07-30",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/1aExL5DTGHj25ZfIC3dDwS84RWi.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt1194173/img",
+          "rating": "6.6",
+          "runtime": "135 min",
+          "description": "An expansion of the universe from Robert Ludlum's novels, centered on a new hero whose stakes have been triggered by the events of the previous three films."
+        },
+        {
+          "imdbId": "tt4196776",
+          "title": "Jason Bourne",
+          "year": "2016",
+          "releaseDate": "2016-07-28",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/ziU0b3hRM6raH1u4wym02EYMLZ6.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt4196776/img",
+          "rating": "6.6",
+          "runtime": "123 min",
+          "description": "The CIA's most dangerous former operative is drawn out of hiding to uncover more explosive truths about his past."
+        }
+      ]
+    },
+    {
       "slug": "yrf-spy",
       "title": "YRF Spy Universe",
       "shortTitle": "YRF Spy",
@@ -2740,7 +4084,7 @@
       "wikidataIds": [
         "Q109255401"
       ],
-      "backdropUrl": "https://image.tmdb.org/t/p/w780/mdzNLFfCfuBoJz43l0SmMWWdu5t.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/enSG6SDVjZOktOQbcPk2r2Jy4ND.jpg",
       "posterUrl": "https://image.tmdb.org/t/p/w500/mdzNLFfCfuBoJz43l0SmMWWdu5t.jpg",
       "items": [
         {
@@ -2749,7 +4093,7 @@
           "year": "2017",
           "releaseDate": "",
           "posterUrl": "https://image.tmdb.org/t/p/w500/mdzNLFfCfuBoJz43l0SmMWWdu5t.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt5956100/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/enSG6SDVjZOktOQbcPk2r2Jy4ND.jpg",
           "rating": "5.9",
           "runtime": "160 min",
           "description": "RAW Agent Tiger joins forces with Zoya in order to rescue a group of nurses who are held hostage by a terrorist organisation."
@@ -2819,7 +4163,7 @@
       "region": "indian",
       "description": "Singham, Simmba, and Sooryavanshi in official crossover order.",
       "wikidataIds": [],
-      "backdropUrl": "https://image.tmdb.org/t/p/w780/hvuq5vXM5Kt4hdLHk0hZyf7Ng4f.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/hEwPNUPLim6XxelWKkH4zGXdenx.jpg",
       "posterUrl": "https://image.tmdb.org/t/p/w500/hvuq5vXM5Kt4hdLHk0hZyf7Ng4f.jpg",
       "items": [
         {
@@ -2828,7 +4172,7 @@
           "year": "2011",
           "releaseDate": "",
           "posterUrl": "https://image.tmdb.org/t/p/w500/hvuq5vXM5Kt4hdLHk0hZyf7Ng4f.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt1948150/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/hEwPNUPLim6XxelWKkH4zGXdenx.jpg",
           "rating": "6.8",
           "runtime": "143 min",
           "description": "A truly honest police officer is transferred to a town controlled by a gangster he has humiliated. The gangster believes he can use good power to bring down this officer who made him look foolish and weak."
@@ -2887,7 +4231,7 @@
       "region": "indian",
       "description": "Stree, Bhediya, Munjya, Stree 2, and Thamma in release order.",
       "wikidataIds": [],
-      "backdropUrl": "https://image.tmdb.org/t/p/w780/hBoymqb0Xrg5WMkDNIOAIqpDgp3.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/4qgK44Ee1iRXTRp6w9LvMz76LJw.jpg",
       "posterUrl": "https://image.tmdb.org/t/p/w500/hBoymqb0Xrg5WMkDNIOAIqpDgp3.jpg",
       "items": [
         {
@@ -2896,7 +4240,7 @@
           "year": "2018",
           "releaseDate": "",
           "posterUrl": "https://image.tmdb.org/t/p/w500/hBoymqb0Xrg5WMkDNIOAIqpDgp3.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt8108202/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/4qgK44Ee1iRXTRp6w9LvMz76LJw.jpg",
           "rating": "7.5",
           "runtime": "128 min",
           "description": "In the small town of Chanderi, the menfolk live in fear of an evil spirit named \"Stree\" who abducts men in the night. Based on the urban legend of \"Nale Ba\" that went viral in Karnataka in the 1990s."
@@ -2955,7 +4299,7 @@
       "region": "indian",
       "description": "Kaithi, Vikram, and Leo connected inside Lokesh Kanagaraj’s crime saga.",
       "wikidataIds": [],
-      "backdropUrl": "https://image.tmdb.org/t/p/w780/774UV1aCURb4s4JfEFg3IEMu5Zj.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/seTFDq1iKyJ6YHr7HePbC20DMsy.jpg",
       "posterUrl": "https://image.tmdb.org/t/p/w500/774UV1aCURb4s4JfEFg3IEMu5Zj.jpg",
       "items": [
         {
@@ -2964,7 +4308,7 @@
           "year": "2019",
           "releaseDate": "",
           "posterUrl": "https://live.metahub.space/poster/medium/tt9900782/img",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt9900782/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/seTFDq1iKyJ6YHr7HePbC20DMsy.jpg",
           "rating": "8.4",
           "runtime": "147 min",
           "description": "Dilli, an ex-convict, endeavours to meet his daughter for the first time after leaving prison. However, his attempts are interrupted due to a drug raid planned by Inspector Bejoy."
@@ -3001,7 +4345,7 @@
       "region": "indian",
       "description": "Mahishmati’s two-part epic saga directed by S. S. Rajamouli.",
       "wikidataIds": [],
-      "backdropUrl": "https://image.tmdb.org/t/p/w780/9BAjt8nSSms62uOVYn1t3C3dVto.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/e9ZEuHGHZ06AToHlfN1L7nejJ7W.jpg",
       "posterUrl": "https://image.tmdb.org/t/p/w500/9BAjt8nSSms62uOVYn1t3C3dVto.jpg",
       "items": [
         {
@@ -3010,7 +4354,7 @@
           "year": "2015",
           "releaseDate": "",
           "posterUrl": "https://image.tmdb.org/t/p/w500/9BAjt8nSSms62uOVYn1t3C3dVto.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt2631186/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/e9ZEuHGHZ06AToHlfN1L7nejJ7W.jpg",
           "rating": "8.0",
           "runtime": "158 min",
           "description": "A child from the Mahishmati kingdom is raised by tribal people and one day learns about his royal heritage, his father's bravery in battle and a mission to overthrow the incumbent ruler."
@@ -3036,7 +4380,7 @@
       "region": "indian",
       "description": "Rocky’s rise across the Kolar Gold Fields in Chapter 1 and Chapter 2.",
       "wikidataIds": [],
-      "backdropUrl": "https://image.tmdb.org/t/p/w780/ltHlJwvxKv7d0ooCiKSAvfwV9tX.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/itGgI9EcHQIuGGcYzcSLADrfO8j.jpg",
       "posterUrl": "https://image.tmdb.org/t/p/w500/ltHlJwvxKv7d0ooCiKSAvfwV9tX.jpg",
       "items": [
         {
@@ -3045,7 +4389,7 @@
           "year": "2018",
           "releaseDate": "",
           "posterUrl": "https://image.tmdb.org/t/p/w500/ltHlJwvxKv7d0ooCiKSAvfwV9tX.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt7838252/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/itGgI9EcHQIuGGcYzcSLADrfO8j.jpg",
           "rating": "8.1",
           "runtime": "156 min",
           "description": "In the 1970s, a gangster named Rocky goes undercover as a slave to assassinate the owner of a notorious gold mine known as the Kolar Gold Fields."
@@ -3060,6 +4404,100 @@
           "rating": "8.2",
           "runtime": "168 min",
           "description": "In the blood-soaked Kolar Gold Fields, Rocky's name strikes fear into his foes, while the government sees him as a threat to law and order. Rocky must battle threats from all sides for unchallenged supremacy."
+        }
+      ]
+    },
+    {
+      "slug": "dhoom",
+      "title": "Dhoom",
+      "shortTitle": "Dhoom",
+      "category": "action",
+      "region": "indian",
+      "description": "YRF’s high-speed heist action trilogy with Jai and Ali.",
+      "wikidataIds": [
+        "Q5269743"
+      ],
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/7XkAU2MTHV1ifbINbcSS3P1mwG2.jpg",
+      "posterUrl": "https://catimages.org/images/2025/02/04/Dhoom-2004.jpg",
+      "items": [
+        {
+          "imdbId": "tt0422091",
+          "title": "Dhoom",
+          "year": "2004",
+          "releaseDate": "2004-08-27",
+          "posterUrl": "https://catimages.org/images/2025/02/04/Dhoom-2004.jpg",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/7XkAU2MTHV1ifbINbcSS3P1mwG2.jpg",
+          "rating": "6.7",
+          "runtime": "129 min",
+          "description": "When a gang of suave, motorbike-riding robbers sweep through Mumbai, a no-nonsense detective teams up with a quirky mechanic to hunt them down."
+        },
+        {
+          "imdbId": "tt0441048",
+          "title": "Dhoom 2",
+          "year": "2006",
+          "releaseDate": "2006-11-24",
+          "posterUrl": "https://catimages.org/images/2025/02/04/Dhoo2-2006.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0441048/img",
+          "rating": "6.6",
+          "runtime": "151 min",
+          "description": "An elusive globe-trotting thief forms an uneasy alliance with a new partner while two police officers and a criminal expert team up to catch him."
+        },
+        {
+          "imdbId": "tt1833673",
+          "title": "Dhoom 3",
+          "year": "2013",
+          "releaseDate": "2013-12-20",
+          "posterUrl": "https://catimages.org/images/2025/02/04/Dhoom.3.2013.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt1833673/img",
+          "rating": "5.4",
+          "runtime": "171 min",
+          "description": "Detective Jai Dixit travels to Chicago to investigate a daring circus and pursue a charismatic thief who can seemingly vanish into thin air."
+        }
+      ]
+    },
+    {
+      "slug": "krrish",
+      "title": "Krrish",
+      "shortTitle": "Krrish",
+      "category": "superhero",
+      "region": "indian",
+      "description": "From Koi... Mil Gaya to Krrish and Krrish 3.",
+      "wikidataIds": [],
+      "backdropUrl": "https://image.tmdb.org/t/p/w1280/ytQ9bT5TuDbSIXgmOC1wy49dkpM.jpg",
+      "posterUrl": "https://image.tmdb.org/t/p/w500/Apd4UKesyTmpDutEjNVHP45kvBi.jpg",
+      "items": [
+        {
+          "imdbId": "tt0254481",
+          "title": "Koi... Mil Gaya",
+          "year": "2003",
+          "releaseDate": "2003-08-08",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt0254481/img",
+          "backdropUrl": "https://image.tmdb.org/t/p/w1280/ytQ9bT5TuDbSIXgmOC1wy49dkpM.jpg",
+          "rating": "7.2",
+          "runtime": "165 min",
+          "description": "A developmentally disabled young man tries to continue the work his father did in communicating with extra-terrestrials from outer space, which leads to something miraculous and wonderful."
+        },
+        {
+          "imdbId": "tt0432637",
+          "title": "Krrish",
+          "year": "2006",
+          "releaseDate": "2006-06-23",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/Apd4UKesyTmpDutEjNVHP45kvBi.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0432637/img",
+          "rating": "6.5",
+          "runtime": "174 min",
+          "description": "Krishna is forced by circumstances to use his superpowers and become the masked superhero Krrish, before getting drawn towards the truth behind his father's death."
+        },
+        {
+          "imdbId": "tt1029231",
+          "title": "Krrish 3",
+          "year": "2013",
+          "releaseDate": "2013-11-01",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/tuHHTj59CNXGhI9eRZM47aa3zuC.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt1029231/img",
+          "rating": "5.3",
+          "runtime": "152 min",
+          "description": "Krrish and his scientist father must save the world and their own family from an evil man named Kaal and his gang of mutants, led by the ruthless Kaya."
         }
       ]
     }

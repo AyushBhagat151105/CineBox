@@ -218,6 +218,147 @@ const UNIVERSE_DEFS = [
     ],
   },
   {
+    slug: 'resident-evil',
+    title: 'Resident Evil',
+    shortTitle: 'Resident Evil',
+    category: 'horror',
+    region: 'hollywood',
+    description: 'Umbrella Corporation outbreaks across every live-action Resident Evil film.',
+    wikidataIds: ['Q1276325'],
+  },
+  {
+    slug: 'walking-dead',
+    title: 'The Walking Dead Universe',
+    shortTitle: 'Walking Dead',
+    category: 'horror',
+    region: 'hollywood',
+    description: 'The flagship survival drama and every spin-off across the apocalypse.',
+    wikidataIds: [],
+    extraSeriesIds: [
+      'tt1520211', 'tt3743822', 'tt10148174', 'tt15669534',
+      'tt18546730', 'tt13062500', 'tt9859436',
+    ],
+  },
+  {
+    slug: 'final-destination',
+    title: 'Final Destination',
+    shortTitle: 'Final Dest.',
+    category: 'horror',
+    region: 'hollywood',
+    description: 'Cheat Death once, and the design comes back to collect.',
+    wikidataIds: ['Q223261'],
+  },
+  {
+    slug: 'evil-dead',
+    title: 'Evil Dead',
+    shortTitle: 'Evil Dead',
+    category: 'horror',
+    region: 'hollywood',
+    description: 'The Necronomicon saga from Sam Raimi’s cabin classic to Evil Dead Rise and Ash vs Evil Dead.',
+    wikidataIds: ['Q921605'],
+    extraSeriesIds: ['tt4189022'],
+  },
+  {
+    slug: 'wrong-turn',
+    title: 'Wrong Turn',
+    shortTitle: 'Wrong Turn',
+    category: 'horror',
+    region: 'hollywood',
+    description: 'Backwoods survival horror across all seven Wrong Turn films.',
+    wikidataIds: ['Q3166407'],
+  },
+  {
+    slug: 'saw',
+    title: 'Saw',
+    shortTitle: 'Saw',
+    category: 'horror',
+    region: 'hollywood',
+    description: 'Jigsaw’s traps, twists, and legacy from the original bathroom to Saw X.',
+    wikidataIds: ['Q1145690'],
+  },
+  {
+    slug: 'scream',
+    title: 'Scream',
+    shortTitle: 'Scream',
+    category: 'horror',
+    region: 'hollywood',
+    description: 'Ghostface slashes through Woodsboro and beyond.',
+    wikidataIds: ['Q388659'],
+  },
+  {
+    slug: 'insidious',
+    title: 'Insidious',
+    shortTitle: 'Insidious',
+    category: 'horror',
+    region: 'hollywood',
+    description: 'Journeys into The Further with the Lambert family and Elise Rainier.',
+    wikidataIds: ['Q16997013'],
+  },
+  {
+    slug: 'a-quiet-place',
+    title: 'A Quiet Place',
+    shortTitle: 'Quiet Place',
+    category: 'horror',
+    region: 'hollywood',
+    description: 'Stay silent to survive humanity’s invasion by sound-hunting predators.',
+    wikidataIds: ['Q111993071'],
+  },
+  {
+    slug: 'alien',
+    title: 'Alien',
+    shortTitle: 'Alien',
+    category: 'scifi',
+    region: 'hollywood',
+    description: 'Xenomorph terror from the Nostromo to Prometheus and Romulus.',
+    wikidataIds: ['Q1990792'],
+  },
+  {
+    slug: 'predator',
+    title: 'Predator',
+    shortTitle: 'Predator',
+    category: 'scifi',
+    region: 'hollywood',
+    description: 'The Yautja hunt across jungles, cities, and frontiers.',
+    wikidataIds: ['Q2138108'],
+  },
+  {
+    slug: 'terminator',
+    title: 'Terminator',
+    shortTitle: 'Terminator',
+    category: 'scifi',
+    region: 'hollywood',
+    description: 'Skynet, Judgment Day, and the war to save John Connor.',
+    wikidataIds: ['Q98063049'],
+  },
+  {
+    slug: 'mad-max',
+    title: 'Mad Max',
+    shortTitle: 'Mad Max',
+    category: 'action',
+    region: 'hollywood',
+    description: 'George Miller’s high-octane Wasteland saga from 1979 to Furiosa.',
+    wikidataIds: ['Q3275141'],
+  },
+  {
+    slug: 'planet-of-the-apes',
+    title: 'Planet of the Apes',
+    shortTitle: 'Apes Saga',
+    category: 'scifi',
+    region: 'hollywood',
+    description: 'From Charlton Heston’s classic to Caesar and Noa’s modern trilogy.',
+    wikidataIds: ['Q731663'],
+    extraImdbIds: ['tt0133152', 'tt1318514', 'tt2103281', 'tt3450958'],
+  },
+  {
+    slug: 'bourne',
+    title: 'Jason Bourne',
+    shortTitle: 'Bourne',
+    category: 'action',
+    region: 'hollywood',
+    description: 'CIA black-ops espionage thriller saga led by Jason Bourne.',
+    wikidataIds: ['Q868683'],
+  },
+  {
     slug: 'toy-story',
     title: 'Toy Story',
     shortTitle: 'Toy Story',
@@ -304,6 +445,25 @@ const UNIVERSE_DEFS = [
     wikidataIds: [],
     extraImdbIds: ['tt7838252', 'tt10698680'],
   },
+  {
+    slug: 'dhoom',
+    title: 'Dhoom',
+    shortTitle: 'Dhoom',
+    category: 'action',
+    region: 'indian',
+    description: 'YRF’s high-speed heist action trilogy with Jai and Ali.',
+    wikidataIds: ['Q5269743'],
+  },
+  {
+    slug: 'krrish',
+    title: 'Krrish',
+    shortTitle: 'Krrish',
+    category: 'superhero',
+    region: 'indian',
+    description: 'From Koi... Mil Gaya to Krrish and Krrish 3.',
+    wikidataIds: [],
+    extraImdbIds: ['tt0254481', 'tt0432637', 'tt1029231'],
+  },
 ];
 
 async function sleep(ms) {
@@ -383,6 +543,7 @@ async function fetchCinemetaMeta(imdbId, mediaType = 'movie') {
   if (!meta) return null;
   return {
     mediaType,
+    moviedbId: meta.moviedb_id || null,
     title: meta.name || '',
     releaseDate: meta.released?.slice(0, 10) || '',
     year: meta.releaseInfo ? String(meta.releaseInfo).slice(0, 4) : '',
@@ -394,11 +555,47 @@ async function fetchCinemetaMeta(imdbId, mediaType = 'movie') {
   };
 }
 
-async function loadExistingMetaCache() {
+async function fetchTmdbBackdrop(moviedbId, mediaType = 'movie') {
+  if (!moviedbId) return '';
+  const kind = mediaType === 'series' ? 'tv' : 'movie';
+  try {
+    const res = await fetch(`https://www.themoviedb.org/${kind}/${moviedbId}`, {
+      headers: { 'User-Agent': USER_AGENT, Accept: 'text/html' },
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!res.ok) return '';
+    const html = await res.text();
+    const match =
+      html.match(/media\.themoviedb\.org\/t\/p\/w1920_and_h800_multi_faces\/([A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp))/) ||
+      html.match(/property="og:image"\s+content="https?:\/\/media\.themoviedb\.org\/t\/p\/w780\/([A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp))"/);
+    if (match?.[1]) {
+      return `https://image.tmdb.org/t/p/w1280/${match[1]}`;
+    }
+  } catch {}
+  return '';
+}
+
+function getFilenameKey(url) {
+  if (!url) return '';
+  const clean = url.split('?')[0];
+  return clean.slice(clean.lastIndexOf('/') + 1);
+}
+
+async function loadExistingCache() {
   const cache = new Map();
+  const collectionBackdrops = new Map();
   try {
     const raw = JSON.parse(await fs.readFile(OUTPUT_PATH, 'utf8'));
     for (const col of raw?.collections ?? []) {
+      const posterFile = getFilenameKey(col.posterUrl);
+      const bdFile = getFilenameKey(col.backdropUrl);
+      if (
+        col.slug &&
+        col.backdropUrl?.includes('image.tmdb.org') &&
+        (!posterFile || bdFile !== posterFile)
+      ) {
+        collectionBackdrops.set(col.slug, col.backdropUrl);
+      }
       for (const item of col?.items ?? []) {
         if (item.imdbId && item.posterUrl) {
           cache.set(item.imdbId, {
@@ -415,7 +612,7 @@ async function loadExistingMetaCache() {
       }
     }
   } catch {}
-  return cache;
+  return { cache, collectionBackdrops };
 }
 
 async function mapConcurrent(items, limit, fn) {
@@ -488,7 +685,7 @@ async function fetchPingoraThumbs(expectedByImdb) {
 }
 
 async function main() {
-  const existingCache = await loadExistingMetaCache();
+  const { cache: existingCache, collectionBackdrops } = await loadExistingCache();
   const allQids = UNIVERSE_DEFS.flatMap((u) => u.wikidataIds);
   console.log(`Querying Wikidata for ${allQids.length} series Q-IDs...`);
   const wikidataMap = await fetchWikidataSeriesFilms(allQids);
@@ -554,7 +751,7 @@ async function main() {
   const pingoraThumbs = await fetchPingoraThumbs(expectedByImdb);
   console.log(`Matched ${pingoraThumbs.size} ISP-safe posters via Pingora.`);
 
-  const collections = universeDrafts
+  const draftsWithItems = universeDrafts
     .map(({ def, items }) => {
       const enriched = items
         .map((row) => {
@@ -598,28 +795,54 @@ async function main() {
           ? [...baseChron, ...enriched.map((x) => x.imdbId).filter((id) => !seenChron.has(id))]
           : undefined;
 
-      const bestPoster =
-        enriched.find((x) => x.posterUrl && !x.posterUrl.includes('metahub.space'))?.posterUrl ||
-        enriched.find((x) => x.posterUrl)?.posterUrl ||
-        '';
-      const backdropItem = enriched.find((x) => x.backdropUrl) || enriched.find((x) => x.posterUrl);
-      return {
-        slug: def.slug,
-        title: def.title,
-        shortTitle: def.shortTitle,
-        category: def.category,
-        region: def.region,
-        description: def.description,
-        wikidataIds: def.wikidataIds,
-        backdropUrl: bestPoster
-          ? bestPoster.replace('/t/p/w500/', '/t/p/w780/')
-          : backdropItem?.backdropUrl || '',
-        posterUrl: bestPoster,
-        items: enriched,
-        ...(chronologicalOrder ? { chronologicalOrder } : {}),
-      };
+      return { def, enriched, chronologicalOrder };
     })
-    .filter((col) => col.items.length > 0);
+    .filter((entry) => entry.enriched.length > 0);
+
+  const missingBackdrops = draftsWithItems.filter((entry) => !collectionBackdrops.has(entry.def.slug));
+  console.log(`Resolving true 16:9 TMDB backdrops for ${missingBackdrops.length} collections...`);
+  await mapConcurrent(missingBackdrops, 4, async ({ def, enriched }) => {
+    for (const item of enriched.slice(0, 4)) {
+      const mediaType = item.mediaType || 'movie';
+      let moviedbId = existingCache.get(item.imdbId)?.moviedbId || null;
+      if (!moviedbId) {
+        const meta = await fetchCinemetaMeta(item.imdbId, mediaType);
+        moviedbId = meta?.moviedbId || null;
+      }
+      if (!moviedbId) continue;
+      const tmdbBackdrop = await fetchTmdbBackdrop(moviedbId, mediaType);
+      if (tmdbBackdrop) {
+        collectionBackdrops.set(def.slug, tmdbBackdrop);
+        item.backdropUrl = tmdbBackdrop;
+        break;
+      }
+    }
+  });
+
+  const collections = draftsWithItems.map(({ def, enriched, chronologicalOrder }) => {
+    const bestPoster =
+      enriched.find((x) => x.posterUrl && !x.posterUrl.includes('metahub.space'))?.posterUrl ||
+      enriched.find((x) => x.posterUrl)?.posterUrl ||
+      '';
+    const realBackdrop =
+      collectionBackdrops.get(def.slug) ||
+      enriched.find((x) => x.backdropUrl && x.backdropUrl.includes('image.tmdb.org'))?.backdropUrl ||
+      enriched.find((x) => x.backdropUrl)?.backdropUrl ||
+      '';
+    return {
+      slug: def.slug,
+      title: def.title,
+      shortTitle: def.shortTitle,
+      category: def.category,
+      region: def.region,
+      description: def.description,
+      wikidataIds: def.wikidataIds,
+      backdropUrl: realBackdrop,
+      posterUrl: bestPoster,
+      items: enriched,
+      ...(chronologicalOrder ? { chronologicalOrder } : {}),
+    };
+  });
 
   await fs.mkdir(path.dirname(OUTPUT_PATH), { recursive: true });
   const payload = {

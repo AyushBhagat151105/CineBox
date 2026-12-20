@@ -51,6 +51,7 @@ export default function CollectionDetailScreen() {
   const [checkedSlug, setCheckedSlug] = useState<string>('');
   const checkingPlayable = Boolean(collection && checkedSlug !== collection.slug);
   const [resolvingImdbId, setResolvingImdbId] = useState<string | null>(null);
+  const [failedHeroUris, setFailedHeroUris] = useState<Record<string, true>>({});
 
   useEffect(() => {
     if (!slug.startsWith('wd:') || cachedInitial) return;
@@ -288,15 +289,24 @@ export default function CollectionDetailScreen() {
   const progressLabel = typeFilter === 'series' ? 'started' : hasSeries && typeFilter === 'all' ? 'explored' : 'watched';
   const pct = progress.totalCount > 0 ? explored / progress.totalCount : 0;
   const heroArt =
-    (orderedItems[0] && playableMap[orderedItems[0].imdbId]?.[0]?.posterUrl) ||
-    collection.posterUrl ||
-    collection.backdropUrl;
+    [
+      collection.backdropUrl,
+      collection.items.find((item) => item.backdropUrl)?.backdropUrl,
+      collection.posterUrl,
+    ].find((uri): uri is string => typeof uri === 'string' && uri.length > 0 && !failedHeroUris[uri]) || '';
 
   const header = (
     <View style={styles.heroBlock}>
       <View style={[styles.heroBanner, { height: Math.max(240, insets.top + 210) }]}>
         {heroArt ? (
-          <Image source={{ uri: heroArt }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+          <Image
+            source={{ uri: heroArt }}
+            style={StyleSheet.absoluteFill}
+            resizeMode="cover"
+            onError={() =>
+              setFailedHeroUris((prev) => (prev[heroArt] ? prev : { ...prev, [heroArt]: true }))
+            }
+          />
         ) : null}
         <Svg pointerEvents="none" style={StyleSheet.absoluteFill}>
           <Defs>

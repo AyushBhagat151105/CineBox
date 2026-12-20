@@ -181,3 +181,17 @@ test('MCU release order interleaves series premieres with movies', async () => {
     'WandaVision', 'The Falcon and the Winter Soldier', 'Loki', 'Black Widow', 'What If...?',
   ]);
 });
+
+test('every bundled saga uses a distinct TMDB backdrop and includes requested franchises', async () => {
+  const { collections } = await import('../assets/data/collections.json');
+  const fileKey = (url: string) => url.split('?')[0].split('/').pop() || '';
+  const slugs = new Set(collections.map(c => c.slug));
+  for (const required of ['resident-evil', 'walking-dead', 'final-destination', 'evil-dead', 'wrong-turn']) {
+    expect(slugs.has(required)).toBe(true);
+  }
+  for (const col of collections) {
+    expect(col.backdropUrl).toContain('https://image.tmdb.org/t/p/w1280/');
+    const posterFiles = new Set([col.posterUrl, ...col.items.map(item => item.posterUrl)].map(fileKey).filter(Boolean));
+    expect(posterFiles.has(fileKey(col.backdropUrl))).toBe(false);
+  }
+});

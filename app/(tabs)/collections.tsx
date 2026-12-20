@@ -56,6 +56,7 @@ export default function CollectionsScreen() {
   const [liveResults, setLiveResults] = useState<LiveSeriesSearchResult[]>([]);
   const [searchingLive, setSearchingLive] = useState(false);
   const [liveSearchedFor, setLiveSearchedFor] = useState('');
+  const [failedBackdrops, setFailedBackdrops] = useState<Record<string, true>>({});
 
   useEffect(() => {
     let active = true;
@@ -145,7 +146,8 @@ export default function CollectionsScreen() {
       const progress = computeCollectionProgress(item, watchHistory);
       const explored = progress.watchedCount + progress.startedSeriesIds.size;
       const pct = progress.totalCount > 0 ? explored / progress.totalCount : 0;
-      const artUrl = item.posterUrl || item.backdropUrl;
+      const useBackdrop = Boolean(item.backdropUrl && !failedBackdrops[item.slug]);
+      const artUrl = useBackdrop ? item.backdropUrl : item.posterUrl;
       const gradId = `col-scrim-${item.slug}`;
 
       const movieCount = item.items.filter((x) => x.mediaType !== 'series').length;
@@ -165,7 +167,18 @@ export default function CollectionsScreen() {
           ]}>
           <View style={styles.artWrap}>
             {artUrl ? (
-              <Image source={{ uri: artUrl }} style={styles.artImage} resizeMode="cover" />
+              <Image
+                source={{ uri: artUrl }}
+                style={styles.artImage}
+                resizeMode="cover"
+                onError={() => {
+                  if (useBackdrop && item.posterUrl) {
+                    setFailedBackdrops((prev) =>
+                      prev[item.slug] ? prev : { ...prev, [item.slug]: true }
+                    );
+                  }
+                }}
+              />
             ) : (
               <View style={styles.artFallback}>
                 <Ionicons name="albums-outline" size={30} color={THEME.colors.textMuted} />
@@ -216,7 +229,7 @@ export default function CollectionsScreen() {
         </Pressable>
       );
     },
-    [cardWidth, openCollection, watchHistory]
+    [cardWidth, failedBackdrops, openCollection, watchHistory]
   );
 
   const listHeader = (
