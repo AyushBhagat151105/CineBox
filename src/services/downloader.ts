@@ -1,6 +1,8 @@
 import { Platform, Alert, PermissionsAndroid, NativeModules } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import { useAppStore } from '@/store';
+import { CineBoxPlayerNative } from '../../modules/cinebox-player/src';
+import { createVideoDownload, type VideoDownloadTask } from './videoDownload';
 import { vlcService } from './vlc';
 import { DownloadItem, DownloadStatus, ProviderId, Release } from '@/types';
 import {
@@ -118,7 +120,7 @@ export function formatTimeLeft(seconds: number): string {
 export const ANDROID_PUBLIC_DOWNLOADS_DIR = 'file:///storage/emulated/0/Download/CineBox/';
 
 class DownloaderService {
-  private activeDownloads: Map<string, FileSystem.DownloadResumable> = new Map();
+  private activeDownloads: Map<string, VideoDownloadTask> = new Map();
   private resolvingIds: Set<string> = new Set();
   private activeAttempts: Map<string, number> = new Map();
   private cancellingIds: Set<string> = new Set();
@@ -694,14 +696,21 @@ class DownloaderService {
 
       console.log(`[Downloader] 🚀 Active download starting for: "${item.title}" -> ${downloadUrl.slice(0, 80)}...`);
 
-      const downloadResumable = FileSystem.createDownloadResumable(
-        downloadUrl,
-        destinationUri,
-        { headers },
-        (progressData) => {
-          this.handleProgress(id, progressData.totalBytesWritten, progressData.totalBytesExpectedToWrite);
-        },
-        item.resumeData
+      const progress = (bytes: number, total: number, received = bytes) => {
+        if (this.activeAttempts.get(id) === attemptToken) this.handleProgress(id, bytes, total, received);
+      };
+      const downloadResumable = createVideoDownload(
+        CineBoxPlayerNative, String(attemptToken), downloadUrl, destinationUri, headers, item.resumeData, progress,
+        resume => FileSystem.createDownloadResumable(
+          downloadUrl, destinationUri, { headers },
+          data => progress(data.totalBytesWritten, data.totalBytesExpectedToWrite), resume
+        ),
+        resumeData => {
+          if (this.activeAttempts.get(id) !== attemptToken) return;
+          const store = useAppStore.getState();
+          store.updateDownload(id, { resumeData });
+          void store.persistDownloads().catch(() => {});
+        }
       );
 
       this.activeDownloads.set(id, downloadResumable);
@@ -807,7 +816,7 @@ class DownloaderService {
   /**
    * Throttled progress handler: updates downloadProgress store every 400ms and system notification every 1000ms
    */
-  private handleProgress(id: string, bytesWritten: number, totalExpected: number) {
+  private handleProgress(id: string, bytesWritten: number, totalExpected: number, received: number) {
     if (this.cancellingIds.has(id)) return;
     const downloads = useAppStore.getState().downloads;
     const existing = downloads.find((d) => d.id === id);
@@ -822,11 +831,11 @@ class DownloaderService {
     }
 
     const timeDiffSec = stats ? (now - stats.lastTime) / 1000 : 1;
-    const bytesDiff = stats ? bytesWritten - stats.lastBytes : 0;
+    const bytesDiff = stats ? received - stats.lastBytes : 0;
     const speedBytesPerSec = timeDiffSec > 0 ? Math.max(0, bytesDiff / timeDiffSec) : 0;
     const speedStr = speedBytesPerSec > 0 ? `${formatBytes(speedBytesPerSec)}/s` : '';
 
-    const remainingBytes = totalExpected > bytesWritten ? totalExpected - bytesWritten : 0;
+    const remainingBytes = Math.max(0, totalExpected - received);
     const estSec = speedBytesPerSec > 0 ? remainingBytes / speedBytesPerSec : 0;
     const timeLeftStr = formatTimeLeft(estSec);
 
@@ -834,7 +843,7 @@ class DownloaderService {
     const totalBytes = totalExpected > 0 ? totalExpected : bytesWritten;
 
     const lastNotif = stats?.lastNotifTime || 0;
-    this.progressThrottles.set(id, { lastTime: now, lastBytes: bytesWritten, lastNotifTime: lastNotif });
+    this.progressThrottles.set(id, { lastTime: now, lastBytes: received, lastNotifTime: lastNotif });
 
     useAppStore.getState().updateDownloadProgress(id, {
       bytesWritten,
@@ -846,7 +855,7 @@ class DownloaderService {
 
     // Update Live System Notification every ~1000ms
     if (now - lastNotif >= 1000 || percent === 100) {
-      this.progressThrottles.set(id, { lastTime: now, lastBytes: bytesWritten, lastNotifTime: now });
+      this.progressThrottles.set(id, { lastTime: now, lastBytes: received, lastNotifTime: now });
       if (existing) {
         const epLabel = this.formatEpisodeLabel(existing.season, existing.episode);
         const notifTitle = `Downloading ${cleanDisplayTitle(existing.title)}${epLabel}`;
@@ -882,8 +891,17 @@ class DownloaderService {
     NativePlayerLauncher?.cancelNotification?.(1001);
     const prevItem = useAppStore.getState().downloads.find((d) => d.id === id);
     if (prevItem) {
+      // Prefetched bytes may still be in memory. Resume only from the contiguous file.
+      const info = capturedResumeData?.startsWith('range:')
+        ? await FileSystem.getInfoAsync(prevItem.fileUri).catch(() => null)
+        : null;
+      const total = useAppStore.getState().downloadProgress[id]?.totalBytes || prevItem.totalBytes;
       this.finishDownloadProgress(id, {
         status: 'paused',
+        ...(info?.exists ? {
+          bytesWritten: info.size,
+          progressPercent: total ? Math.floor(info.size / total * 100) : 0,
+        } : {}),
         resumeData: capturedResumeData || prevItem.resumeData,
         downloadSpeed: undefined,
         estimatedTimeLeft: undefined,

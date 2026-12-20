@@ -113,7 +113,22 @@ export interface NativeProbeResult {
   error?: string;
 }
 
-interface CineBoxNativeModuleShape {
+export interface NativeVideoDownload {
+  downloadVideo?(
+    id: string,
+    url: string,
+    uri: string,
+    headers: Record<string, string>,
+    resume: string | null
+  ): Promise<{ uri: string; headers: Record<string, string>; status: number } | null>;
+  stopVideoDownload?(id: string): Promise<void>;
+  addListener?(
+    name: string,
+    callback: (event: { id: string; bytes: number; total: number; received: number; resumeData: string }) => void
+  ): { remove(): void };
+}
+
+interface CineBoxNativeModuleShape extends NativeVideoDownload {
   setPlayerActiveForPip(
     active: boolean,
     width?: number | null,

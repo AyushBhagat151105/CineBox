@@ -48,7 +48,8 @@ class CineBoxHttpDataSource(
   private val userAgent: String,
   private val defaultHeaders: Map<String, String>,
   private val allowLinearSkip: Boolean,
-  private val lowMemory: Boolean
+  private val lowMemory: Boolean,
+  private val download: ParallelVideoDownload? = null
 ) : BaseDataSource(/* isNetwork= */ true) {
 
   class Factory(
@@ -113,7 +114,7 @@ class CineBoxHttpDataSource(
   @Volatile private var activeCall: Call? = null
   private var response: Response? = null
   private var directStream: InputStream? = null
-  private var ringReader: RingPrefetchReader? = null
+  @Volatile private var ringReader: RingPrefetchReader? = null
   private var opened = false
   private var bytesToSkip = 0L
   private var bytesRemaining = C.LENGTH_UNSET.toLong()
@@ -233,6 +234,11 @@ class CineBoxHttpDataSource(
     val body = validResponse.body
       ?: throw DataSourceException(IOException("Empty response body"), PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)
 
+    if (download != null && !download.accepts(validResponse, rangeStart, rangeLength)) {
+      validResponse.close()
+      onCallFinished?.invoke(validCall)
+      throw DataSourceException(IOException("Unsafe download range"), PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)
+    }
     val code = validResponse.code
     val contentRangeHeader = validResponse.header("Content-Range")
     val hasPartialContent = code == 206
@@ -399,6 +405,11 @@ class CineBoxHttpDataSource(
   }
 
   override fun getResponseHeaders(): Map<String, List<String>> = responseHeadersMap
+
+  internal fun cancelReads() {
+    activeCall?.cancel()
+    ringReader?.close()
+  }
 
   override fun close() {
     currentDataSpec = null
@@ -706,6 +717,7 @@ class CineBoxHttpDataSource(
         }
         System.arraycopy(src, 0, slot.data, slot.written, count)
         slot.written = needed
+        download?.received(count)
         lock.notifyAll()
       }
     }

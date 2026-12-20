@@ -146,17 +146,17 @@ const DownloadRowCard = React.memo(function DownloadRowCard({
           />
 
           <View style={styles.statsActionsRow}>
-            <Text numberOfLines={1} style={styles.speedText}>
+            <Text numberOfLines={2} style={styles.speedText}>
               {isCompleted
                 ? 'Verified local file'
                 : isDownloading
                   ? `${downloadSpeed || 'Active'}${
-                      estimatedTimeLeft ? ` · ${estimatedTimeLeft}` : ''
+                      estimatedTimeLeft ? `\n${estimatedTimeLeft}` : ''
                     }`
                   : isFailed
                     ? item.error || 'Mirror expired'
                     : isPaused
-                      ? 'Paused · Tap Resume to continue'
+                      ? 'Paused'
                       : 'Waiting turn in queue'}
             </Text>
 
@@ -197,6 +197,16 @@ const DownloadRowCard = React.memo(function DownloadRowCard({
     </LuminousGlassCard>
   );
 });
+
+function UsedStorageValue() {
+  const totalDownloadedBytes = useAppStore(s =>
+    s.downloads.reduce((total, item) => {
+      const bytes = s.downloadProgress[item.id]?.bytesWritten ?? item.bytesWritten;
+      return total + (bytes || (item.status === 'completed' ? item.totalBytes : 0));
+    }, 0)
+  );
+  return <Text numberOfLines={1} style={styles.kpiValue}>{formatBytes(totalDownloadedBytes)}</Text>;
+}
 
 interface ActiveQueueValueProps {
   activeCount: number;
@@ -289,15 +299,6 @@ export default function DownloadsScreen() {
     };
   }, [hasActiveDownloads]);
 
-  const totalDownloadedBytes = useMemo(() => {
-    return downloads.reduce((acc, item) => {
-      if (item.status === 'completed') {
-        return acc + (item.bytesWritten || item.totalBytes || 0);
-      }
-      return acc + (item.bytesWritten || 0);
-    }, 0);
-  }, [downloads]);
-
   const filteredDownloads = useMemo(() => {
     if (activeTab === 'completed') return downloads.filter((d) => d.status === 'completed');
     if (activeTab === 'active') return downloads.filter((d) => d.status !== 'completed');
@@ -357,7 +358,7 @@ export default function DownloadsScreen() {
       Alert.alert(
         'Delete from Library',
         `Remove "${cleanDisplayTitle(item.title)}" from local storage? (${formatBytes(
-          item.bytesWritten || item.totalBytes || 0
+          useAppStore.getState().downloadProgress[item.id]?.bytesWritten ?? item.bytesWritten ?? 0
         )})`,
         [
           { text: 'Cancel', style: 'cancel' },
@@ -486,7 +487,7 @@ export default function DownloadsScreen() {
         <LuminousGlassCard tone="surface" radius={THEME.borderRadius.sm} style={styles.summaryStrip}>
           <View style={styles.summaryCell}>
             <Text numberOfLines={1} style={styles.kpiLabel}>Used</Text>
-            <Text numberOfLines={1} style={styles.kpiValue}>{formatBytes(totalDownloadedBytes)}</Text>
+            <UsedStorageValue />
           </View>
           <View style={styles.summarySep} />
           <View style={styles.summaryCell}>

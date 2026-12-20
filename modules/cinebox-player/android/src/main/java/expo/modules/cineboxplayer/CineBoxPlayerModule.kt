@@ -7,6 +7,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.util.Rational
 import android.view.WindowManager
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -16,6 +17,7 @@ import okhttp3.Request
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 private const val DEFAULT_NET_USER_AGENT =
@@ -24,6 +26,8 @@ private const val MAX_HTML_SNIPPET_BYTES = 32_768L
 private const val MAX_PROBE_DRAIN_BYTES = 65_536L
 
 class CineBoxPlayerModule : Module() {
+  private val downloads = ConcurrentHashMap<String, ParallelVideoDownload>()
+
   private fun buildNetworkRequest(
     url: String,
     headers: Map<String, String>?,
@@ -48,7 +52,7 @@ class CineBoxPlayerModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("CineBoxPlayer")
 
-    Events("onPipModeChanged", "onPipAction", "onMediaKey")
+    Events("onPipModeChanged", "onPipAction", "onMediaKey", "onVideoDownloadProgress")
 
     OnCreate {
       CineBoxPipBridge.onPipModeChanged = { inPip ->
@@ -63,6 +67,7 @@ class CineBoxPlayerModule : Module() {
     }
 
     OnDestroy {
+      downloads.values.forEach { it.stop() }
       CineBoxPipBridge.isPlayerActive = false
       CineBoxPipBridge.isPlaying = false
       CineBoxPipBridge.onPipModeChanged = null
@@ -160,6 +165,29 @@ class CineBoxPlayerModule : Module() {
       val target = (volume.coerceIn(0.0, 1.0) * max).toInt()
       audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
       true
+    }
+
+    AsyncFunction("downloadVideo") { id: String, url: String, uri: String, headers: Map<String, String>, resume: String?, promise: Promise ->
+      val task = ParallelVideoDownload { bytes, total, received, token ->
+        sendEvent("onVideoDownloadProgress", mapOf(
+          "id" to id, "bytes" to bytes.toDouble(), "total" to total.toDouble(),
+          "received" to received.toDouble(), "resumeData" to token
+        ))
+      }
+      downloads[id] = task
+      CineBoxHttpDataSource.Factory.prefetchExecutor.execute {
+        try {
+          promise.resolve(task.run(url, uri, headers, resume, DEFAULT_NET_USER_AGENT))
+        } catch (e: Exception) {
+          promise.reject("ERR_VIDEO_DOWNLOAD", e.message, e)
+        } finally {
+          downloads.remove(id, task)
+        }
+      }
+    }
+
+    AsyncFunction("stopVideoDownload") { id: String ->
+      downloads[id]?.stop()
     }
 
     AsyncFunction("probeStream") Coroutine { url: String, headers: Map<String, String>?, timeoutMs: Int? ->
