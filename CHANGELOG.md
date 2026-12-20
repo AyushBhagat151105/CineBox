@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Planned
+- **Multi-Server Provider Expansion**: Additional anime and international movie scrapers.
+
+---
+
+## [v2.6.0] - 2026-12-20
+
 ### Added
 - **Dedicated Anime Support (`zorotv` + Hybrid Hindi Merge)**:
   - Added `ZorotvProvider` (`src/providers/zorotv/client.ts`) powered by AniList GraphQL discovery/metadata (`src/services/anime.ts`) and `zorotv.com.in` -> `megaplay.buzz` Sub & English Dub HLS streams with dynamic `e1-player.min.js` AES-256-CBC + 90s HMAC CDN token signing and header-authenticated `.vtt` subtitles.
@@ -18,12 +25,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added **Anime** section on Home (`app/(tabs)/index.tsx`, `animeTrending` in `src/services/recommendations.ts`, included in **Pick for me**) and dedicated **Anime** category tab in Discover (`app/(tabs)/discover.tsx`).
   - Added native HLS playback (`androidx.media3:media3-exoplayer-hls:1.9.0` in `modules/cinebox-player/android/build.gradle`), HLS preflight/download guards, floating **Skip Intro / Skip Outro** button with AniSkip fallback, and lazy **Next Ep / Up Next** playback across arcs preserving audio preference (`app/player.tsx`, `PlayerHudOverlay.tsx`).
 - **17 New Sagas (40 Universes, 340 Titles)**: Expanded **Sagas** in `assets/data/collections.json` and `scripts/update-collections.mjs` with Resident Evil, The Walking Dead Universe (7 TV series), Final Destination, Evil Dead (including Ash vs Evil Dead), Wrong Turn, Saw, Scream, Insidious, A Quiet Place, Alien, Predator, Terminator, Mad Max, Planet of the Apes, Jason Bourne, Dhoom, and Krrish.
+- **Parallel Android Video Downloads**: Downloads Android videos using parallel HTTP range connections with safe resume and automatic single-connection fallback when servers do not support ranges.
+
+### Changed
+- **Documentation Cleanup**: Removed stale `cinebox-banner.png`/`.svg` and hardcoded `v2.0.6` references from `README.md`; updated `docs/PROVIDERS.md` and `docs/VLC_PLAYER.md`.
 
 ### Fixed
 - **Sagas Background Artwork**: Fixed saga cards (`app/(tabs)/collections.tsx`) and hero banners (`app/collection.tsx`) displaying the first movie's portrait poster instead of a widescreen background. `scripts/update-collections.mjs` now resolves true 16:9 `image.tmdb.org/t/p/w1280/` backdrops via Cinemeta `moviedb_id`, and both screens prefer `backdropUrl` with `onError` fallback to `posterUrl`.
-
-### Planned
-- **Multi-Server Provider Expansion**: Additional anime and international movie scrapers.
+- **Sagas Season Selection & Premiere Order**: Kept individual seasons selectable for multi-season shows, restored premiere dates in release order, and fixed episode progress tracking.
 
 ---
 
