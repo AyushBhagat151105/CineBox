@@ -291,15 +291,16 @@ When a user requests playback:
 
 ## 📊 Provider Capability Comparison Matrix
 
-| Feature | HDHub4u | 4KHDHub |
-| :--- | :---: | :---: |
-| **Primary Focus** | Bollywood, South Hindi Dubbed, Hollywood | 4K UHD, HDR10+, Dolby Vision Remuxes |
-| **Max Resolution** | 1080p FHD | **2160p (4K UHD)** |
-| **Multichannel Audio** | 5.1 Dolby Digital Plus | **DTS-HD MA 7.1 / Dolby Atmos** |
-| **Domain Resilience** | Active Dynamic Gateway Router | Mirror-Aware Domain Config |
-| **Authentication** | None (HTML Scraper) | None (HTML Scraper) |
-| **Resolvers Supported** | HubCloud, PixelDrain, GDrive | Fast Cloudflare R2, PixelDrain, 10Gbps CDN |
-| **Preflight Probing** | Range `bytes=0-10` Validation | Range `bytes=0-10` & Token Verification |
+| Feature | HDHub4u | 4KHDHub | DudeFilms | ZoroTV (Anime) |
+| :--- | :---: | :---: | :---: | :---: |
+| **Primary Focus** | Bollywood, South Hindi Dubbed, Hollywood | 4K UHD, HDR10+, Dolby Vision Remuxes | Gujarati Cinema | Anime (Sub, Eng Dub, hybrid Hindi merge) |
+| **Max Resolution** | 1080p FHD | **2160p (4K UHD)** | 1080p FHD | 1080p Adaptive HLS |
+| **Multichannel Audio** | 5.1 Dolby Digital Plus | **DTS-HD MA 7.1 / Dolby Atmos** | Stereo / 5.1 | Japanese Sub, Eng Dub (+ Hindi MKV merge) |
+| **Domain Resilience** | Active Dynamic Gateway Router | Mirror-Aware Domain Config | `dudefilms.to` Gateway Resolver | AniList metadata + dynamic `e1-player.min.js` crypto |
+| **Authentication** | None (HTML Scraper) | None (HTML Scraper) | None (HTML Scraper) | None (AniList GraphQL + MegaPlay) |
+| **Resolvers Supported** | HubCloud, PixelDrain, GDrive | Fast Cloudflare R2, PixelDrain, 10Gbps CDN | GDFlix Instant DL | MegaPlay HLS + `.vtt` subs + OP/ED timestamps |
+| **Preflight Probing** | Range `bytes=1-1` Validation | Range `bytes=1-1` & Token Verification | Range `bytes=1-1` Validation | HLS `.m3u8` / `mpegurl` probe |
+| **Offline Download** | Yes (progressive file) | Yes (progressive file) | Yes (progressive file) | Streaming only for HLS (Hindi MKV downloadable) |
 
 ---
 

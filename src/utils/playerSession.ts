@@ -1,4 +1,4 @@
-import { ProviderId, Release, SubtitleOption } from '@/types';
+import { ProviderId, Release, SkipInterval, SubtitleOption } from '@/types';
 
 export interface ActivePlayerSession {
   streamUrl: string;
@@ -16,6 +16,12 @@ export interface ActivePlayerSession {
   subtitles?: SubtitleOption[];
   isSeekable?: boolean;
   isOffline?: boolean;
+  intro?: SkipInterval;
+  outro?: SkipInterval;
+  malId?: number;
+  audioType?: Release['audioType'];
+  /** Ordered episode list for lazy-loaded providers (e.g., anime across arcs) */
+  episodeQueue?: { season: number; episode: number }[];
   /** Remaining candidate releases for in-player mirror/quality switching & failover */
   candidates?: Release[];
   /** All releases for this title to enable Next Episode playback */

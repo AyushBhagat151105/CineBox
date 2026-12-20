@@ -1,5 +1,3 @@
-![CineBox Banner](assets/images/cinebox-banner.png)
-
 # 🎬 CineBox
 
 > **The Next-Generation Cinematic Streaming & Federated Media Aggregator for Android**
@@ -12,7 +10,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-98c0ef?style=for-the-badge)](LICENSE)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-98c0ef?style=for-the-badge)](LICENSE-APACHE)
 
-[![Download APK](https://img.shields.io/badge/Download-CineBox_v2.0.6.apk-98c0ef?style=for-the-badge&logo=android&logoColor=05060f)](https://github.com/AyushBhagat151105/CineBox/releases/latest)
+[![Download APK](https://img.shields.io/badge/Download-Latest_APK-98c0ef?style=for-the-badge&logo=android&logoColor=05060f)](https://github.com/AyushBhagat151105/CineBox/releases/latest)
 [![Official Website](https://img.shields.io/badge/Website-cine--box--aggregator.vercel.app-10121d?style=for-the-badge&logo=vercel&logoColor=d8ecf8)](https://cine-box-aggregator.vercel.app)
 [![Documentation](https://img.shields.io/badge/Explore-Documentation-1b1e2a?style=for-the-badge&logo=bookstack&logoColor=d1e4fa)](#-documentation-index)
 
@@ -37,11 +35,11 @@
 
 ## 🌟 Overview
 
-> 🌐 **Official Website**: [https://cine-box-aggregator.vercel.app](https://cine-box-aggregator.vercel.app) · **Latest Release**: [v2.0.6](https://github.com/AyushBhagat151105/CineBox/releases/latest)
+> 🌐 **Official Website**: [https://cine-box-aggregator.vercel.app](https://cine-box-aggregator.vercel.app) · **Latest Release**: [GitHub Releases](https://github.com/AyushBhagat151105/CineBox/releases/latest)
 
 **CineBox** is a high-performance Android media streaming and catalog aggregation application engineered for cinema enthusiasts who demand uncompromised playback quality.
 
-Traditional mobile streaming clients either rely on stock `ExoPlayer` builds that go silent on **DTS-HD MA / TrueHD / AC-3** tracks or offload every click to an external app. CineBox pairs a **Federated Multi-Source Catalog Aggregator (HDHub4u & 4KHDHub)** with an **in-app 60fps Jetpack Media3 + Jellyfin FFmpeg player** (with one-tap fallback to VLC, MX Player, Just Player, or mpv), delivering hardware HDR playback, live audio/subtitle switching, swipe gestures, PiP, and Android TV D-Pad navigation natively inside the app.
+Traditional mobile streaming clients either rely on stock `ExoPlayer` builds that go silent on **DTS-HD MA / TrueHD / AC-3** tracks or offload every click to an external app. CineBox pairs a **Federated Multi-Source Catalog Aggregator (HDHub4u, 4KHDHub, DudeFilms, and ZoroTV + AniList)** with an **in-app 60fps Jetpack Media3 + Jellyfin FFmpeg player** (including native HLS playback and one-tap fallback to VLC, MX Player, Just Player, or mpv), delivering hardware HDR playback, live audio/subtitle switching, Skip Intro/Outro, swipe gestures, PiP, and Android TV D-Pad navigation natively inside the app.
 
 ---
 
@@ -50,12 +48,15 @@ Traditional mobile streaming clients either rely on stock `ExoPlayer` builds tha
 ### 1. 🛰️ Federated Multi-Catalog Aggregation
 - **HDHub4u Anti-DMCA Gateway Router**: Dynamically probes live redirect gateways (`h4.suncdn.org/host/`, `points.topapii.com/host/`, `dns.pingora.fyi/v2/host`) to circumvent ISP blocking and domain takedowns.
 - **4KHDHub 2160p Remux Engine**: Scrapes and indexes high-bitrate 4K UHD, HDR10, and Dolby Vision releases with embedded DTS-HD and Dolby Atmos audio tags.
-- **Deduplication & Preflight Probing**: Runs concurrent range preflight probes (`Range: bytes=0-10`) to confirm HTTP 206 seekability, discard broken mirrors, and auto-failover across backup sources.
+- **DudeFilms Gujarati Catalog**: Dedicated regional provider for Gujarati cinema with dynamic domain discovery.
+- **Anime Support (ZoroTV + AniList + Hindi Merge)**: Keyless AniList discovery (Home **Anime** shelf + Discover **Anime** tab), `zorotv.com.in` -> `megaplay.buzz` Sub & English Dub HLS streams with `.vtt` subtitles and dynamic token signing, plus title/synonym-matched Hindi/Multi MKV releases from HDHub4u/4KHDHub. Includes TMDB **Arc Poster Cards**, AnimeFillerList canon/mixed/filler badges with `Hide filler`, **Skip Intro / Skip Outro** (with AniSkip fallback), and lazy **Next Ep / Up Next** across arcs.
+- **Sagas (Franchise Universes)**: 40 curated universes and 340 movies/series with release/timeline ordering, watch-progress tracking, true 16:9 `image.tmdb.org` widescreen backdrops, and live Wikidata search.
+- **Deduplication & Preflight Probing**: Runs concurrent range preflight probes (`Range: bytes=1-1`, plus HLS `.m3u8` validation) to verify healthy streams, reject tiny error payloads, and auto-failover across backup sources.
 
 ### 2. 🎬 60fps Built-in Media3 + FFmpeg Player & External Fallback
 - **SurfaceView + Jellyfin FFmpeg**: Renders hardware-decoded 4K HEVC/HDR via `SurfaceView` paired with `org.jellyfin.media3:media3-ffmpeg-decoder` for **DTS, DTS-HD, TrueHD, AC3, and EAC3** tracks.
 - **UI-Thread Gestures & HUD**: Built on `react-native-gesture-handler` v3 worklets and `react-native-reanimated` v4 for smooth scrubbers, double-tap seek, left/right brightness & volume swipes, pinch-to-fit, Picture-in-Picture, and Android TV D-Pad controls.
-- **Live Audio, Subtitle & Sideloading**: Switch multi-language embedded audio tracks, select or sideload SRT/VTT/ASS subtitles, auto-match preferred audio language, and trigger automatic Up Next episode countdowns.
+- **Live Audio, Subtitle & Sideloading**: Switch multi-language embedded audio tracks, select or sideload SRT/VTT/ASS subtitles, auto-match preferred audio language, play HLS (`.m3u8`) anime streams with **Skip Intro / Skip Outro**, and trigger automatic Up Next episode countdowns (including lazy episode loading across anime arcs).
 - **External Player Bridge & Sidecar**: Optionally launch or fail over to **VLC, MX Player, Just Player, mpv, or System Chooser** via native Android Intent with `AppState` watch-progress reconciliation.
 
 ### 3. 🚀 Over-The-Air (OTA) APK Updates

@@ -4,6 +4,7 @@ const PROVIDER_LABELS: Record<ProviderId, string> = {
   hdhub4u: 'HDHub4u',
   fourkhdhub: '4KHDHub',
   dudefilms: 'DudeFilms',
+  zorotv: 'ZoroTV',
 };
 
 /** Returns the human-readable display name for a provider identifier. */
@@ -142,14 +143,24 @@ export function sortReleasesByPreference(
 // Movie and episode files should comfortably exceed small CDN error pages.
 export const MIN_VIDEO_BYTES = 64 * 1024;
 
+/** Returns true when a stream URL or content-type represents an HLS playlist. */
+export function isHlsStream(url?: string, contentType?: string): boolean {
+  if (contentType && /\bmpegurl\b/i.test(contentType)) return true;
+  if (!url) return false;
+  const clean = url.split('?')[0].split('#')[0].toLowerCase();
+  return clean.endsWith('.m3u8');
+}
+
 export function isNonVideoResponse(contentType: string): boolean {
+  if (/\bmpegurl\b/i.test(contentType)) return false;
   return /^(?:text\/|image\/)|\b(?:json|xml|xhtml)\b/i.test(contentType.trim());
 }
 
 export function isValidVideoDownload(status: number, headers: Record<string, string>, size: number): boolean {
   if ((status !== 200 && status !== 206) || !(size >= MIN_VIDEO_BYTES)) return false;
   const header = (name: string) => Object.entries(headers).find(([key]) => key.toLowerCase() === name)?.[1];
-  if (isNonVideoResponse(header('content-type') || '')) return false;
+  const contentType = header('content-type') || '';
+  if (isHlsStream(undefined, contentType) || isNonVideoResponse(contentType)) return false;
   if (status === 206) {
     const range = /^bytes \d+-(\d+)\/(\d+)$/i.exec(header('content-range') || '');
     return !!range && Number(range[1]) + 1 === size && Number(range[2]) === size;

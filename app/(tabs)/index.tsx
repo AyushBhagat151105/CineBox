@@ -71,6 +71,7 @@ const EMPTY_FEEDS: HomeCuratedFeeds = {
   sciFiPicks: [],
   bollywoodHindi: [],
   gujaratiMovies: [],
+  animeTrending: [],
 };
 
 function hasAnyFeedItems(feeds: HomeCuratedFeeds): boolean {
@@ -1145,7 +1146,7 @@ export default function HomeScreen() {
   }, [router]);
 
   const goDiscoverCategory = useCallback(
-    (category: 'all' | 'series' | '4k' | 'bollywood' | 'gujarati' | 'trending', genre?: string) => {
+    (category: 'all' | 'series' | '4k' | 'bollywood' | 'gujarati' | 'anime' | 'trending', genre?: string) => {
       router.push({
         pathname: '/(tabs)/discover',
         params: genre ? { category, genre } : { category },
@@ -1165,6 +1166,7 @@ export default function HomeScreen() {
   const goDiscoverScifi = useCallback(() => goDiscoverCategory('all', 'scifi'), [goDiscoverCategory]);
   const goDiscoverBollywood = useCallback(() => goDiscoverCategory('bollywood'), [goDiscoverCategory]);
   const goDiscoverGujarati = useCallback(() => goDiscoverCategory('gujarati'), [goDiscoverCategory]);
+  const goDiscoverAnime = useCallback(() => goDiscoverCategory('anime'), [goDiscoverCategory]);
 
   const goVault = useCallback(() => {
     router.push({ pathname: '/(tabs)/downloads', params: { tab: 'saved' } });
@@ -1188,6 +1190,7 @@ export default function HomeScreen() {
       { label: '4K Ultra HD', items: feeds.fourKUhd },
       { label: 'Bollywood & Hindi', items: feeds.bollywoodHindi },
       { label: 'Gujarati Cinema', items: feeds.gujaratiMovies },
+      { label: 'Anime', items: feeds.animeTrending },
       { label: 'Your watchlist', items: watchlistCatalog },
     ];
     const seen = new Set<string>();
@@ -1355,6 +1358,17 @@ export default function HomeScreen() {
         eyebrowTag: 'Gujarati Cinema',
       });
     }
+    if (feeds.animeTrending.length > 0) {
+      sections.push({
+        id: 'anime',
+        type: 'shelf',
+        label: 'Anime',
+        actionLabel: 'All Anime',
+        onActionPress: goDiscoverAnime,
+        items: feeds.animeTrending,
+        eyebrowTag: 'Anime',
+      });
+    }
     if (isLoading && !hasAnyFeedItems(feeds)) {
       sections.push({ id: 'skeleton' });
     }
@@ -1373,6 +1387,7 @@ export default function HomeScreen() {
     goDiscover4k,
     goDiscoverBollywood,
     goDiscoverGujarati,
+    goDiscoverAnime,
   ]);
 
   const listHeader = useMemo(

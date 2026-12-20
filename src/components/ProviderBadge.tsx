@@ -22,6 +22,10 @@ const PROVIDER_CONFIG: Record<ProviderId, { label: string; tint: string }> = {
     label: getProviderLabel('dudefilms'),
     tint: THEME.colors.success,
   },
+  zorotv: {
+    label: getProviderLabel('zorotv'),
+    tint: '#4ade80',
+  },
 };
 
 export const ProviderBadge: React.FC<ProviderBadgeProps> = ({ provider, size = 'small' }) => {

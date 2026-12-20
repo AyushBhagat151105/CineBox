@@ -1,6 +1,11 @@
 import { SvgProps } from 'react-native-svg';
 
-export type ProviderId = 'hdhub4u' | 'fourkhdhub' | 'dudefilms';
+export type ProviderId = 'hdhub4u' | 'fourkhdhub' | 'dudefilms' | 'zorotv';
+
+export interface SkipInterval {
+  start: number;
+  end: number;
+}
 export type PreferredPlayer = 'builtin' | 'ask' | 'vlc' | 'mx' | 'just' | 'mpv' | 'chooser';
 export type PreferredQuality = '4K' | '1080p' | '720p' | 'Auto';
 
@@ -62,6 +67,9 @@ export interface Release {
   season?: number;
   episode?: number;
   audioLanguage?: string;
+  audioType?: 'sub' | 'dub' | 'hindi' | 'dual';
+  streamType?: 'file' | 'hls';
+  malId?: number;
   mirrors: SourceMirror[];
   resourceId?: string;
 }
@@ -71,16 +79,21 @@ export interface Episode {
   number: number;
   title?: string;
   overview?: string;
+  fillerType?: 'canon' | 'mixed' | 'filler' | 'anime_canon';
 }
 
 export interface Season {
   number: number;
+  label?: string;
+  posterUrl?: string;
   episodes: Episode[];
 }
 
 export interface MediaDetails {
   id: ProviderMediaId;
   imdbId?: string;
+  malId?: number;
+  anilistId?: number;
   title: string;
   mediaType: MediaType;
   year?: string;
@@ -106,6 +119,9 @@ export interface PlaybackSource {
   subtitles?: SubtitleOption[];
   audioTracks?: AudioTrackOption[];
   isSeekable?: boolean;
+  intro?: SkipInterval;
+  outro?: SkipInterval;
+  malId?: number;
   sourceLabel: string;
   title: string;
 }

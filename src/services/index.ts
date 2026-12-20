@@ -6,4 +6,5 @@ export * from './downloader';
 export * from './recommendations';
 export * from './castImages';
 export * from './collections';
+export * from './anime';
 

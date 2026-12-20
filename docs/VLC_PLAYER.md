@@ -12,7 +12,8 @@ An earlier embedded player attempt suffered frame drops due to JS-thread `PanRes
 | :--- | :--- | :--- |
 | **Video Surface** | `SurfaceView` inside `AspectRatioFrameLayout` | Zero GPU compositor copy overhead (smooth 60fps HDR & 4K) |
 | **Audio Decoders** | `DefaultRenderersFactory` (`EXTENSION_RENDERER_MODE_ON`) + `org.jellyfin.media3:media3-ffmpeg-decoder` | Decodes DTS, DTS-HD, TrueHD, AC3, EAC3, and multi-track MKV audio in-app |
-| **Track & Subtitles** | Media3 `Tracks` inspection + `SubtitleView` + `MediaItem.SubtitleConfiguration` | Live audio/subtitle switching and external SRT/VTT/ASS subtitle sideloading |
+| **Track & Subtitles** | Media3 `Tracks` inspection + `SubtitleView` + `MediaItem.SubtitleConfiguration` | Live audio/subtitle switching and external SRT/VTT/ASS subtitle sideloading with HTTP header forwarding |
+| **HLS & Anime Controls** | `media3-exoplayer-hls:1.9.0` + `PlayerHudOverlay` skip button + AniSkip fallback | Adaptive `.m3u8` playback, floating Skip Intro/Outro pill, and lazy Next Ep / Up Next across arcs |
 | **Touch Gestures** | `react-native-gesture-handler` v3 + `react-native-worklets` / `react-native-reanimated` v4 | Worklet-driven scrubbing, double-tap seek, brightness/volume swipes, pinch zoom |
 | **TV & PiP** | Android Picture-in-Picture `RemoteAction`s + `dispatchKeyEvent` hardware media keys | Seamless Android TV D-Pad seeking and floating PiP mini-player |
 | **External Fallback** | Native intent launcher for VLC, MX Player, Just Player, mpv, or System Chooser | Instant fallback via `vlcService.launchExternalPlayer(...)` |

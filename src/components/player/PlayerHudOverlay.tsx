@@ -39,6 +39,7 @@ interface PlayerHudOverlayProps {
   hasNextEpisode: boolean;
   nextEpisodeLabel?: string;
   upNextSecondsLeft: number | null;
+  skipSegment?: { kind: 'intro' | 'outro'; end: number } | null;
   errorState: { message: string; isCodecError: boolean } | null;
   gestureFeedback?: GestureFeedbackState | null;
   displayPositionSec: number;
@@ -64,6 +65,7 @@ interface PlayerHudOverlayProps {
   onOpenExternalPlayer: () => void;
   onPlayNextEpisode: () => void;
   onCancelUpNext: () => void;
+  onSkipSegment?: () => void;
   onRetryStream: () => void;
 }
 
@@ -96,6 +98,7 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
   hasNextEpisode,
   nextEpisodeLabel,
   upNextSecondsLeft,
+  skipSegment = null,
   errorState,
   gestureFeedback = null,
   displayPositionSec,
@@ -121,6 +124,7 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
   onOpenExternalPlayer,
   onPlayNextEpisode,
   onCancelUpNext,
+  onSkipSegment,
   onRetryStream,
 }) => {
   const insets = useSafeAreaInsets();
@@ -207,7 +211,7 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
         </View>
       )}
 
-      {isTV && !hudVisible && upNextSecondsLeft === null ? (
+      {isTV && !hudVisible && upNextSecondsLeft === null && !skipSegment ? (
         <Pressable
           style={StyleSheet.absoluteFill}
           accessibilityLabel="Show playback controls"
@@ -550,6 +554,29 @@ export const PlayerHudOverlay: React.FC<PlayerHudOverlayProps> = ({
             </View>
           </View>
         </Animated.View>
+      )}
+
+      {skipSegment && onSkipSegment && !isLocked && upNextSecondsLeft === null && (
+        <Pressable
+          focusable
+          accessibilityRole="button"
+          accessibilityLabel={skipSegment.kind === 'intro' ? 'Skip intro' : 'Skip outro'}
+          onFocus={() => setFocusedBtn('skip_segment')}
+          onBlur={() => setFocusedBtn(null)}
+          onPress={onSkipSegment}
+          style={[
+            styles.skipSegmentBtn,
+            {
+              right: Math.max(18, insets.right),
+              bottom: hudVisible ? Math.max(118, insets.bottom + 102) : Math.max(28, insets.bottom + 18),
+            },
+            focusedBtn === 'skip_segment' && styles.focusedPrimaryRing,
+          ]}>
+          <Ionicons name="play-skip-forward" size={15} color={THEME.colors.background} />
+          <Text style={styles.skipSegmentText}>
+            {skipSegment.kind === 'intro' ? 'Skip Intro' : 'Skip Outro'}
+          </Text>
+        </Pressable>
       )}
 
       {upNextSecondsLeft !== null && hasNextEpisode && (
@@ -952,6 +979,23 @@ const styles = StyleSheet.create({
     color: THEME.colors.text,
     fontSize: 14,
     fontWeight: '600',
+  },
+  skipSegmentBtn: {
+    position: 'absolute',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+    height: 44,
+    borderRadius: THEME.borderRadius.full,
+    backgroundColor: THEME.colors.primary,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.22)',
+  },
+  skipSegmentText: {
+    color: THEME.colors.background,
+    fontSize: 13.5,
+    fontWeight: '700',
   },
   focusedRing: {
     borderColor: THEME.colors.primary,

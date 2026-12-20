@@ -93,7 +93,7 @@ function parseProviderTargets(
     const parsed = JSON.parse(rawProviderIds) as Partial<Record<ProviderId, string>>;
     for (const [prov, val] of Object.entries(parsed)) {
       if (
-        (prov === 'hdhub4u' || prov === 'fourkhdhub' || prov === 'dudefilms') &&
+        (prov === 'hdhub4u' || prov === 'fourkhdhub' || prov === 'dudefilms' || prov === 'zorotv') &&
         typeof val === 'string' &&
         val.length > 0 &&
         !targets.some((t) => t.provider === prov && t.id === val)
@@ -157,12 +157,15 @@ const LiveDownloadProgressCapsule = React.memo(function LiveDownloadProgressCaps
 interface EpisodeItemEntry {
   episode: number;
   season?: number;
+  fillerType?: 'canon' | 'mixed' | 'filler' | 'anime_canon';
 }
 
 interface EpisodeRowProps {
   ep: number;
   seasonNum?: number;
   showSeasonTag?: boolean;
+  fillerType?: EpisodeItemEntry['fillerType'];
+  hideDownload?: boolean;
   qualitiesText: string;
   sourceCount: number;
   isWatched: boolean;
@@ -181,6 +184,8 @@ const EpisodeRow = React.memo(function EpisodeRow({
   ep,
   seasonNum,
   showSeasonTag = false,
+  fillerType,
+  hideDownload = false,
   qualitiesText,
   sourceCount,
   isWatched,
@@ -246,6 +251,10 @@ const EpisodeRow = React.memo(function EpisodeRow({
               <Text style={styles.epStatusWatched}>Watched</Text>
             ) : isEpResuming ? (
               <Text style={styles.epStatusResume}>Resume {formatProgressTime(resumeSeconds)}</Text>
+            ) : fillerType === 'filler' ? (
+              <Text style={styles.epFillerBadge}>Filler</Text>
+            ) : fillerType === 'mixed' ? (
+              <Text style={styles.epMixedBadge}>Mixed</Text>
             ) : null}
           </View>
           <Text style={styles.epMeta} numberOfLines={1}>
@@ -289,7 +298,7 @@ const EpisodeRow = React.memo(function EpisodeRow({
               fallbackPercent={activeDownload.progressPercent || 0}
             />
           </Pressable>
-        ) : (
+        ) : !hideDownload ? (
           <Pressable
             focusable
             hitSlop={6}
@@ -310,7 +319,7 @@ const EpisodeRow = React.memo(function EpisodeRow({
               color={focusedBtn === 'dl' ? THEME.colors.primary : THEME.colors.textSecondary}
             />
           </Pressable>
-        )}
+        ) : null}
 
         <Pressable
           focusable
@@ -483,6 +492,10 @@ const ReleasePrintCard = React.memo(function ReleasePrintCard({
                 <Text style={styles.releaseIconText}>Retry</Text>
               </Pressable>
             )
+          ) : rel.streamType === 'hls' ? (
+            <View style={styles.streamOnlyPill}>
+              <Text style={styles.streamOnlyText}>Stream only</Text>
+            </View>
           ) : (
             <Pressable
               focusable
@@ -587,6 +600,8 @@ export default function DetailsScreen() {
   const resolveAbortRef = useRef<AbortController | null>(null);
 
   const [selectedQuality, setSelectedQuality] = useState<string>('all');
+  const [selectedAudio, setSelectedAudio] = useState<'all' | 'sub' | 'dub' | 'hindi'>('all');
+  const [hideFiller, setHideFiller] = useState(false);
   const [selectedSeason, setSelectedSeason] = useState<number | 'packs' | 'all'>('all');
   const [selectedEpisode, setSelectedEpisode] = useState<number | 'all'>('all');
   const [failedPosterUris, setFailedPosterUris] = useState<Record<string, true>>({});
@@ -663,26 +678,33 @@ export default function DetailsScreen() {
             )
           : Promise.resolve();
 
-        const releasesTask = aggregator
-          .getAllReleases(releaseTargets)
-          .then((rels) => {
-            if (!active) return;
-            setReleases(rels);
-            const seasonsFound = Array.from(
-              new Set(rels.filter((r) => r.season !== undefined).map((r) => r.season!))
-            ).sort((a, b) => a - b);
-            const activeProg = useAppStore.getState().getProgress(mediaId, undefined, undefined, provider);
-            const initialSeason = pickInitialSeason(seasonsFound, activeProg);
-            if (initialSeason !== undefined) {
-              setSelectedSeason(initialSeason);
-            }
-          })
-          .catch(() => {
-            if (active) setReleaseFailure(true);
-          })
-          .finally(() => {
-            if (active) setLoadingReleases(false);
-          });
+        const releasesTask =
+          provider === 'zorotv'
+            ? Promise.resolve().then(async () => {
+                await detailsTask;
+                if (!active) return;
+                setLoadingReleases(false);
+              })
+            : aggregator
+                .getAllReleases(releaseTargets)
+                .then((rels) => {
+                  if (!active) return;
+                  setReleases(rels);
+                  const seasonsFound = Array.from(
+                    new Set(rels.filter((r) => r.season !== undefined).map((r) => r.season!))
+                  ).sort((a, b) => a - b);
+                  const activeProg = useAppStore.getState().getProgress(mediaId, undefined, undefined, provider);
+                  const initialSeason = pickInitialSeason(seasonsFound, activeProg);
+                  if (initialSeason !== undefined) {
+                    setSelectedSeason(initialSeason);
+                  }
+                })
+                .catch(() => {
+                  if (active) setReleaseFailure(true);
+                })
+                .finally(() => {
+                  if (active) setLoadingReleases(false);
+                });
 
         await Promise.allSettled([detailsTask, releasesTask]);
       } catch (err) {
@@ -711,7 +733,24 @@ export default function DetailsScreen() {
     return paramMediaType === 'series';
   }, [hasEpisodeReleases, details, paramTitle, mediaId, paramMediaType]);
 
+  const isAnime = provider === 'zorotv';
+
+  useEffect(() => {
+    if (!isAnime || !details?.seasons?.length) return;
+    if (selectedSeason !== 'all') return;
+    const nums = details.seasons.map((s) => s.number).sort((a, b) => a - b);
+    const activeProg = useAppStore.getState().getProgress(mediaId, undefined, undefined, provider);
+    const initial = pickInitialSeason(nums, activeProg) ?? nums[0];
+    if (initial !== undefined) setSelectedSeason(initial);
+  }, [isAnime, details?.seasons, mediaId, provider, selectedSeason]);
+
   const availableSeasons = useMemo(() => {
+    if (isAnime && details?.seasons?.length) {
+      return {
+        seasons: details.seasons.map((s) => s.number).sort((a, b) => a - b),
+        hasPacks: false,
+      };
+    }
     const set = new Set<number>();
     let hasPacks = false;
     for (const r of releases) {
@@ -719,9 +758,32 @@ export default function DetailsScreen() {
       if (r.episode === undefined && /\b(?:pack|complete)\b/i.test(r.filename)) hasPacks = true;
     }
     return { seasons: Array.from(set).sort((a, b) => a - b), hasPacks };
-  }, [releases]);
+  }, [isAnime, details?.seasons, releases]);
+
+  const activeSeasonHasFiller = useMemo(() => {
+    if (!isAnime || !details?.seasons?.length) return false;
+    const target =
+      typeof selectedSeason === 'number'
+        ? details.seasons.find((s) => s.number === selectedSeason)
+        : details.seasons[0];
+    return Boolean(target?.episodes.some((ep) => ep.fillerType === 'filler'));
+  }, [isAnime, details?.seasons, selectedSeason]);
 
   const availableEpisodeItems = useMemo<EpisodeItemEntry[]>(() => {
+    if (isAnime && details?.seasons?.length) {
+      const targetSeasons =
+        typeof selectedSeason === 'number'
+          ? details.seasons.filter((s) => s.number === selectedSeason)
+          : details.seasons;
+      const list: EpisodeItemEntry[] = [];
+      for (const s of targetSeasons) {
+        for (const ep of s.episodes) {
+          if (hideFiller && ep.fillerType === 'filler') continue;
+          list.push({ season: s.number, episode: ep.number, fillerType: ep.fillerType });
+        }
+      }
+      return list;
+    }
     if (!isSeries || selectedSeason === 'packs') return [];
     const seen = new Set<string>();
     const list: EpisodeItemEntry[] = [];
@@ -741,7 +803,7 @@ export default function DetailsScreen() {
       const sb = b.season ?? 0;
       return sa !== sb ? sa - sb : a.episode - b.episode;
     });
-  }, [isSeries, releases, selectedSeason]);
+  }, [isAnime, details?.seasons, hideFiller, isSeries, releases, selectedSeason]);
 
   const filteredReleases = useMemo(() => {
     return releases.filter((r) => {
@@ -755,6 +817,14 @@ export default function DetailsScreen() {
 
       if (selectedEpisode !== 'all' && selectedSeason !== 'packs') {
         if (r.episode !== selectedEpisode) return false;
+      }
+
+      if (selectedAudio !== 'all') {
+        if (selectedAudio === 'hindi') {
+          if (r.audioType !== 'hindi' && r.audioType !== 'dual') return false;
+        } else if (r.audioType !== selectedAudio) {
+          return false;
+        }
       }
 
       if (selectedQuality !== 'all') {
@@ -775,6 +845,7 @@ export default function DetailsScreen() {
     availableSeasons.seasons.length,
     selectedSeason,
     selectedEpisode,
+    selectedAudio,
     selectedQuality,
   ]);
 
@@ -912,16 +983,56 @@ export default function DetailsScreen() {
     return opts;
   }, [qualityCounts]);
 
+  const animeEpisodeQueue = useMemo(() => {
+    if (!isAnime || !details?.seasons?.length) return undefined;
+    const queue: { season: number; episode: number }[] = [];
+    for (const s of details.seasons) {
+      for (const ep of s.episodes) {
+        if (hideFiller && ep.fillerType === 'filler') continue;
+        queue.push({ season: s.number, episode: ep.number });
+      }
+    }
+    return queue.length > 0 ? queue : undefined;
+  }, [isAnime, details?.seasons, hideFiller]);
+
+  const audioOptions = useMemo(() => {
+    const scope =
+      selectedEpisode !== 'all' ? releases.filter((r) => r.episode === selectedEpisode) : releases;
+    const hasSub = scope.some((r) => r.audioType === 'sub');
+    const hasDub = scope.some((r) => r.audioType === 'dub');
+    const hasHindi = scope.some((r) => r.audioType === 'hindi' || r.audioType === 'dual');
+    if (!hasSub && !hasDub && !hasHindi) return [];
+    const opts: { id: 'all' | 'sub' | 'dub' | 'hindi'; label: string }[] = [
+      { id: 'all', label: 'All Audio' },
+    ];
+    if (hasSub) opts.push({ id: 'sub', label: 'Sub' });
+    if (hasDub) opts.push({ id: 'dub', label: 'Eng Dub' });
+    if (hasHindi) opts.push({ id: 'hindi', label: 'Hindi' });
+    return opts;
+  }, [releases, selectedEpisode]);
+
   const seasonOptions = useMemo(() => {
-    const opts: { id: number | 'packs' | 'all'; label: string }[] = availableSeasons.seasons.map(
-      (s) => ({ id: s, label: `Season ${s}` })
-    );
+    const metaByNum = new Map((details?.seasons ?? []).map((s) => [s.number, s]));
+    const opts: { id: number | 'packs' | 'all'; label: string; posterUrl?: string }[] =
+      availableSeasons.seasons.map((s) => {
+        const meta = metaByNum.get(s);
+        return {
+          id: s,
+          label: meta?.label || `Season ${s}`,
+          posterUrl: meta?.posterUrl,
+        };
+      });
     if (availableSeasons.hasPacks) opts.push({ id: 'packs', label: 'Complete Packs' });
-    if (availableSeasons.seasons.length > 1 || (availableSeasons.seasons.length === 1 && availableSeasons.hasPacks)) {
+    if (!isAnime && (availableSeasons.seasons.length > 1 || (availableSeasons.seasons.length === 1 && availableSeasons.hasPacks))) {
       opts.push({ id: 'all', label: 'All Seasons' });
     }
     return opts;
-  }, [availableSeasons]);
+  }, [availableSeasons, details?.seasons, isAnime]);
+
+  const hasArcPosters = useMemo(
+    () => Boolean(isAnime && seasonOptions.some((s) => s.posterUrl)),
+    [isAnime, seasonOptions]
+  );
 
   const preferredPool = useMemo(() => {
     const pool = filteredReleases.length > 0 ? filteredReleases : releases;
@@ -1095,6 +1206,12 @@ export default function DetailsScreen() {
           resumeSeconds: resumeSec,
           durationSeconds: durationSec,
           isSeekable: source.isSeekable,
+          subtitles: source.subtitles,
+          intro: source.intro,
+          outro: source.outro,
+          malId: source.malId ?? details?.malId,
+          audioType: chosenRelease.audioType,
+          episodeQueue: animeEpisodeQueue,
           candidates,
           allReleases: releases,
           headers: source.headers,
@@ -1121,6 +1238,8 @@ export default function DetailsScreen() {
       details?.title,
       details?.posterUrl,
       details?.backdropUrl,
+      details?.malId,
+      animeEpisodeQueue,
       downloads,
       paramTitle,
       isSeries,
@@ -1146,19 +1265,61 @@ export default function DetailsScreen() {
     [releases, selectedSeason, preferredQuality, preferredLanguage]
   );
 
+  const fetchZoroEpisodeReleases = useCallback(
+    async (epNum: number, seasonOverride?: number): Promise<Release[]> => {
+      const sNum =
+        seasonOverride ?? (typeof selectedSeason === 'number' ? selectedSeason : 1);
+      setLoadingReleases(true);
+      try {
+        const fetched = await aggregator.getAllReleases(
+          [{ provider: 'zorotv', id: mediaId }],
+          sNum,
+          epNum
+        );
+        setReleases((prev) => {
+          const kept = prev.filter((r) => !(r.season === sNum && r.episode === epNum));
+          return [...kept, ...fetched];
+        });
+        return fetched;
+      } catch {
+        Alert.alert('Sources unavailable', 'Could not load streams for this episode right now.');
+        return [];
+      } finally {
+        setLoadingReleases(false);
+      }
+    },
+    [mediaId, selectedSeason]
+  );
+
   const handlePlayEpisode = useCallback(
     async (epNum: number, seasonOverride?: number) => {
-      const sorted = getSortedReleasesForEpisode(epNum, seasonOverride);
+      let sorted = getSortedReleasesForEpisode(epNum, seasonOverride);
+      if (sorted.length === 0 && isAnime) {
+        const fetched = await fetchZoroEpisodeReleases(epNum, seasonOverride);
+        sorted = sortReleasesByPreference(fetched, preferredQuality, preferredLanguage);
+      }
       if (sorted.length > 0) {
         await handlePlayRelease(sorted[0]);
       }
     },
-    [getSortedReleasesForEpisode, handlePlayRelease]
+    [fetchZoroEpisodeReleases, getSortedReleasesForEpisode, handlePlayRelease, isAnime, preferredLanguage, preferredQuality]
   );
 
   const handleQuickPlay = useCallback(async () => {
     if (resolvingLockRef.current) return;
-    const targetPool = nextEpisodeTarget ? nextEpisodeTarget.releases : quickPlayPool;
+    let targetPool = nextEpisodeTarget ? nextEpisodeTarget.releases : quickPlayPool;
+    if (targetPool.length === 0 && isAnime && !isContentOffline) {
+      const epNum =
+        typeof selectedEpisode === 'number'
+          ? selectedEpisode
+          : currentActiveProgress?.episode ?? availableEpisodeItems[0]?.episode ?? 1;
+      const sNum =
+        typeof selectedSeason === 'number'
+          ? selectedSeason
+          : currentActiveProgress?.season ?? 1;
+      const fetched = await fetchZoroEpisodeReleases(epNum, sNum);
+      targetPool = sortReleasesByPreference(fetched, preferredQuality, preferredLanguage);
+    }
     if (targetPool.length === 0 && !isContentOffline) return;
 
     const controller = new AbortController();
@@ -1248,6 +1409,12 @@ export default function DetailsScreen() {
         resumeSeconds: resumeSec,
         durationSeconds: durationSec,
         isSeekable: source.isSeekable,
+        subtitles: source.subtitles,
+        intro: source.intro,
+        outro: source.outro,
+        malId: source.malId ?? details?.malId,
+        audioType: chosenRelease.audioType,
+        episodeQueue: animeEpisodeQueue,
         candidates: targetPool,
         allReleases: releases,
         headers: source.headers,
@@ -1267,6 +1434,11 @@ export default function DetailsScreen() {
   }, [
     nextEpisodeTarget,
     quickPlayPool,
+    isAnime,
+    availableEpisodeItems,
+    fetchZoroEpisodeReleases,
+    preferredQuality,
+    preferredLanguage,
     isContentOffline,
     getProgress,
     mediaId,
@@ -1277,6 +1449,8 @@ export default function DetailsScreen() {
     details?.title,
     details?.posterUrl,
     details?.backdropUrl,
+    details?.malId,
+    animeEpisodeQueue,
     hasWatchProgress,
     selectedSeason,
     selectedEpisode,
@@ -1302,6 +1476,13 @@ export default function DetailsScreen() {
   );
 
   const handleInitiateDownload = useCallback(async (rel: Release) => {
+    if (rel.streamType === 'hls') {
+      Alert.alert(
+        'Streaming only',
+        'HLS anime streams cannot be saved offline yet. Pick a Hindi/MKV release when available.'
+      );
+      return;
+    }
     try {
       const space = await downloaderService.getFreeDiskSpace();
       setFreeSpaceBytes(space);
@@ -1325,10 +1506,14 @@ export default function DetailsScreen() {
 
   const handleOpenEpisodeOptions = useCallback((epNum: number, seasonOverride?: number) => {
     setSelectedQuality('all');
+    setSelectedAudio('all');
     if (seasonOverride !== undefined) setSelectedSeason(seasonOverride);
     setSelectedEpisode(epNum);
     setOptionsModalVisible(true);
-  }, []);
+    if (isAnime && getSortedReleasesForEpisode(epNum, seasonOverride).length === 0) {
+      void fetchZoroEpisodeReleases(epNum, seasonOverride);
+    }
+  }, [fetchZoroEpisodeReleases, getSortedReleasesForEpisode, isAnime]);
 
   const handlePlayOfflineItem = useCallback((item: DownloadItem, resumeSec: number) => {
     void downloaderService.playOffline(item, resumeSec);
@@ -1471,11 +1656,15 @@ export default function DetailsScreen() {
                   : 'Watch Now'
                 : loadingReleases
                   ? 'Finding Streams...'
-                  : 'No Streams';
+                  : isAnime
+                    ? isSeries
+                      ? 'Watch Ep 1'
+                      : 'Watch Now'
+                    : 'No Streams';
 
   const canRetry = releaseFailure && !loadingReleases && !isContentOffline;
   const primaryLabel = canRetry ? 'Retry Streams' : playLabel;
-  const primaryDisabled = (!canRetry && !releases.length && !isContentOffline) || resolvingRelease !== null;
+  const primaryDisabled = (!canRetry && !releases.length && !isContentOffline && !isAnime) || resolvingRelease !== null;
   const onPrimaryPress = canRetry ? () => setReleaseAttempt(attempt => attempt + 1) : handleQuickPlay;
 
   const currentSelection = nextEpisodeTarget?.releases[0] || quickPlayPool[0] || preferredPool[0];
@@ -1732,7 +1921,7 @@ export default function DetailsScreen() {
     (availableSeasons.seasons.length > 0 ||
       availableEpisodeItems.length > 0 ||
       availableSeasons.hasPacks);
-  const virtualizedEpisodes = showEpisodeSection && !loadingReleases ? availableEpisodeItems : [];
+  const virtualizedEpisodes = showEpisodeSection && (!loadingReleases || isAnime) ? availableEpisodeItems : [];
 
   const renderEpisodeRow = useCallback(
     ({ item }: { item: EpisodeItemEntry }) => {
@@ -1772,7 +1961,9 @@ export default function DetailsScreen() {
             ep={item.episode}
             seasonNum={seasonNum}
             showSeasonTag={selectedSeason === 'all' && availableSeasons.seasons.length > 1}
-            qualitiesText={qualitiesText}
+            fillerType={item.fillerType}
+            hideDownload={isAnime}
+            qualitiesText={isAnime && epReleases.length === 0 ? 'Tap to stream' : qualitiesText}
             sourceCount={epReleases.length}
             isWatched={Boolean(epProg?.completed)}
             resumeSeconds={epProg?.positionSeconds || 0}
@@ -1791,6 +1982,7 @@ export default function DetailsScreen() {
     [
       selectedSeason,
       availableSeasons.seasons.length,
+      isAnime,
       getProgress,
       watchHistory,
       mediaId,
@@ -2111,8 +2303,22 @@ export default function DetailsScreen() {
           {showEpisodeSection ? (
             <View style={styles.releasesSection}>
               <View style={styles.seriesTop}>
-                <RuledEyebrow label="Seasons & Episodes" style={{ flex: 1 }} />
-                {availableSeasons.seasons.length > 0 ? (
+                <RuledEyebrow label={hasArcPosters ? 'Arcs & Episodes' : 'Seasons & Episodes'} style={{ flex: 1 }} />
+                {activeSeasonHasFiller ? (
+                  <Pressable
+                    focusable
+                    accessibilityRole="button"
+                    onPress={() => setHideFiller((prev) => !prev)}
+                    style={({ pressed }) => [
+                      styles.seasonDlPill,
+                      hideFiller && styles.seasonPillActive,
+                      pressed && { opacity: 0.8 },
+                    ]}>
+                    <Text style={[styles.seasonDlPillText, hideFiller && styles.seasonPillTextActive]}>
+                      {hideFiller ? 'Showing Canon' : 'Hide filler'}
+                    </Text>
+                  </Pressable>
+                ) : !isAnime && availableSeasons.seasons.length > 0 ? (
                   <Pressable
                     focusable
                     accessibilityRole="button"
@@ -2161,6 +2367,34 @@ export default function DetailsScreen() {
                   ]}
                   renderItem={({ item }) => {
                     const active = selectedSeason === item.id;
+                    if (hasArcPosters && item.posterUrl) {
+                      return (
+                        <Pressable
+                          focusable
+                          accessibilityRole="tab"
+                          accessibilityState={{ selected: active }}
+                          onPress={() => {
+                            setSelectedSeason(item.id);
+                            setSelectedEpisode('all');
+                          }}
+                          style={({ pressed }) => [
+                            styles.arcCard,
+                            active && styles.arcCardActive,
+                            pressed && { opacity: 0.86 },
+                          ]}>
+                          <Image
+                            source={{ uri: item.posterUrl }}
+                            style={StyleSheet.absoluteFill}
+                            resizeMode="cover"
+                          />
+                          <View style={styles.arcCardScrim}>
+                            <Text numberOfLines={2} style={styles.arcCardTitle}>
+                              {item.label}
+                            </Text>
+                          </View>
+                        </Pressable>
+                      );
+                    }
                     return (
                       <Pressable
                         focusable
@@ -2239,6 +2473,10 @@ export default function DetailsScreen() {
       availableSeasons.seasons,
       selectedSeason,
       seasonOptions,
+      isAnime,
+      hasArcPosters,
+      activeSeasonHasFiller,
+      hideFiller,
     ]
   );
 
@@ -2425,6 +2663,25 @@ export default function DetailsScreen() {
 
         {resolvingBanner}
 
+        {audioOptions.length > 0 ? (
+          <FlatList
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            data={audioOptions}
+            keyExtractor={(item) => `aud_${item.id}`}
+            contentContainerStyle={styles.pillsRow}
+            style={{ flexGrow: 0, marginBottom: 8 }}
+            renderItem={({ item }) => (
+              <GlowingCapsule
+                size="sm"
+                label={item.label}
+                active={selectedAudio === item.id}
+                onPress={() => setSelectedAudio(item.id)}
+              />
+            )}
+          />
+        ) : null}
+
         <FlatList
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -2455,18 +2712,30 @@ export default function DetailsScreen() {
           windowSize={5}
           ListEmptyComponent={
             <View style={styles.noReleases}>
-              <Text style={styles.noReleasesText}>
-                No releases match this quality/season filter.
-              </Text>
-              <GlowingCapsule
-                size="sm"
-                label="Reset filters"
-                onPress={() => {
-                  setSelectedQuality('all');
-                  setSelectedSeason('all');
-                  setSelectedEpisode('all');
-                }}
-              />
+              {loadingReleases && isAnime ? (
+                <>
+                  <ActivityIndicator size="small" color={THEME.colors.primary} />
+                  <Text style={styles.noReleasesText}>
+                    Loading Sub, Eng Dub &amp; Hindi streams...
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.noReleasesText}>
+                    No releases match this quality/season filter.
+                  </Text>
+                  <GlowingCapsule
+                    size="sm"
+                    label="Reset filters"
+                    onPress={() => {
+                      setSelectedQuality('all');
+                      setSelectedAudio('all');
+                      setSelectedSeason('all');
+                      setSelectedEpisode('all');
+                    }}
+                  />
+                </>
+              )}
             </View>
           }
         />
@@ -3251,5 +3520,54 @@ const styles = StyleSheet.create({
     color: THEME.colors.textMuted,
     fontSize: 13.5,
     textAlign: 'center',
+  },
+  arcCard: {
+    width: 108,
+    height: 152,
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: THEME.colors.surfaceElevated,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.1)',
+    justifyContent: 'flex-end',
+  },
+  arcCardActive: {
+    borderColor: THEME.colors.primary,
+  },
+  arcCardScrim: {
+    paddingHorizontal: 8,
+    paddingVertical: 7,
+    backgroundColor: 'rgba(10,12,18,0.78)',
+  },
+  arcCardTitle: {
+    color: THEME.colors.text,
+    fontSize: 11,
+    fontWeight: '700',
+    lineHeight: 14,
+  },
+  epFillerBadge: {
+    color: '#fbbf24',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  epMixedBadge: {
+    color: '#60a5fa',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  streamOnlyPill: {
+    paddingHorizontal: 10,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  streamOnlyText: {
+    color: THEME.colors.textMuted,
+    fontSize: 11,
+    fontWeight: '600',
   },
 });

@@ -48,6 +48,7 @@ export interface HomeCuratedFeeds {
   sciFiPicks: CatalogItem[];
   bollywoodHindi: CatalogItem[];
   gujaratiMovies: CatalogItem[];
+  animeTrending: CatalogItem[];
 }
 
 export interface SpotlightSlide {
@@ -93,12 +94,16 @@ function normalizePersistedFeeds(raw: unknown): PersistedHomeFeeds | null {
     sciFiPicks: Array.isArray(d.sciFiPicks) ? d.sciFiPicks : [],
     bollywoodHindi: Array.isArray(d.bollywoodHindi) ? d.bollywoodHindi : [],
     gujaratiMovies: Array.isArray(d.gujaratiMovies) ? d.gujaratiMovies : [],
+    animeTrending: Array.isArray(d.animeTrending) ? d.animeTrending : [],
   };
   return hasAnyFeedContent(normalized)
     ? {
         timestamp: candidate.timestamp,
         data: normalized,
-        hasFullFeedSchema: Array.isArray(d.gujaratiMovies) && Array.isArray(d.topRatedImdb),
+        hasFullFeedSchema:
+          Array.isArray(d.gujaratiMovies) &&
+          Array.isArray(d.animeTrending) &&
+          Array.isArray(d.topRatedImdb),
       }
     : null;
 }
@@ -366,6 +371,7 @@ async function fetchFreshHomeFeedsFromNetwork(): Promise<HomeCuratedFeeds> {
 
   const browsePromise = Promise.all([browse('all'), browse('4k'), browse('bollywood')]);
   const gujaratiPromise = browse('gujarati');
+  const animePromise = browse('anime');
   const imdbPromise = Promise.all([
     fetchCinemetaCatalog('/catalog/movie/imdbRating.json'),
     fetchCinemetaCatalog('/catalog/series/imdbRating.json'),
@@ -401,6 +407,7 @@ async function fetchFreshHomeFeedsFromNetwork(): Promise<HomeCuratedFeeds> {
     topRatedMetas: CinemetaMeta[],
     playableMap: Map<string, PingoraDoc>,
     gujaratiRaw: CatalogItem[],
+    animeRaw: CatalogItem[],
     seriesFallback: CatalogItem[] = []
   ): HomeCuratedFeeds {
     const seenKeys = new Set<string>();
@@ -421,6 +428,7 @@ async function fetchFreshHomeFeedsFromNetwork(): Promise<HomeCuratedFeeds> {
     const sciFiPicks = takeUniqueForShelf(mergeCinemetaWithPlayable(sciFiTop, playableMap), seenKeys);
     const bollywoodHindi = takeUniqueForShelf(bollywoodRaw, seenKeys);
     const gujaratiMovies = takeUniqueForShelf(gujaratiRaw, seenKeys);
+    const animeTrending = takeUniqueForShelf(animeRaw, seenKeys);
     if (popularSeries.length === 0) {
       popularSeries = takeUniqueForShelf(seriesFallback, seenKeys);
     }
@@ -439,21 +447,32 @@ async function fetchFreshHomeFeedsFromNetwork(): Promise<HomeCuratedFeeds> {
       sciFiPicks,
       bollywoodHindi,
       gujaratiMovies,
+      animeTrending,
     };
   }
 
-  const coreFeeds = buildFeeds([], corePlayable, []);
+  const coreFeeds = buildFeeds([], corePlayable, [], []);
   if (hasAnyFeedContent(coreFeeds)) {
     partialFeeds = coreFeeds;
     for (const listener of partialFeedListeners) listener(coreFeeds);
   }
 
   const seriesPromise = coreFeeds.popularSeries.length === 0 ? browse('series') : undefined;
-  const [{ candidates, matches }, gujaratiRaw] = await Promise.all([imdbMatches, gujaratiPromise]);
+  const [{ candidates, matches }, gujaratiRaw, animeRaw] = await Promise.all([
+    imdbMatches,
+    gujaratiPromise,
+    animePromise,
+  ]);
   const playableMap = new Map([...corePlayable, ...matches]);
-  let data = buildFeeds(candidates, playableMap, gujaratiRaw);
+  let data = buildFeeds(candidates, playableMap, gujaratiRaw, animeRaw);
   if (data.popularSeries.length === 0) {
-    data = buildFeeds(candidates, playableMap, gujaratiRaw, await (seriesPromise ?? browse('series')));
+    data = buildFeeds(
+      candidates,
+      playableMap,
+      gujaratiRaw,
+      animeRaw,
+      await (seriesPromise ?? browse('series'))
+    );
   }
 
   if (hasAnyFeedContent(data)) {

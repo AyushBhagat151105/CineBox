@@ -44,9 +44,9 @@ import {
 import { timelineTargetMs } from '@/utils/timeline';
 import { createPlaybackDeadline } from '@/utils/playbackDeadline';
 import { aggregator } from '@/providers';
-import { downloaderService, vlcService } from '@/services';
+import { downloaderService, fetchAniSkipTimes, vlcService } from '@/services';
 import { useAppStore } from '@/store';
-import { ProviderId, Release } from '@/types';
+import { ProviderId, Release, SkipInterval } from '@/types';
 import {
   cleanDisplayTitle,
   clearPendingPlayerSession,
@@ -143,6 +143,11 @@ export default function PlayerScreen() {
   const [errorState, setErrorState] = useState<PlaybackError | null>(null);
   const [upNextSecondsLeft, setUpNextSecondsLeft] = useState<number | null>(null);
   const [upNextDismissed, setUpNextDismissed] = useState(false);
+  const [skipIntervals, setSkipIntervals] = useState<{ intro?: SkipInterval; outro?: SkipInterval }>({
+    intro: initialSession?.intro,
+    outro: initialSession?.outro,
+  });
+  const [activeSkip, setActiveSkip] = useState<{ kind: 'intro' | 'outro'; end: number } | null>(null);
 
   // Mutable tracking refs (no re-renders)
   const latestPosMsRef = useRef((initialSession?.resumeSeconds || 0) * 1000);
@@ -178,6 +183,9 @@ export default function PlayerScreen() {
   upNextDismissedRef.current = upNextDismissed;
   const upNextSecondsLeftRef = useRef<number | null>(null);
   upNextSecondsLeftRef.current = upNextSecondsLeft;
+  const skipIntervalsRef = useRef(skipIntervals);
+  skipIntervalsRef.current = skipIntervals;
+  const activeSkipKeyRef = useRef('');
   const sessionRef = useRef(session);
   sessionRef.current = session;
 
@@ -186,7 +194,7 @@ export default function PlayerScreen() {
   const lastVerticalApplyRef = useRef(0);
   const lastVerticalFeedbackPctRef = useRef(-1);
 
-  // Next Episode discovery (for series)
+  // Next Episode discovery (supports preloaded allReleases and lazy anime episodeQueue across arcs)
   const nextEpisodeRelease = useMemo(() => {
     if (!session || session.season === undefined || session.episode === undefined) return null;
     const targetEp = session.episode + 1;
@@ -195,6 +203,24 @@ export default function PlayerScreen() {
     );
     return pool.length > 0 ? pool : null;
   }, [session]);
+
+  const nextQueuedEpisode = useMemo(() => {
+    if (nextEpisodeRelease || !session?.episodeQueue?.length || session.episode === undefined) {
+      return null;
+    }
+    const idx = session.episodeQueue.findIndex(
+      (entry) =>
+        entry.episode === session.episode &&
+        (session.season === undefined || entry.season === session.season)
+    );
+    if (idx === -1 || idx + 1 >= session.episodeQueue.length) return null;
+    return session.episodeQueue[idx + 1];
+  }, [nextEpisodeRelease, session]);
+
+  const hasNextEpisode = Boolean(nextEpisodeRelease || nextQueuedEpisode);
+  const nextEpisodeInfo = nextEpisodeRelease
+    ? { season: session?.season ?? 1, episode: (session?.episode || 0) + 1 }
+    : nextQueuedEpisode;
 
   const flushWatchProgress = useCallback(
     (forceCompleted = false) => {
@@ -300,6 +326,24 @@ export default function PlayerScreen() {
     CineBoxPlayerNative?.setPlayerActiveForPip(true, 16, 9, skipSeconds);
   }, [skipSeconds]);
 
+  // Fetch AniSkip OP/ED timestamps when missing (covers Hindi MKVs and MegaPlay gaps)
+  useEffect(() => {
+    if (!session || (session.intro && session.outro) || !session.malId || !session.episode) return;
+    let active = true;
+    const malId = session.malId;
+    const ep = session.episode;
+    fetchAniSkipTimes(malId, ep, session.durationSeconds || 0).then((found) => {
+      if (!active || (!found.intro && !found.outro)) return;
+      setSkipIntervals((prev) => ({
+        intro: prev.intro ?? found.intro,
+        outro: prev.outro ?? found.outro,
+      }));
+    });
+    return () => {
+      active = false;
+    };
+  }, [session?.malId, session?.episode, session?.intro, session?.outro, session?.durationSeconds]);
+
   // Load current session into Media3 view (retries briefly until Fabric view ref & nativeTag mount)
   useEffect(() => {
     if (!session || !isBuiltinPlayerAvailable()) return;
@@ -313,6 +357,9 @@ export default function PlayerScreen() {
     playingRef.current = false;
     setUpNextSecondsLeft(null);
     setUpNextDismissed(false);
+    setActiveSkip(null);
+    activeSkipKeyRef.current = '';
+    setSkipIntervals({ intro: session.intro, outro: session.outro });
     triedUrlsRef.current.add(session.streamUrl);
 
     const resumeMs = session.isSeekable === false ? 0 : Math.max(0, (session.resumeSeconds || 0) * 1000);
@@ -602,10 +649,11 @@ export default function PlayerScreen() {
     return () => sub.remove();
   }, [isTV, hudOpacitySV, stopAndReleasePlayer]);
 
-  // Next Episode playback
+  // Next Episode playback (preloaded series or lazy-loaded anime episodeQueue)
   const handlePlayNextEpisode = useCallback(async () => {
-    if (!nextEpisodeRelease || !session) return;
-    const nextEpNum = (session.episode || 0) + 1;
+    if (!session || (!nextEpisodeRelease && !nextQueuedEpisode)) return;
+    const targetSeason = nextEpisodeRelease ? session.season : nextQueuedEpisode!.season;
+    const nextEpNum = nextEpisodeRelease ? (session.episode || 0) + 1 : nextQueuedEpisode!.episode;
     setUpNextSecondsLeft(null);
     setIsBuffering(true);
     flushWatchProgress(true);
@@ -617,12 +665,31 @@ export default function PlayerScreen() {
     const timeout = setTimeout(() => controller.abort(), FAILOVER_TIMEOUT_MS);
 
     try {
+      let candidates = nextEpisodeRelease || [];
+      if (candidates.length === 0 && nextQueuedEpisode) {
+        const fetched = await aggregator.getAllReleases(
+          [{ provider: session.provider, id: session.mediaId }],
+          nextQueuedEpisode.season,
+          nextQueuedEpisode.episode
+        );
+        if (controller.signal.aborted) return;
+        const preferred = session.audioType;
+        candidates = preferred
+          ? [...fetched].sort(
+              (a, b) => Number(b.audioType === preferred) - Number(a.audioType === preferred)
+            )
+          : fetched;
+        if (candidates.length === 0) {
+          throw new Error(`No streams available for Episode ${nextEpNum}`);
+        }
+      }
+
       const currentDownloads = useAppStore.getState().downloads;
       const offline = findMatchingOfflineDownload(currentDownloads, {
         mediaId: session.mediaId,
         title: session.title,
         mediaType: 'series',
-        season: session.season,
+        season: targetSeason,
         episode: nextEpNum,
       });
 
@@ -636,21 +703,23 @@ export default function PlayerScreen() {
           setSession({
             ...session,
             streamUrl: uri,
+            season: targetSeason,
             episode: nextEpNum,
             releaseName: offline.releaseName,
             resumeSeconds: 0,
             isOffline: true,
             isSeekable: true,
-            candidates: nextEpisodeRelease,
+            candidates,
           });
           return;
         }
       }
 
-      const source = await aggregator.resolveWithFallback(nextEpisodeRelease, {
+      const source = await aggregator.resolveWithFallback(candidates, {
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
+      const chosen = candidates.find((r) => (r.releaseName || r.filename) === source.title || r.filename === source.title) || candidates[0];
       failoverAttemptsRef.current = 0;
       attemptedCandidatesRef.current.clear();
       triedUrlsRef.current.clear();
@@ -658,12 +727,18 @@ export default function PlayerScreen() {
         ...session,
         streamUrl: source.url,
         headers: source.headers,
+        subtitles: source.subtitles,
+        season: targetSeason,
         episode: nextEpNum,
-        releaseName: source.title || nextEpisodeRelease[0]?.releaseName || nextEpisodeRelease[0]?.filename,
+        releaseName: source.title || chosen?.releaseName || chosen?.filename,
         resumeSeconds: 0,
         isOffline: false,
         isSeekable: source.isSeekable ?? true,
-        candidates: nextEpisodeRelease,
+        intro: source.intro,
+        outro: source.outro,
+        malId: source.malId ?? session.malId,
+        audioType: chosen?.audioType ?? session.audioType,
+        candidates,
       });
     } catch (error) {
       if (resolveAbortRef.current !== controller) return;
@@ -679,7 +754,7 @@ export default function PlayerScreen() {
         setIsBuffering(false);
       }
     }
-  }, [nextEpisodeRelease, session, flushWatchProgress, playbackDeadline]);
+  }, [nextEpisodeRelease, nextQueuedEpisode, session, flushWatchProgress, playbackDeadline]);
 
   // Up Next countdown ticker
   useEffect(() => {
@@ -739,6 +814,19 @@ export default function PlayerScreen() {
         setIsSeekable(seekOk);
       }
 
+      const { intro, outro } = skipIntervalsRef.current;
+      let nextSkip: { kind: 'intro' | 'outro'; end: number } | null = null;
+      if (intro && posSec >= intro.start && posSec < intro.end - 1) {
+        nextSkip = { kind: 'intro', end: intro.end };
+      } else if (outro && posSec >= outro.start && posSec < outro.end - 1) {
+        nextSkip = { kind: 'outro', end: outro.end };
+      }
+      const nextSkipKey = nextSkip ? `${nextSkip.kind}:${Math.round(nextSkip.end)}` : '';
+      if (nextSkipKey !== activeSkipKeyRef.current) {
+        activeSkipKeyRef.current = nextSkipKey;
+        setActiveSkip(nextSkip);
+      }
+
       // Throttled progress persistence every 10 seconds
       if (playing && Date.now() - lastSaveTimeRef.current >= 10000) {
         flushWatchProgressRef.current();
@@ -747,7 +835,7 @@ export default function PlayerScreen() {
       // Trigger Up Next near completion (>= 92%)
       if (
         playing &&
-        nextEpisodeRelease &&
+        hasNextEpisode &&
         !upNextDismissedRef.current &&
         upNextSecondsLeftRef.current === null &&
         durSec > 60 &&
@@ -756,7 +844,7 @@ export default function PlayerScreen() {
         setUpNextSecondsLeft(8);
       }
     },
-    [isScrubbingSV, positionMsSV, durationMsSV, bufferedMsSV, nextEpisodeRelease, playbackDeadline]
+    [isScrubbingSV, positionMsSV, durationMsSV, bufferedMsSV, hasNextEpisode, playbackDeadline]
   );
 
   const handlePlaybackStateChanged = useCallback(
@@ -1167,6 +1255,13 @@ export default function PlayerScreen() {
     setUpNextSecondsLeft(null);
   }, []);
 
+  const handleSkipSegment = useCallback(() => {
+    if (!activeSkip) return;
+    handleSeekCommit(activeSkip.end * 1000);
+    activeSkipKeyRef.current = '';
+    setActiveSkip(null);
+  }, [activeSkip, handleSeekCommit]);
+
   const handleRetryStream = useCallback(async () => {
     const current = sessionRef.current;
     if (!current || await trySwitchNextCandidate(false) || sessionRef.current !== current) return;
@@ -1213,11 +1308,12 @@ export default function PlayerScreen() {
             skipSeconds={skipSeconds}
             audioCount={audioTracks.length}
             subtitleCount={subtitleTracks.length}
-            hasNextEpisode={Boolean(nextEpisodeRelease)}
+            hasNextEpisode={hasNextEpisode}
             nextEpisodeLabel={
-              nextEpisodeRelease ? `S${session.season} · Episode ${(session.episode || 0) + 1}` : undefined
+              nextEpisodeInfo ? `S${nextEpisodeInfo.season} · Episode ${nextEpisodeInfo.episode}` : undefined
             }
             upNextSecondsLeft={upNextSecondsLeft}
+            skipSegment={activeSkip}
             errorState={errorState}
             displayPositionSec={previewMs === null ? displayPositionSec : Math.floor(previewMs / 1000)}
             previewMs={previewMs}
@@ -1250,6 +1346,7 @@ export default function PlayerScreen() {
             onOpenExternalPlayer={handleOpenExternalPlayer}
             onPlayNextEpisode={handlePlayNextEpisode}
             onCancelUpNext={handleCancelUpNext}
+            onSkipSegment={handleSkipSegment}
             onRetryStream={handleRetryStream}
           />
         </>
