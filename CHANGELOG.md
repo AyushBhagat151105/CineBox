@@ -14,6 +14,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v2.5.1] - 2026-12-20
+
+### Fixed
+- **Stream playback** now skips mirrors that return tiny files or common error pages, so CineBox can try another source before opening the player.
+- **Offline downloads** now check the HTTP response and file size before showing “Ready offline” or sending a completion notification.
+- **Library recovery** moves previously completed downloads smaller than 64 KB to Failed on startup. Tap **Retry** to request a fresh link when the original release is available.
+
+---
+
 ## [v2.5.0] - 2026-12-19
 
 ### Added

@@ -1,5 +1,6 @@
 import { describe, it, expect, jest } from 'bun:test';
 import {
+  isValidVideoDownload,
   findMatchingOfflineDownload,
   parseDurationSeconds,
   formatClockTime,
@@ -227,7 +228,36 @@ describe('Media Time & Filename Helpers', () => {
   });
 });
 
+it('rejects invalid downloads before publishing them to the library', () => {
+  expect(isValidVideoDownload(200, {}, 295)).toBe(false);
+  expect(isValidVideoDownload(403, {}, 100000)).toBe(false);
+  expect(isValidVideoDownload(200, { 'Content-Type': 'text/html' }, 100000)).toBe(false);
+  expect(isValidVideoDownload(206, { 'content-range': 'bytes 0-99999/200000' }, 100000)).toBe(false);
+  expect(isValidVideoDownload(206, { 'content-range': 'bytes 100000-199999/200000' }, 200000)).toBe(true);
+  expect(isValidVideoDownload(200, { 'content-type': 'application/octet-stream' }, 200000)).toBe(true);
+});
+
 describe('AggregatorService.probeStream', () => {
+  it('rejects tiny files and error documents before playback', async () => {
+    const service = new AggregatorService();
+    const original = globalThis.fetch;
+    try {
+      for (const [status, headers] of [
+        [206, { 'content-range': 'bytes 1-1/295' }],
+        [200, { 'content-length': '295' }],
+        [200, { 'content-type': 'application/json' }],
+        [200, { 'content-type': 'text/plain' }],
+      ] as const) {
+        globalThis.fetch = (async () => new Response(null, { status, headers })) as unknown as typeof fetch;
+        const url = 'https://cdn.example.com/movie.mkv';
+        expect((await service.probeStream(url)).isHealthy).toBe(false);
+        expect((await preflightWithSeekable(url)).isHealthy).toBe(false);
+      }
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
   it('rejects non-timeout network failures even on direct .mp4 URLs', async () => {
     const aggregator = new AggregatorService();
     const origFetch = globalThis.fetch;
@@ -268,7 +298,7 @@ describe('AggregatorService.probeStream', () => {
       globalThis.fetch = (async () =>
         new Response(null, {
           status: 206,
-          headers: { 'content-range': 'bytes 1-1/1024' },
+          headers: { 'content-range': 'bytes 1-1/5000000' },
         })) as unknown as typeof fetch;
 
       const okRes = await aggregator.probeStream('https://fast-cdn.example.com/movie.mkv');
@@ -302,7 +332,7 @@ describe('AggregatorService.probeStream', () => {
       globalThis.fetch = (async () =>
         new Response(null, {
           status: 206,
-          headers: { 'content-range': 'bytes 1-1/1000', 'accept-ranges': 'bytes' },
+          headers: { 'content-range': 'bytes 1-1/5000000', 'accept-ranges': 'bytes' },
         })) as unknown as typeof fetch;
       const candidates: Release[] = [
         {
@@ -350,7 +380,7 @@ describe('AggregatorService.probeStream', () => {
         if (u.includes('pixeldrain')) {
           return new Response(null, {
             status: 206,
-            headers: { 'content-range': 'bytes 1-1/5000', 'accept-ranges': 'bytes' },
+            headers: { 'content-range': 'bytes 1-1/5000000', 'accept-ranges': 'bytes' },
           });
         }
         return new Response(null, { status: 200 });
@@ -1739,7 +1769,7 @@ describe('Source-Invisible Release Merging & Neutral Labels', () => {
             status: 206,
             headers: {
               'content-type': 'video/x-matroska',
-              'content-range': 'bytes 1-1/1000',
+              'content-range': 'bytes 1-1/5000000',
               'accept-ranges': 'bytes',
             },
           });
@@ -2226,8 +2256,8 @@ describe('playback hotfix', () => {
     try {
       for (const [status, range, expected] of [
         [200, '', false],
-        [206, 'bytes 0-0/5000', false],
-        [206, 'bytes 1-1/5000', true],
+        [206, 'bytes 0-0/5000000', false],
+        [206, 'bytes 1-1/5000000', true],
       ] as const) {
         const requests: string[] = [];
         globalThis.fetch = (async (_input, init) => {
@@ -2259,7 +2289,7 @@ describe('playback hotfix', () => {
         if (url.includes('hubcloud.test')) return new Response('https://pixeldrain.com/u/dead');
         if (url.includes('gdflix.test')) return new Response('<a href="https://busycdn.test/movie.mkv">Instant DL</a>');
         if (url.includes('busycdn.test')) return new Response(null, {
-          status: 206, headers: { 'content-range': 'bytes 1-1/5000' },
+          status: 206, headers: { 'content-range': 'bytes 1-1/5000000' },
         });
         return new Response(null, { status: 404 });
       }) as typeof fetch;
@@ -2281,7 +2311,7 @@ it('recovers with another mirror of the same release when its fastest URL alread
   try {
     globalThis.fetch = (async (input) => {
       probes.push(String(input));
-      return new Response(null, { status: 206, headers: { 'content-range': 'bytes 1-1/5000' } });
+      return new Response(null, { status: 206, headers: { 'content-range': 'bytes 1-1/5000000' } });
     }) as typeof fetch;
     const source = await aggregator.resolveWithFallback([{
       provider: 'hdhub4u', filename: 'movie.mkv', quality: '1080p', resolution: 1080,

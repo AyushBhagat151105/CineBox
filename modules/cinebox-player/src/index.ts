@@ -105,6 +105,7 @@ export interface NativeProbeResult {
   status: number;
   finalUrl: string;
   contentType: string;
+  contentLength?: number;
   contentRange: string;
   acceptRanges: string;
   htmlSnippet: string;

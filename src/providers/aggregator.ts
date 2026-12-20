@@ -6,7 +6,7 @@ import {
   createAbortError,
   createTimedController,
   isIntermediateWebUrl,
-  matchesProbeRange,
+  isHealthyVideoProbe,
   probeRangeTransport,
   withAbortSignal,
 } from './hdhub4u/resolver';
@@ -224,9 +224,8 @@ export class AggregatorService {
     }
 
     const status = probe.status;
-    const contentType = probe.contentType.toLowerCase();
-    const isSeekable = matchesProbeRange(probe);
-    const isHealthy = (status === 200 || isSeekable) && !contentType.includes('text/html');
+    const isHealthy = isHealthyVideoProbe(probe);
+    const isSeekable = isHealthy && probe.status === 206;
 
     if (isHealthy) {
       console.log(

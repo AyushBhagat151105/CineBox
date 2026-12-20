@@ -6,6 +6,8 @@ import { DownloadItem, DownloadStatus, ProviderId, Release } from '@/types';
 import {
   cleanDisplayTitle,
   inferVideoExtension,
+  isValidVideoDownload,
+  MIN_VIDEO_BYTES,
   sanitizeDownloadFilenameStem,
 } from '@/utils';
 import { aggregator } from '@/providers/aggregator';
@@ -288,6 +290,22 @@ class DownloaderService {
     store.clearDownloadProgress(id);
   }
 
+  private failInvalidDownload(item: DownloadItem) {
+    this.finishDownloadProgress(item.id, {
+      status: 'failed',
+      error: 'Missing or invalid video. Retry to download again.',
+      downloadUrl: item.release ? '' : item.downloadUrl,
+      headers: item.release ? undefined : item.headers,
+      resumeData: undefined,
+      completedAt: undefined,
+      progressPercent: 0,
+      bytesWritten: 0,
+      totalBytes: item.release?.sizeBytes ?? 0,
+      downloadSpeed: undefined,
+      estimatedTimeLeft: undefined,
+    });
+  }
+
   /**
    * Recover any interrupted downloads on startup into queued state and process queue
    */
@@ -296,7 +314,10 @@ class DownloaderService {
       const downloads = useAppStore.getState().downloads;
       let hasChanges = false;
       for (const item of downloads) {
-        if (item.status === 'downloading') {
+        if (item.status === 'completed' && (item.bytesWritten || item.totalBytes) < MIN_VIDEO_BYTES) {
+          this.failInvalidDownload(item);
+          hasChanges = true;
+        } else if (item.status === 'downloading') {
           this.finishDownloadProgress(item.id, {
             status: 'queued',
             downloadSpeed: undefined,
@@ -693,11 +714,15 @@ class DownloaderService {
           if (this.activeAttempts.get(id) !== attemptToken) {
             return;
           }
+          const fileInfo = result?.uri ? await FileSystem.getInfoAsync(result.uri) : null;
+          if (this.activeAttempts.get(id) !== attemptToken) return;
+          const finalSize = fileInfo?.exists ? fileInfo.size : 0;
+          const valid = result && isValidVideoDownload(result.status, result.headers, finalSize);
           this.activeAttempts.delete(id);
           this.activeDownloads.delete(id);
           this.progressThrottles.delete(id);
 
-          if (result && result.uri) {
+          if (valid && result) {
             console.log(`[Downloader] ✅ Download completed successfully: ${result.uri}`);
 
             // Register completed media file with Android MediaStore and File Manager
@@ -706,13 +731,6 @@ class DownloaderService {
             if (NativePlayerLauncher?.scanMediaFile) {
               NativePlayerLauncher.scanMediaFile(result.uri, mime).catch(() => {});
             }
-
-            const fileInfo = await FileSystem.getInfoAsync(result.uri);
-            const liveProgress = useAppStore.getState().downloadProgress[id];
-            const finalSize =
-              fileInfo.exists && (fileInfo.size ?? 0) > 0
-                ? fileInfo.size!
-                : (liveProgress?.bytesWritten ?? item.bytesWritten ?? 0);
 
             this.finishDownloadProgress(id, {
               status: 'completed',
@@ -739,13 +757,7 @@ class DownloaderService {
             const completeNotifId = 2000 + (Math.abs(idHash) % 10000);
             NativePlayerLauncher?.showDownloadCompleteNotification?.(completeNotifId, notifTitle, notifContent);
           } else {
-            console.warn(`[Downloader] ⚠️ Download finished with empty result`);
-            this.finishDownloadProgress(id, {
-              status: 'failed',
-              error: 'Empty download result',
-              downloadSpeed: undefined,
-              estimatedTimeLeft: undefined,
-            });
+            this.failInvalidDownload(item);
             await useAppStore.getState().persistDownloads();
           }
 
@@ -987,7 +999,7 @@ class DownloaderService {
    */
   async resolveOfflinePlayableUri(fileUri: string): Promise<string | null> {
     const fileInfo = await FileSystem.getInfoAsync(fileUri);
-    if (!fileInfo.exists) return null;
+    if (!fileInfo.exists || fileInfo.size < MIN_VIDEO_BYTES) return null;
 
     if (Platform.OS === 'android') {
       try {
@@ -1007,16 +1019,8 @@ class DownloaderService {
     try {
       const playableUri = await this.resolveOfflinePlayableUri(item.fileUri);
       if (!playableUri) {
-        Alert.alert(
-          'File Not Found',
-          'The downloaded video file is no longer on disk. It may have been moved or cleared.'
-        );
-        this.finishDownloadProgress(item.id, {
-          status: 'failed',
-          error: 'File deleted on disk',
-          downloadSpeed: undefined,
-          estimatedTimeLeft: undefined,
-        });
+        Alert.alert('Video unavailable', 'The download is missing or incomplete. Retry it in Library.');
+        this.failInvalidDownload(item);
         await useAppStore.getState().persistDownloads();
         return false;
       }

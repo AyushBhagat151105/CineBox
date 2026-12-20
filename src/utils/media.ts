@@ -138,3 +138,22 @@ export function sortReleasesByPreference(
     return (b.mirrors?.length || 0) - (a.mirrors?.length || 0);
   });
 }
+
+// Movie and episode files should comfortably exceed small CDN error pages.
+export const MIN_VIDEO_BYTES = 64 * 1024;
+
+export function isNonVideoResponse(contentType: string): boolean {
+  return /^(?:text\/|image\/)|\b(?:json|xml|xhtml)\b/i.test(contentType.trim());
+}
+
+export function isValidVideoDownload(status: number, headers: Record<string, string>, size: number): boolean {
+  if ((status !== 200 && status !== 206) || !(size >= MIN_VIDEO_BYTES)) return false;
+  const header = (name: string) => Object.entries(headers).find(([key]) => key.toLowerCase() === name)?.[1];
+  if (isNonVideoResponse(header('content-type') || '')) return false;
+  if (status === 206) {
+    const range = /^bytes \d+-(\d+)\/(\d+)$/i.exec(header('content-range') || '');
+    return !!range && Number(range[1]) + 1 === size && Number(range[2]) === size;
+  }
+  const length = header('content-length');
+  return !length || !!header('content-encoding') || Number(length) === size;
+}

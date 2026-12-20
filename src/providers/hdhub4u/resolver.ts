@@ -1,6 +1,7 @@
 import { parse } from 'node-html-parser';
 import type { NativeProbeResult } from '../../../modules/cinebox-player/src';
 import type { SourceMirror } from '../../types/models';
+import { MIN_VIDEO_BYTES, isNonVideoResponse } from '../../utils/media';
 import { decodeBase64 } from '../../utils/base64';
 import { sanitizeStreamUrl } from '../../utils/url';
 
@@ -276,7 +277,14 @@ export async function fetchHtmlText(
 
 export function matchesProbeRange(probe: NativeProbeResult): boolean {
   const match = /^bytes 1-1\/(\d+|\*)$/i.exec(probe.contentRange.trim());
-  return probe.status === 206 && !!match && (match[1] === '*' || Number(match[1]) > 1);
+  return probe.status === 206 && !!match && (match[1] === '*' || Number(match[1]) >= MIN_VIDEO_BYTES);
+}
+
+export function isHealthyVideoProbe(probe: NativeProbeResult): boolean {
+  if (isNonVideoResponse(probe.contentType)) return false;
+  if (probe.status !== 200) return matchesProbeRange(probe);
+  const length = probe.contentLength ?? -1;
+  return length < 0 || length >= MIN_VIDEO_BYTES;
 }
 
 /**
@@ -340,6 +348,7 @@ export async function probeRangeTransport(
     return {
       status,
       finalUrl,
+      contentLength: Number(res.headers.get('content-length') ?? -1),
       contentType,
       contentRange,
       acceptRanges,
@@ -589,7 +598,7 @@ export async function preflightWithSeekable(
   }
 
   const isSeekable = matchesProbeRange(res);
-  if (status !== 200 && !isSeekable) {
+  if (!isHealthyVideoProbe(res)) {
     return { isHealthy: false, isSeekable: false, status, finalUrl };
   }
   return {

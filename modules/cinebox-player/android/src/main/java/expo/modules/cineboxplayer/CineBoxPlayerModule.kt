@@ -217,6 +217,7 @@ class CineBoxPlayerModule : Module() {
               "status" to status,
               "finalUrl" to finalUrl,
               "contentType" to contentType,
+              "contentLength" to (body?.contentLength() ?: -1L).toDouble(),
               "contentRange" to contentRange,
               "acceptRanges" to acceptRanges,
               "htmlSnippet" to htmlSnippet
