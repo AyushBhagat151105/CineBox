@@ -143,7 +143,8 @@ export default function CollectionsScreen() {
   const renderCard = useCallback(
     ({ item }: { item: MovieCollection }) => {
       const progress = computeCollectionProgress(item, watchHistory);
-      const pct = progress.totalCount > 0 ? progress.watchedCount / progress.totalCount : 0;
+      const explored = progress.watchedCount + progress.startedSeriesIds.size;
+      const pct = progress.totalCount > 0 ? explored / progress.totalCount : 0;
       const artUrl = item.posterUrl || item.backdropUrl;
       const gradId = `col-scrim-${item.slug}`;
 
@@ -198,8 +199,8 @@ export default function CollectionsScreen() {
                 {item.title}
               </Text>
               <Text style={styles.cardDesc} numberOfLines={1}>
-                {progress.watchedCount > 0
-                  ? `${progress.watchedCount} / ${progress.totalCount} watched${
+                {explored > 0
+                  ? `${explored} / ${progress.totalCount} ${seriesCount ? 'explored' : 'watched'}${
                       progress.nextUp ? ` · Next: ${progress.nextUp.title}` : ''
                     }`
                   : item.description}

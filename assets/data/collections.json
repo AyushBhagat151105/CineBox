@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-19T11:06:07.341Z",
+  "updatedAt": "2026-12-20T08:25:00.224Z",
   "source": "wikidata-sparql+cinemeta",
   "collections": [
     {
@@ -179,7 +179,7 @@
           "backdropUrl": "https://live.metahub.space/background/medium/tt3501632/img",
           "rating": "7.9",
           "runtime": "131 min",
-          "description": "Imprisoned on the planet Sakaar, Thor must race against time to return to Asgard and stop Ragnar\u00f6k, the destruction of his world, at the hands of the powerful and ruthless villain Hela."
+          "description": "Imprisoned on the planet Sakaar, Thor must race against time to return to Asgard and stop Ragnarök, the destruction of his world, at the hands of the powerful and ruthless villain Hela."
         },
         {
           "imdbId": "tt3896198",
@@ -270,47 +270,11 @@
           "description": "Peter Parker heads to Europe hoping for a normal summer, but elemental attacks and a mysterious new hero pull him back into a dangerous fight he isn't ready to embrace."
         },
         {
-          "imdbId": "tt10160804",
-          "mediaType": "series",
-          "title": "Hawkeye",
-          "year": "2021",
-          "releaseDate": "2021-01-01",
-          "posterUrl": "https://live.metahub.space/poster/medium/tt10160804/img",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt10160804/img",
-          "rating": "7.4",
-          "runtime": "47 min",
-          "description": "Clint Barton aka Hawkeye has the mission to get back to his family for Christmas. But when a threat from his past shows up, Hawkeye reluctantly teams up with Kate Bishop, a skilled archer and his biggest fan, to unravel a conspiracy."
-        },
-        {
-          "imdbId": "tt10168312",
-          "mediaType": "series",
-          "title": "What If...?",
-          "year": "2021",
-          "releaseDate": "2021-01-01",
-          "posterUrl": "https://image.tmdb.org/t/p/w500/eCtZkBvjl3vrZXSxb4t30p2YNm8.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt10168312/img",
-          "rating": "7.3",
-          "runtime": "30 min",
-          "description": "Exploring pivotal moments from the Marvel Cinematic Universe and turning them on their head, leading the audience into uncharted territory."
-        },
-        {
-          "imdbId": "tt9140554",
-          "mediaType": "series",
-          "title": "Loki",
-          "year": "2021",
-          "releaseDate": "2021-01-01",
-          "posterUrl": "https://catimages.org/images/2023/10/06/LOKi-S02-Hindi-Dubbed-HDRip-ALL-Episodes-HDHub4u.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt9140554/img",
-          "rating": "8.2",
-          "runtime": "49 min",
-          "description": "The mercurial villain Loki resumes his role as the God of Mischief in a new series that takes place after the events of \u201cAvengers: Endgame.\u201d"
-        },
-        {
           "imdbId": "tt9140560",
           "mediaType": "series",
           "title": "WandaVision",
           "year": "2021",
-          "releaseDate": "2021-01-01",
+          "releaseDate": "2021-01-15",
           "posterUrl": "https://myimg.click/images/2021/02/12/frobUz2X5Pc8OiVZU8Oo5K3NKMM.jpg",
           "backdropUrl": "https://live.metahub.space/background/medium/tt9140560/img",
           "rating": "7.9",
@@ -322,12 +286,24 @@
           "mediaType": "series",
           "title": "The Falcon and the Winter Soldier",
           "year": "2021",
-          "releaseDate": "2021-01-01",
+          "releaseDate": "2021-03-19",
           "posterUrl": "https://myimg.click/images/2021/03/19/gE0ac6i4YfHKUALUYIpfQC97lt6.jpg",
           "backdropUrl": "https://live.metahub.space/background/medium/tt9208876/img",
           "rating": "7.1",
           "runtime": "50 min",
           "description": "Following the events of 'Avengers: Endgame,' Sam Wilson/Falcon and Bucky Barnes/Winter Soldier team up in a global adventure that tests their abilities -- and their patience."
+        },
+        {
+          "imdbId": "tt9140554",
+          "mediaType": "series",
+          "title": "Loki",
+          "year": "2021",
+          "releaseDate": "2021-06-09",
+          "posterUrl": "https://catimages.org/images/2023/10/06/LOKi-S02-Hindi-Dubbed-HDRip-ALL-Episodes-HDHub4u.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt9140554/img",
+          "rating": "8.2",
+          "runtime": "49 min",
+          "description": "The mercurial villain Loki resumes his role as the God of Mischief in a new series that takes place after the events of “Avengers: Endgame.”"
         },
         {
           "imdbId": "tt3480822",
@@ -339,6 +315,18 @@
           "rating": "6.6",
           "runtime": "134 min",
           "description": "Natasha Romanoff confronts the darker parts of her ledger when a dangerous conspiracy with ties to her past arises."
+        },
+        {
+          "imdbId": "tt10168312",
+          "mediaType": "series",
+          "title": "What If...?",
+          "year": "2021",
+          "releaseDate": "2021-08-11",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/eCtZkBvjl3vrZXSxb4t30p2YNm8.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt10168312/img",
+          "rating": "7.3",
+          "runtime": "30 min",
+          "description": "Exploring pivotal moments from the Marvel Cinematic Universe and turning them on their head, leading the audience into uncharted territory."
         },
         {
           "imdbId": "tt9376612",
@@ -363,6 +351,18 @@
           "description": "The saga of the Eternals, a race of immortal beings who lived on Earth and shaped its history and civilizations."
         },
         {
+          "imdbId": "tt10160804",
+          "mediaType": "series",
+          "title": "Hawkeye",
+          "year": "2021",
+          "releaseDate": "2021-11-24",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt10160804/img",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt10160804/img",
+          "rating": "7.4",
+          "runtime": "47 min",
+          "description": "Clint Barton aka Hawkeye has the mission to get back to his family for Christmas. But when a threat from his past shows up, Hawkeye reluctantly teams up with Kate Bishop, a skilled archer and his biggest fan, to unravel a conspiracy."
+        },
+        {
           "imdbId": "tt10872600",
           "title": "Spider-Man: No Way Home",
           "year": "2021",
@@ -378,36 +378,12 @@
           "mediaType": "series",
           "title": "Moon Knight",
           "year": "2022",
-          "releaseDate": "2022-01-01",
+          "releaseDate": "2022-03-30",
           "posterUrl": "https://myimg.click/images/2022/03/30/Moon-Knight-2022-Hindi-HDRip-ALL-Epiosdes.jpg",
           "backdropUrl": "https://live.metahub.space/background/medium/tt10234724/img",
           "rating": "7.3",
           "runtime": "48 min",
           "description": "Steven Grant discovers he's been granted the powers of an Egyptian moon god. But he soon finds out that these newfound powers can be both a blessing and a curse to his troubled life."
-        },
-        {
-          "imdbId": "tt10857160",
-          "mediaType": "series",
-          "title": "She Hulk: Attorney at Law",
-          "year": "2022",
-          "releaseDate": "2022-01-01",
-          "posterUrl": "https://myimg.click/images/2022/08/18/She-Hulk-S01-Hindi-HDRip-ALL-Episodes.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt10857160/img",
-          "rating": "5.2",
-          "runtime": "32 min",
-          "description": "Jennifer Walters navigates the complicated life of a single, 30-something attorney who also happens to be a green 6-foot-7-inch superpowered Hulk."
-        },
-        {
-          "imdbId": "tt10857164",
-          "mediaType": "series",
-          "title": "Ms. Marvel",
-          "year": "2022",
-          "releaseDate": "2022-01-01",
-          "posterUrl": "https://myimg.click/images/2022/06/08/Ms.Marvel-Season-1-Hindi-HDRip-ALL-Episodes.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt10857164/img",
-          "rating": "6.2",
-          "runtime": "45 min",
-          "description": "Kamala, a superhero fan with an imagination--particularly when it comes to Captain Marvel--feels like she doesn't fit in at school and sometimes even at home, that is until she gets superpowers like the heroes she admires."
         },
         {
           "imdbId": "tt9419884",
@@ -421,6 +397,18 @@
           "description": "Doctor Strange teams up with a mysterious teenage girl who can travel across multiverses, to battle other-universe versions of himself which threaten to wipe out the multiverse. They seek help from the Scarlet Witch, Wong and others."
         },
         {
+          "imdbId": "tt10857164",
+          "mediaType": "series",
+          "title": "Ms. Marvel",
+          "year": "2022",
+          "releaseDate": "2022-06-08",
+          "posterUrl": "https://myimg.click/images/2022/06/08/Ms.Marvel-Season-1-Hindi-HDRip-ALL-Episodes.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt10857164/img",
+          "rating": "6.2",
+          "runtime": "45 min",
+          "description": "Kamala, a superhero fan with an imagination--particularly when it comes to Captain Marvel--feels like she doesn't fit in at school and sometimes even at home, that is until she gets superpowers like the heroes she admires."
+        },
+        {
           "imdbId": "tt10648342",
           "title": "Thor: Love and Thunder",
           "year": "2022",
@@ -432,6 +420,18 @@
           "description": "Thor enlists the help of Valkyrie, Korg and ex-girlfriend Jane Foster to fight Gorr the God Butcher, who intends to make the gods extinct."
         },
         {
+          "imdbId": "tt10857160",
+          "mediaType": "series",
+          "title": "She Hulk: Attorney at Law",
+          "year": "2022",
+          "releaseDate": "2022-08-18",
+          "posterUrl": "https://myimg.click/images/2022/08/18/She-Hulk-S01-Hindi-HDRip-ALL-Episodes.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt10857160/img",
+          "rating": "5.2",
+          "runtime": "32 min",
+          "description": "Jennifer Walters navigates the complicated life of a single, 30-something attorney who also happens to be a green 6-foot-7-inch superpowered Hulk."
+        },
+        {
           "imdbId": "tt9114286",
           "title": "Black Panther: Wakanda Forever",
           "year": "2022",
@@ -441,30 +441,6 @@
           "rating": "6.6",
           "runtime": "162 min",
           "description": "The people of Wakanda fight to protect their home from intervening world powers as they mourn the death of King T'Challa."
-        },
-        {
-          "imdbId": "tt13157618",
-          "mediaType": "series",
-          "title": "Secret Invasion",
-          "year": "2023",
-          "releaseDate": "2023-01-01",
-          "posterUrl": "https://catimage.net/images/2023/06/21/Secret-Invasion-Season-1-Hindi-Dubbed-HDRip-ALL-Episodes-HDHub4u.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt13157618/img",
-          "rating": "5.8",
-          "runtime": "43 min",
-          "description": "Fury and Talos try to stop the Skrulls who have infiltrated the highest spheres of the Marvel Universe."
-        },
-        {
-          "imdbId": "tt13966962",
-          "mediaType": "series",
-          "title": "Echo",
-          "year": "2023",
-          "releaseDate": "2023-01-01",
-          "posterUrl": "https://live.metahub.space/poster/medium/tt13966962/img",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt13966962/img",
-          "rating": "5.9",
-          "runtime": "41 min",
-          "description": "Maya Lopez must face her past, reconnect with her Native American roots, and embrace the meaning of family and community if she ever hopes to move forward."
         },
         {
           "imdbId": "tt10954600",
@@ -489,6 +465,18 @@
           "description": "Still reeling from the loss of Gamora, Peter Quill rallies his team to defend the universe and one of their own - a mission that could mean the end of the Guardians if not successful."
         },
         {
+          "imdbId": "tt13157618",
+          "mediaType": "series",
+          "title": "Secret Invasion",
+          "year": "2023",
+          "releaseDate": "2023-06-21",
+          "posterUrl": "https://catimage.net/images/2023/06/21/Secret-Invasion-Season-1-Hindi-Dubbed-HDRip-ALL-Episodes-HDHub4u.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt13157618/img",
+          "rating": "5.8",
+          "runtime": "43 min",
+          "description": "Fury and Talos try to stop the Skrulls who have infiltrated the highest spheres of the Marvel Universe."
+        },
+        {
           "imdbId": "tt10676048",
           "title": "The Marvels",
           "year": "2023",
@@ -500,16 +488,16 @@
           "description": "Carol Danvers gets her powers entangled with those of Kamala Khan and Monica Rambeau, forcing them to work together to save the universe."
         },
         {
-          "imdbId": "tt15571732",
+          "imdbId": "tt13966962",
           "mediaType": "series",
-          "title": "Agatha All Along",
+          "title": "Echo",
           "year": "2024",
-          "releaseDate": "2024-01-01",
-          "posterUrl": "https://image.tmdb.org/t/p/w500/mzDDD1j6iYHn66W6MdOalZehKCn.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt15571732/img",
-          "rating": "7.2",
-          "runtime": "40 min",
-          "description": "A spell-bound Agatha Harkness regains freedom thanks to a teen's help. Intrigued by his plea, she embarks on the Witches' Road trials to reclaim her powers and discover the teen's motivations."
+          "releaseDate": "2024-01-09",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt13966962/img",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt13966962/img",
+          "rating": "5.9",
+          "runtime": "41 min",
+          "description": "Maya Lopez must face her past, reconnect with her Native American roots, and embrace the meaning of family and community if she ever hopes to move forward."
         },
         {
           "imdbId": "tt6263850",
@@ -523,28 +511,16 @@
           "description": "Deadpool is offered a place in the Marvel Cinematic Universe by the Time Variance Authority, but instead recruits a variant of Wolverine to save his universe from extinction."
         },
         {
-          "imdbId": "tt13623126",
+          "imdbId": "tt15571732",
           "mediaType": "series",
-          "title": "Ironheart",
-          "year": "2025",
-          "releaseDate": "2025-01-01",
-          "posterUrl": "https://image.tmdb.org/t/p/w500/aX9NJCvnWJME91UAIQYbCQxZVuq.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt13623126/img",
-          "rating": "4.5",
-          "runtime": "48 min",
-          "description": "Genius teenage inventor Riri Williams creates the most advanced suit of armor since Iron Man."
-        },
-        {
-          "imdbId": "tt18923754",
-          "mediaType": "series",
-          "title": "Daredevil: Born Again",
-          "year": "2025",
-          "releaseDate": "2025-01-01",
-          "posterUrl": "https://image.tmdb.org/t/p/w500/xDUoAsU8lQHOOoRkFiBuarmACDN.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt18923754/img",
-          "rating": "8.1",
-          "runtime": "48 min",
-          "description": "Matt Murdock finds himself on a collision course with Wilson Fisk when their past identities begin to emerge."
+          "title": "Agatha All Along",
+          "year": "2024",
+          "releaseDate": "2024-09-18",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/mzDDD1j6iYHn66W6MdOalZehKCn.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt15571732/img",
+          "rating": "7.2",
+          "runtime": "40 min",
+          "description": "A spell-bound Agatha Harkness regains freedom thanks to a teen's help. Intrigued by his plea, she embarks on the Witches' Road trials to reclaim her powers and discover the teen's motivations."
         },
         {
           "imdbId": "tt14513804",
@@ -558,6 +534,18 @@
           "description": "Sam Wilson, the new Captain America, finds himself in the middle of an international incident and must discover the motive behind a nefarious global plan."
         },
         {
+          "imdbId": "tt18923754",
+          "mediaType": "series",
+          "title": "Daredevil: Born Again",
+          "year": "2025",
+          "releaseDate": "2025-03-04",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/xDUoAsU8lQHOOoRkFiBuarmACDN.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt18923754/img",
+          "rating": "8.1",
+          "runtime": "48 min",
+          "description": "Matt Murdock finds himself on a collision course with Wilson Fisk when their past identities begin to emerge."
+        },
+        {
           "imdbId": "tt20969586",
           "title": "Thunderbolts*",
           "year": "2025",
@@ -567,6 +555,18 @@
           "rating": "7.1",
           "runtime": "127 min",
           "description": "After finding themselves ensnared in a death trap, an unconventional team of antiheroes must go on a dangerous mission that will force them to confront the darkest corners of their pasts."
+        },
+        {
+          "imdbId": "tt13623126",
+          "mediaType": "series",
+          "title": "Ironheart",
+          "year": "2025",
+          "releaseDate": "2025-06-24",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/aX9NJCvnWJME91UAIQYbCQxZVuq.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt13623126/img",
+          "rating": "4.5",
+          "runtime": "48 min",
+          "description": "Genius teenage inventor Riri Williams creates the most advanced suit of armor since Iron Man."
         },
         {
           "imdbId": "tt10676052",
@@ -584,24 +584,12 @@
           "mediaType": "series",
           "title": "Wonder Man",
           "year": "2026",
-          "releaseDate": "2026-01-01",
+          "releaseDate": "2026-01-27",
           "posterUrl": "https://image.tmdb.org/t/p/w500/o2obeixL5uePdveNyv3oYVaoAC3.jpg",
           "backdropUrl": "https://live.metahub.space/background/medium/tt21066182/img",
           "rating": "7.4",
           "runtime": "31 min",
           "description": "Small-time actor Simon Williams struggles to reckon with his personal life while hiding his super-powers as he tries to land his dream role. Meanwhile, a shady government agent leverages a new friendship in order to save his own job."
-        },
-        {
-          "imdbId": "tt23112594",
-          "mediaType": "series",
-          "title": "VisionQuest",
-          "year": "2026",
-          "releaseDate": "2026-01-01",
-          "posterUrl": "https://image.tmdb.org/t/p/w500/47g2n12OSpQ2r6FssIBVI0QH4RD.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt23112594/img",
-          "rating": "7.8",
-          "runtime": "54 min",
-          "description": "Vision is faced with many challenges while trying to regain his memory and humanity."
         },
         {
           "imdbId": "tt22084616",
@@ -613,6 +601,18 @@
           "rating": "8.0",
           "runtime": "145 min",
           "description": "A forgotten Peter Parker lives alone as a full-time Spider-Man until mounting pressure triggers a dangerous change and a powerful new enemy emerges."
+        },
+        {
+          "imdbId": "tt23112594",
+          "mediaType": "series",
+          "title": "VisionQuest",
+          "year": "2026",
+          "releaseDate": "2026-10-13",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/47g2n12OSpQ2r6FssIBVI0QH4RD.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt23112594/img",
+          "rating": "7.8",
+          "runtime": "54 min",
+          "description": "Vision is faced with many challenges while trying to regain his memory and humanity."
         },
         {
           "imdbId": "tt21357150",
@@ -701,7 +701,7 @@
           "backdropUrl": "https://live.metahub.space/background/medium/tt2975590/img",
           "rating": "6.4",
           "runtime": "152 min",
-          "description": "Batman is manipulated by Lex Luthor to fear Superman. Superman\u00b4s existence is meanwhile dividing the world and he is framed for murder during an international crisis. The heroes clash and force the neutral Wonder Woman to reemerge."
+          "description": "Batman is manipulated by Lex Luthor to fear Superman. Superman´s existence is meanwhile dividing the world and he is framed for murder during an international crisis. The heroes clash and force the neutral Wonder Woman to reemerge."
         },
         {
           "imdbId": "tt1386697",
@@ -748,17 +748,6 @@
           "description": "Arthur Curry, the human-born heir to the underwater kingdom of Atlantis, goes on a quest to prevent a war between the worlds of ocean and land."
         },
         {
-          "imdbId": "tt0448115",
-          "title": "Shazam!",
-          "year": "2019",
-          "releaseDate": "2019-04-04",
-          "posterUrl": "https://myimg.click/images/2022/04/18/xoJ2TExRHwrEdcuLglbQskgW5Q95a80c99aab6b4b40.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt0448115/img",
-          "rating": "7.0",
-          "runtime": "132 min",
-          "description": "A newly fostered young boy in search of his mother instead finds unexpected super powers and soon gains a powerful enemy."
-        },
-        {
           "imdbId": "tt7286456",
           "title": "Joker",
           "year": "2019",
@@ -768,6 +757,17 @@
           "rating": "8.3",
           "runtime": "122 min",
           "description": "Arthur Fleck, a party clown and a failed stand-up comedian, leads an impoverished life with his ailing mother. However, when society shuns him and brands him as a freak, he decides to embrace the life of chaos in Gotham City."
+        },
+        {
+          "imdbId": "tt0448115",
+          "title": "Shazam!",
+          "year": "2019",
+          "releaseDate": "2019-04-04",
+          "posterUrl": "https://myimg.click/images/2022/04/18/xoJ2TExRHwrEdcuLglbQskgW5Q95a80c99aab6b4b40.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt0448115/img",
+          "rating": "7.0",
+          "runtime": "132 min",
+          "description": "A newly fostered young boy in search of his mother instead finds unexpected super powers and soon gains a powerful enemy."
         },
         {
           "imdbId": "tt7713068",
@@ -803,11 +803,22 @@
           "description": "Supervillains Harley Quinn, Bloodsport, Peacemaker, and a collection of nutty cons at Belle Reve prison join the super-secret, super-shady Task Force X as they are dropped off at the remote, enemy-infused island of Corto Maltese."
         },
         {
+          "imdbId": "tt1877830",
+          "title": "The Batman",
+          "year": "2022",
+          "releaseDate": "",
+          "posterUrl": "https://myimg.click/images/2022/04/18/The-BatMan-2022-Hindi-WEBRip-Full-Movie.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt1877830/img",
+          "rating": "7.8",
+          "runtime": "177 min",
+          "description": "When a sadistic serial killer begins murdering key political figures in Gotham, the Batman is forced to investigate the city's hidden corruption and question his family's involvement."
+        },
+        {
           "imdbId": "tt13146488",
           "mediaType": "series",
           "title": "Peacemaker",
           "year": "2022",
-          "releaseDate": "2022-01-01",
+          "releaseDate": "2022-01-13",
           "posterUrl": "https://image.tmdb.org/t/p/w500/yb4F1Oocq8GfQt6iIuAgYEBokhG.jpg",
           "backdropUrl": "https://live.metahub.space/background/medium/tt13146488/img",
           "rating": "8.2",
@@ -824,17 +835,6 @@
           "rating": "6.1",
           "runtime": "125 min",
           "description": "Nearly 5,000 years after he was bestowed with the almighty powers of the Egyptian gods--and imprisoned just as quickly--Black Adam is freed from his earthly tomb, ready to unleash his unique form of justice on the modern world."
-        },
-        {
-          "imdbId": "tt1877830",
-          "title": "The Batman",
-          "year": "2022",
-          "releaseDate": "",
-          "posterUrl": "https://myimg.click/images/2022/04/18/The-BatMan-2022-Hindi-WEBRip-Full-Movie.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt1877830/img",
-          "rating": "7.8",
-          "runtime": "177 min",
-          "description": "When a sadistic serial killer begins murdering key political figures in Gotham, the Batman is forced to investigate the city's hidden corruption and question his family's involvement."
         },
         {
           "imdbId": "tt10151854",
@@ -881,11 +881,22 @@
           "description": "Black Manta seeks revenge on Aquaman for his father's death. Wielding the Black Trident's power, he becomes a formidable foe. To defend Atlantis, Aquaman forges an alliance with his imprisoned brother. They must protect the kingdom."
         },
         {
+          "imdbId": "tt11315808",
+          "title": "Joker: Folie à Deux",
+          "year": "2024",
+          "releaseDate": "",
+          "posterUrl": "https://live.metahub.space/poster/medium/tt11315808/img",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt11315808/img",
+          "rating": "5.2",
+          "runtime": "138 min",
+          "description": "Struggling with his dual identity, failed comedian Arthur Fleck meets the love of his life, Harley Quinn, while incarcerated at Arkham State Hospital."
+        },
+        {
           "imdbId": "tt15435876",
           "mediaType": "series",
           "title": "The Penguin",
           "year": "2024",
-          "releaseDate": "2024-01-01",
+          "releaseDate": "2024-09-19",
           "posterUrl": "https://image.tmdb.org/t/p/original/y9Be0IePdacy1M8FNsIDBz7AdEQ.jpg",
           "backdropUrl": "https://live.metahub.space/background/medium/tt15435876/img",
           "rating": "8.6",
@@ -897,23 +908,12 @@
           "mediaType": "series",
           "title": "Creature Commandos",
           "year": "2024",
-          "releaseDate": "2024-01-01",
+          "releaseDate": "2024-12-05",
           "posterUrl": "https://live.metahub.space/poster/medium/tt26545355/img",
           "backdropUrl": "https://live.metahub.space/background/medium/tt26545355/img",
           "rating": "7.8",
           "runtime": "24 min",
           "description": "A group of nonhuman criminals comprised of an anthropomorphic weasel, a robot, the bride of Frankenstein, a radioactive skeleton, and their human leader are tasked with stopping an evil sorceress."
-        },
-        {
-          "imdbId": "tt11315808",
-          "title": "Joker: Folie \u00e0 Deux",
-          "year": "2024",
-          "releaseDate": "",
-          "posterUrl": "https://live.metahub.space/poster/medium/tt11315808/img",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt11315808/img",
-          "rating": "5.2",
-          "runtime": "138 min",
-          "description": "Struggling with his dual identity, failed comedian Arthur Fleck meets the love of his life, Harley Quinn, while incarcerated at Arkham State Hospital."
         },
         {
           "imdbId": "tt5950044",
@@ -934,7 +934,7 @@
       "shortTitle": "Dark Knight",
       "category": "superhero",
       "region": "hollywood",
-      "description": "Christopher Nolan\u2019s grounded Batman trilogy.",
+      "description": "Christopher Nolan’s grounded Batman trilogy.",
       "wikidataIds": [
         "Q12859908"
       ],
@@ -1465,7 +1465,7 @@
           "backdropUrl": "https://live.metahub.space/background/medium/tt0086034/img",
           "rating": "6.5",
           "runtime": "131 min",
-          "description": "A fake Faberg\u00e9 egg recovered from the body of a fellow agent leads James Bond to uncover a jewel smuggling operation led by the mysterious Octopussy, and a plot to blow up a NATO air base."
+          "description": "A fake Fabergé egg recovered from the body of a fellow agent leads James Bond to uncover a jewel smuggling operation led by the mysterious Octopussy, and a plot to blow up a NATO air base."
         },
         {
           "imdbId": "tt0090264",
@@ -1667,7 +1667,7 @@
           "backdropUrl": "https://live.metahub.space/background/medium/tt0121765/img",
           "rating": "6.6",
           "runtime": "142 min",
-          "description": "Ten years after initially meeting, Anakin Skywalker shares a forbidden romance with Padm\u00e9 Amidala, while Obi-Wan Kenobi discovers a secret clone army crafted for the Jedi."
+          "description": "Ten years after initially meeting, Anakin Skywalker shares a forbidden romance with Padmé Amidala, while Obi-Wan Kenobi discovers a secret clone army crafted for the Jedi."
         },
         {
           "imdbId": "tt0121766",
@@ -1685,7 +1685,7 @@
           "mediaType": "series",
           "title": "Star Wars: The Clone Wars",
           "year": "2008",
-          "releaseDate": "2008-01-01",
+          "releaseDate": "2008-10-03",
           "posterUrl": "https://live.metahub.space/poster/medium/tt0458290/img",
           "backdropUrl": "https://live.metahub.space/background/medium/tt0458290/img",
           "rating": "8.5",
@@ -1719,7 +1719,7 @@
           "mediaType": "series",
           "title": "The Mandalorian",
           "year": "2019",
-          "releaseDate": "2019-01-01",
+          "releaseDate": "2019-11-12",
           "posterUrl": "https://catimage.net/images/2023/03/05/The-Mandalorian-S03-Hindi-Dubbed-HDRip-ALL-Episodes-HDHub4u.jpg",
           "backdropUrl": "https://live.metahub.space/background/medium/tt8111088/img",
           "rating": "8.6",
@@ -1742,7 +1742,7 @@
           "mediaType": "series",
           "title": "The Book of Boba Fett",
           "year": "2021",
-          "releaseDate": "2021-01-01",
+          "releaseDate": "2021-12-29",
           "posterUrl": "https://imagetot.com/images/2021/12/29/8ae8b9d524f691817d9a2325e8d58fa3.jpg",
           "backdropUrl": "https://live.metahub.space/background/medium/tt13668894/img",
           "rating": "7.1",
@@ -1754,7 +1754,7 @@
           "mediaType": "series",
           "title": "Obi-Wan Kenobi",
           "year": "2022",
-          "releaseDate": "2022-01-01",
+          "releaseDate": "2022-05-27",
           "posterUrl": "https://live.metahub.space/poster/medium/tt8466564/img",
           "backdropUrl": "https://live.metahub.space/background/medium/tt8466564/img",
           "rating": "7.0",
@@ -1766,7 +1766,7 @@
           "mediaType": "series",
           "title": "Andor",
           "year": "2022",
-          "releaseDate": "2022-01-01",
+          "releaseDate": "2022-09-21",
           "posterUrl": "https://image.tmdb.org/t/p/w500/y0j9HbsWnkn1TlT6Y52ZrsvysgU.jpg",
           "backdropUrl": "https://live.metahub.space/background/medium/tt9253284/img",
           "rating": "8.6",
@@ -1778,7 +1778,7 @@
           "mediaType": "series",
           "title": "Ahsoka",
           "year": "2023",
-          "releaseDate": "2023-01-01",
+          "releaseDate": "2023-08-22",
           "posterUrl": "https://live.metahub.space/poster/medium/tt13622776/img",
           "backdropUrl": "https://live.metahub.space/background/medium/tt13622776/img",
           "rating": "7.4",
@@ -1790,19 +1790,19 @@
           "mediaType": "series",
           "title": "The Acolyte",
           "year": "2024",
-          "releaseDate": "2024-01-01",
+          "releaseDate": "2024-06-04",
           "posterUrl": "https://image.tmdb.org/t/p/original/mztdt3y6GBsJR69zHtszFezTCLT.jpg",
           "backdropUrl": "https://live.metahub.space/background/medium/tt12262202/img",
           "rating": "4.3",
           "runtime": "39 min",
-          "description": "An investigation into a shocking crime spree pits a respected Jedi Master against a dangerous warrior from his past. As more clues emerge, they travel down a dark path where sinister forces reveal all is not what it seems\u2026"
+          "description": "An investigation into a shocking crime spree pits a respected Jedi Master against a dangerous warrior from his past. As more clues emerge, they travel down a dark path where sinister forces reveal all is not what it seems…"
         },
         {
           "imdbId": "tt20600980",
           "mediaType": "series",
           "title": "Skeleton Crew",
           "year": "2024",
-          "releaseDate": "2024-01-01",
+          "releaseDate": "2024-12-02",
           "posterUrl": "https://image.tmdb.org/t/p/original/srQbJhLRKoAwRrNN5ga7webPHbC.jpg",
           "backdropUrl": "https://live.metahub.space/background/medium/tt20600980/img",
           "rating": "7.0",
@@ -1828,7 +1828,7 @@
       "shortTitle": "Middle-earth",
       "category": "fantasy",
       "region": "hollywood",
-      "description": "Peter Jackson\u2019s Hobbit and The Lord of the Rings epic sagas.",
+      "description": "Peter Jackson’s Hobbit and The Lord of the Rings epic sagas.",
       "wikidataIds": [
         "Q26214973"
       ],
@@ -1906,7 +1906,7 @@
           "mediaType": "series",
           "title": "The Lord of the Rings: The Rings of Power",
           "year": "2022",
-          "releaseDate": "2022-01-01",
+          "releaseDate": "2022-09-01",
           "posterUrl": "https://image.tmdb.org/t/p/w500/bMXWXKM9ydUmMTNvDnYo9QtCBRt.jpg",
           "backdropUrl": "https://live.metahub.space/background/medium/tt7631058/img",
           "rating": "6.8",
@@ -2066,7 +2066,7 @@
       "shortTitle": "M:I",
       "category": "action",
       "region": "hollywood",
-      "description": "Ethan Hunt\u2019s IMF espionage thrillers in release order.",
+      "description": "Ethan Hunt’s IMF espionage thrillers in release order.",
       "wikidataIds": [
         "Q1356213"
       ],
@@ -2104,7 +2104,7 @@
           "backdropUrl": "https://live.metahub.space/background/medium/tt0317919/img",
           "rating": "6.9",
           "runtime": "126 min",
-          "description": "IMF agent Ethan Hunt comes into conflict with a dangerous and sadistic arms dealer who threatens his life and his fianc\u00e9e in response."
+          "description": "IMF agent Ethan Hunt comes into conflict with a dangerous and sadistic arms dealer who threatens his life and his fiancée in response."
         },
         {
           "imdbId": "tt1229238",
@@ -2210,18 +2210,6 @@
           "description": "John Wick is on the run after killing a member of the international assassins' guild, and with a $14 million price tag on his head, he is the target of hit men and women everywhere."
         },
         {
-          "imdbId": "tt6486762",
-          "mediaType": "series",
-          "title": "The Continental",
-          "year": "2023",
-          "releaseDate": "2023-01-01",
-          "posterUrl": "https://catimages.org/images/2023/09/22/The-Continental-S01-Hindi-Dubbed-WEBRip-ALL-Episodes-HDHub4u.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt6486762/img",
-          "rating": "7.1",
-          "runtime": "88 min",
-          "description": "In 1970s New York, a young Winston Scott recruits a team to confront a vast conspiracy sparked by his brother's attack on the hotel-for-assassins The Continental."
-        },
-        {
           "imdbId": "tt10366206",
           "title": "John Wick: Chapter 4",
           "year": "2023",
@@ -2231,6 +2219,18 @@
           "rating": "7.6",
           "runtime": "170 min",
           "description": "John Wick uncovers a path to defeating The High Table. But before he can earn his freedom, Wick must face off against a new enemy with powerful alliances across the globe and forces that turn old friends into foes."
+        },
+        {
+          "imdbId": "tt6486762",
+          "mediaType": "series",
+          "title": "The Continental",
+          "year": "2023",
+          "releaseDate": "2023-09-22",
+          "posterUrl": "https://catimages.org/images/2023/09/22/The-Continental-S01-Hindi-Dubbed-WEBRip-ALL-Episodes-HDHub4u.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt6486762/img",
+          "rating": "7.1",
+          "runtime": "88 min",
+          "description": "In 1970s New York, a young Winston Scott recruits a team to confront a vast conspiracy sparked by his brother's attack on the hotel-for-assassins The Continental."
         }
       ]
     },
@@ -2332,7 +2332,7 @@
       "shortTitle": "Pirates",
       "category": "fantasy",
       "region": "hollywood",
-      "description": "Captain Jack Sparrow\u2019s swashbuckling adventures on the high seas.",
+      "description": "Captain Jack Sparrow’s swashbuckling adventures on the high seas.",
       "wikidataIds": [
         "Q194318"
       ],
@@ -2553,7 +2553,7 @@
       "shortTitle": "Dune",
       "category": "scifi",
       "region": "hollywood",
-      "description": "Denis Villeneuve\u2019s adaptation of Frank Herbert\u2019s Arrakis saga.",
+      "description": "Denis Villeneuve’s adaptation of Frank Herbert’s Arrakis saga.",
       "wikidataIds": [
         "Q109300883"
       ],
@@ -2572,18 +2572,6 @@
           "description": "Paul Atreides arrives on Arrakis after his father accepts the stewardship of the dangerous planet. However, chaos ensues after a betrayal as forces clash to control melange, a precious resource."
         },
         {
-          "imdbId": "tt10466872",
-          "mediaType": "series",
-          "title": "Dune: Prophecy",
-          "year": "2024",
-          "releaseDate": "2024-01-01",
-          "posterUrl": "https://image.tmdb.org/t/p/original/oWVohNsxkxA3u92EzRo8fTuXIS0.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt10466872/img",
-          "rating": "7.3",
-          "runtime": "65 min",
-          "description": "Two Harkonnen sisters combat forces that threaten the future of humankind and establish the fabled sect that will become known as the Bene Gesserit."
-        },
-        {
           "imdbId": "tt15239678",
           "title": "Dune: Part Two",
           "year": "2024",
@@ -2593,6 +2581,18 @@
           "rating": "8.4",
           "runtime": "167 min",
           "description": "Paul Atreides unites with the Fremen while on a warpath of revenge against the conspirators who destroyed his family. Facing a choice between the love of his life and the fate of the universe, he endeavors to prevent a terrible fu..."
+        },
+        {
+          "imdbId": "tt10466872",
+          "mediaType": "series",
+          "title": "Dune: Prophecy",
+          "year": "2024",
+          "releaseDate": "2024-11-17",
+          "posterUrl": "https://image.tmdb.org/t/p/original/oWVohNsxkxA3u92EzRo8fTuXIS0.jpg",
+          "backdropUrl": "https://live.metahub.space/background/medium/tt10466872/img",
+          "rating": "7.3",
+          "runtime": "65 min",
+          "description": "Two Harkonnen sisters combat forces that threaten the future of humankind and establish the fabled sect that will become known as the Bene Gesserit."
         },
         {
           "imdbId": "tt31378509",
@@ -2613,7 +2613,7 @@
       "shortTitle": "Conjuring",
       "category": "horror",
       "region": "hollywood",
-      "description": "Ed and Lorraine Warren\u2019s case files, Annabelle, and The Nun.",
+      "description": "Ed and Lorraine Warren’s case files, Annabelle, and The Nun.",
       "wikidataIds": [],
       "backdropUrl": "https://image.tmdb.org/t/p/w780/wVYREutTvI2tmxr6ujrHT704wGF.jpg",
       "posterUrl": "https://image.tmdb.org/t/p/w500/wVYREutTvI2tmxr6ujrHT704wGF.jpg",
@@ -2736,7 +2736,7 @@
       "shortTitle": "YRF Spy",
       "category": "action",
       "region": "indian",
-      "description": "Tiger, Kabir, and Pathaan across India\u2019s interconnected espionage universe.",
+      "description": "Tiger, Kabir, and Pathaan across India’s interconnected espionage universe.",
       "wikidataIds": [
         "Q109255401"
       ],
@@ -2953,7 +2953,7 @@
       "shortTitle": "LCU",
       "category": "action",
       "region": "indian",
-      "description": "Kaithi, Vikram, and Leo connected inside Lokesh Kanagaraj\u2019s crime saga.",
+      "description": "Kaithi, Vikram, and Leo connected inside Lokesh Kanagaraj’s crime saga.",
       "wikidataIds": [],
       "backdropUrl": "https://image.tmdb.org/t/p/w780/774UV1aCURb4s4JfEFg3IEMu5Zj.jpg",
       "posterUrl": "https://image.tmdb.org/t/p/w500/774UV1aCURb4s4JfEFg3IEMu5Zj.jpg",
@@ -2999,7 +2999,7 @@
       "shortTitle": "Baahubali",
       "category": "fantasy",
       "region": "indian",
-      "description": "Mahishmati\u2019s two-part epic saga directed by S. S. Rajamouli.",
+      "description": "Mahishmati’s two-part epic saga directed by S. S. Rajamouli.",
       "wikidataIds": [],
       "backdropUrl": "https://image.tmdb.org/t/p/w780/9BAjt8nSSms62uOVYn1t3C3dVto.jpg",
       "posterUrl": "https://image.tmdb.org/t/p/w500/9BAjt8nSSms62uOVYn1t3C3dVto.jpg",
@@ -3034,7 +3034,7 @@
       "shortTitle": "K.G.F",
       "category": "action",
       "region": "indian",
-      "description": "Rocky\u2019s rise across the Kolar Gold Fields in Chapter 1 and Chapter 2.",
+      "description": "Rocky’s rise across the Kolar Gold Fields in Chapter 1 and Chapter 2.",
       "wikidataIds": [],
       "backdropUrl": "https://image.tmdb.org/t/p/w780/ltHlJwvxKv7d0ooCiKSAvfwV9tX.jpg",
       "posterUrl": "https://image.tmdb.org/t/p/w500/ltHlJwvxKv7d0ooCiKSAvfwV9tX.jpg",

@@ -180,17 +180,18 @@ async function fetchCinemetaCatalog(path: string): Promise<CinemetaMeta[]> {
   return metas.slice(0, 50);
 }
 
-/**
- * Batch-resolves IMDb IDs against HDHub4u's Typesense index so every Home card
- * opens directly to a verified playable source.
- */
-export async function matchImdbIdsToPingora(
+export async function matchImdbIdsToPingora(imdbIds: string[], activeDomain: string) {
+  const ranked = await rankPingoraMatches(imdbIds, activeDomain);
+  return new Map(Array.from(ranked, ([id, docs]) => [id, docs[0]]));
+}
+
+export async function rankPingoraMatches(
   imdbIds: string[],
   activeDomain: string,
   expectedTitles?: Map<string, string>
-): Promise<Map<string, PingoraDoc>> {
+): Promise<Map<string, PingoraDoc[]>> {
   const uniqueIds = Array.from(new Set(imdbIds.filter((id) => /^tt\d+$/.test(id))));
-  const bestByImdb = new Map<string, { doc: PingoraDoc; score: number }>();
+  const byImdb = new Map<string, { doc: PingoraDoc; score: number }[]>();
   if (uniqueIds.length === 0) return new Map();
 
   const chunks: string[][] = [];
@@ -232,14 +233,15 @@ export async function matchImdbIdsToPingora(
 
       const candidate: PingoraDoc = { ...doc, permalink: resolvedPermalink };
       const score = scorePingoraDoc(candidate) + titleScore;
-      const existing = bestByImdb.get(imdbId);
-      if (!existing || score > existing.score) {
-        bestByImdb.set(imdbId, { doc: candidate, score });
-      }
+      const entries = byImdb.get(imdbId) ?? [];
+      entries.push({ doc: candidate, score });
+      byImdb.set(imdbId, entries);
     }
   }
 
-  return new Map(Array.from(bestByImdb.entries(), ([id, entry]) => [id, entry.doc]));
+  return new Map(Array.from(byImdb, ([id, entries]) => [
+    id, entries.sort((a, b) => b.score - a.score).map(entry => entry.doc),
+  ]));
 }
 
 /**

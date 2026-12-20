@@ -4,6 +4,7 @@ import {
   getOrderedCollectionItems,
   isValidCollectionsDataset,
   scorePingoraTitleMatch,
+  selectSagaMatches,
 } from '@/utils/collections';
 import type { MovieCollection, WatchHistoryItem } from '@/types';
 
@@ -97,6 +98,16 @@ describe('Collections helpers', () => {
     expect(progress.nextUp?.imdbId).toBe('tt1');
   });
 
+  test('recognizes yearless movie history only for unambiguous titles', () => {
+    const history: WatchHistoryItem[] = [{
+      mediaId: 'iron', provider: 'hdhub4u', title: 'Iron Man', positionSeconds: 6000,
+      durationSeconds: 6000, timestamp: 1, completed: true,
+    }];
+    expect(computeCollectionProgress(SAMPLE, history).watchedCount).toBe(1);
+    const remake = { ...SAMPLE.items[0], year: '2025', imdbId: 'remake' };
+    expect(computeCollectionProgress({ ...SAMPLE, items: [...SAMPLE.items, remake] }, history).watchedCount).toBe(0);
+  });
+
   test('validates dataset payload shape', () => {
     expect(isValidCollectionsDataset({ schemaVersion: 1, collections: [SAMPLE] })).toBe(true);
     expect(isValidCollectionsDataset({ schemaVersion: 2, collections: [SAMPLE] })).toBe(false);
@@ -114,4 +125,59 @@ describe('Collections helpers', () => {
       scorePingoraTitleMatch('Captain America: B.N.W. (2025) WEB-DL', 'Captain America: Brave New World')
     ).toBeGreaterThan(0);
   });
+});
+
+describe('Saga season navigation', () => {
+  const loki = { ...SAMPLE.items[0], title: 'Loki', year: '2021', mediaType: 'series' as const };
+  const post = (title: string, value: string) => ({
+    id: { provider: 'hdhub4u' as const, value }, title, mediaType: 'series' as const, availableProviders: [],
+  });
+
+  test('keeps each season in numeric order and prefers the first ranked edition per season', () => {
+    const matches = selectSagaMatches(loki, [
+      post('Echo (Season 1)', 'echo'),
+      post('Loki (Season 10)', 'ten'),
+      post('Loki (Season 2) WEB-DL', 'two'),
+      post('LOKi (Season 1) WEB-DL', 'one'),
+      post('Loki S01', 'alternate'),
+      { ...post('Loki', 'film'), mediaType: 'movie' },
+    ]);
+    expect(matches.map(m => [m.season, m.id.value])).toEqual([[1, 'one'], [2, 'two'], [10, 'ten']]);
+  });
+
+  test('does not invent missing seasons or open a different movie remake', () => {
+    expect(selectSagaMatches(loki, [post('Loki S02', 'two')])[0].season).toBe(2);
+    expect(selectSagaMatches(SAMPLE.items[0], [
+      { ...post('Iron Man', 'other'), mediaType: 'movie', year: '1994' },
+    ])).toEqual([]);
+  });
+
+  test('fills missing seasons by title without replacing ranked matches', () => {
+    const show = { ...loki, title: 'Andor' };
+    const ranked = selectSagaMatches(show, [post('Andor (Season 2)', 'original')], { matchedByImdb: true });
+    const found = selectSagaMatches(show, [
+      post('Andor (Season 2)', 'duplicate'), post('Andor (Season 1) BluRay', 'first'),
+      post('Andor Behind the Scenes (Season 3)', 'unrelated'),
+    ], { ranked });
+    expect(found.map(m => m.id.value)).toEqual(['first', 'original']);
+  });
+
+  test('a completed episode does not finish an entire show', () => {
+    const progress = computeCollectionProgress({ ...SAMPLE, items: [loki] }, [{
+      mediaId: 'loki', title: 'Loki (2021)', season: 1, episode: 1, provider: 'hdhub4u',
+      positionSeconds: 3000, durationSeconds: 3000, completed: true, timestamp: 1,
+    }]);
+    expect(progress.watchedCount).toBe(0);
+    expect(progress.startedSeriesIds.has(loki.imdbId)).toBe(true);
+    expect(progress.nextUp).toBeNull();
+  });
+});
+
+test('MCU release order interleaves series premieres with movies', async () => {
+  const { collections } = await import('../assets/data/collections.json');
+  const mcu = collections.find(c => c.slug === 'mcu')!;
+  const releases = mcu.items.filter(item => item.year === '2021').map(item => item.title);
+  expect(releases.slice(0, 5)).toEqual([
+    'WandaVision', 'The Falcon and the Winter Soldier', 'Loki', 'Black Widow', 'What If...?',
+  ]);
 });

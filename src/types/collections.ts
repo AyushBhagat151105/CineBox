@@ -1,3 +1,5 @@
+import type { CatalogItem } from './models';
+
 export type CollectionCategory =
   | 'superhero'
   | 'action'
@@ -43,12 +45,9 @@ export interface CollectionsDataset {
   collections: MovieCollection[];
 }
 
-export interface CollectionPlayableMatch {
-  provider: 'hdhub4u';
-  id: string;
-  title: string;
-  posterUrl?: string;
-}
+export type CollectionPlayableMatch = Pick<CatalogItem, 'id' | 'providerIds' | 'title' | 'posterUrl' | 'mediaType' | 'year'> & {
+  season?: number;
+};
 
 export interface LiveSeriesSearchResult {
   qid: string;

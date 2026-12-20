@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import bundledCollections from '../../assets/data/collections.json';
+import { aggregator } from '@/providers';
 import { getActiveHDHub4uDomain } from '@/providers/hdhub4u/domain';
 import {
   CollectionFilm,
@@ -8,8 +9,8 @@ import {
   LiveSeriesSearchResult,
   MovieCollection,
 } from '@/types';
-import { isValidCollectionsDataset } from '@/utils/collections';
-import { matchImdbIdsToPingora } from './recommendations';
+import { isValidCollectionsDataset, selectSagaMatches } from '@/utils/collections';
+import { rankPingoraMatches } from './recommendations';
 
 const COLLECTIONS_CACHE_KEY = '@cinebox_collections_cache_v1';
 const COLLECTIONS_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
@@ -53,6 +54,8 @@ export async function loadCollectionsDataset(forceRefresh = false): Promise<Coll
     }
   } catch {}
 
+  const bundled = getBundledCollections();
+  if (cached && cached.data.updatedAt < bundled.updatedAt) cached = null;
   const isFresh = cached && Date.now() - cached.savedAt < COLLECTIONS_CACHE_TTL_MS;
   if (!forceRefresh && isFresh && cached) {
     memoryDataset = cached.data;
@@ -69,7 +72,7 @@ export async function loadCollectionsDataset(forceRefresh = false): Promise<Coll
     clearTimeout(timer);
     if (res.ok) {
       const json: unknown = await res.json();
-      if (isValidCollectionsDataset(json)) {
+      if (isValidCollectionsDataset(json) && json.updatedAt >= (cached?.data ?? bundled).updatedAt) {
         memoryDataset = json;
         await AsyncStorage.setItem(
           COLLECTIONS_CACHE_KEY,
@@ -80,7 +83,7 @@ export async function loadCollectionsDataset(forceRefresh = false): Promise<Coll
     }
   } catch {}
 
-  const fallback = cached?.data ?? getBundledCollections();
+  const fallback = cached?.data ?? bundled;
   memoryDataset = fallback;
   return fallback;
 }
@@ -89,27 +92,34 @@ export async function loadCollectionsDataset(forceRefresh = false): Promise<Coll
  * Batch-resolves every IMDb ID in a collection against Pingora in one request.
  */
 export async function resolveCollectionPlayability(
-  items: { imdbId: string; title: string }[]
-): Promise<Record<string, CollectionPlayableMatch>> {
-  const map: Record<string, CollectionPlayableMatch> = {};
+  items: CollectionFilm[]
+): Promise<Record<string, CollectionPlayableMatch[]>> {
+  const map: Record<string, CollectionPlayableMatch[]> = {};
   if (items.length === 0) return map;
   try {
     const activeDomain = await getActiveHDHub4uDomain().catch(() => 'https://hdhub4u.eco');
     const expectedTitles = new Map(items.map((item) => [item.imdbId, item.title]));
-    const docs = await matchImdbIdsToPingora(
+    const docs = await rankPingoraMatches(
       items.map((item) => item.imdbId),
       activeDomain,
       expectedTitles
     );
-    for (const [imdbId, doc] of docs.entries()) {
-      if (!doc.permalink) continue;
-      map[imdbId] = {
-        provider: 'hdhub4u',
-        id: doc.permalink,
-        title: doc.post_title || imdbId,
-        posterUrl: doc.post_thumbnail || undefined,
-      };
-    }
+    await Promise.all(items.map(async film => {
+      const matches = docs.get(film.imdbId);
+      if (!matches) return;
+      const ranked = selectSagaMatches(film, matches.map(doc => ({
+        id: { provider: 'hdhub4u', value: doc.permalink! },
+        title: doc.post_title || film.title,
+        posterUrl: doc.post_thumbnail,
+        mediaType: film.mediaType ?? 'movie',
+      })), { matchedByImdb: true });
+      map[film.imdbId] = ranked;
+      // Some season posts lack the show's IMDb ID. Only search when the sequence has a gap.
+      if (ranked.some((match, index) => match.season !== undefined && match.season > index + 1)) {
+        const results = await aggregator.getProvider('hdhub4u')?.search(film.title).catch(() => []);
+        if (results?.length) map[film.imdbId] = selectSagaMatches(film, results, { ranked });
+      }
+    }));
   } catch {}
   return map;
 }

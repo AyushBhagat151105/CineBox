@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -23,6 +23,7 @@ import {
   getCachedCollectionBySlug,
   getOrderedCollectionItems,
   resolveCollectionPlayability,
+  selectSagaMatches,
 } from '@/services/collections';
 import { useAppStore } from '@/store';
 import { CollectionFilm, CollectionOrderMode, CollectionPlayableMatch, MovieCollection } from '@/types';
@@ -45,7 +46,8 @@ export default function CollectionDetailScreen() {
   const loading = Boolean(slug.startsWith('wd:') && !collection && liveDoneSlug !== slug);
   const [orderMode, setOrderMode] = useState<CollectionOrderMode>('release');
   const [typeFilter, setTypeFilter] = useState<'all' | 'movie' | 'series'>('all');
-  const [playableMap, setPlayableMap] = useState<Record<string, CollectionPlayableMatch>>({});
+  const [playableMap, setPlayableMap] = useState<Record<string, CollectionPlayableMatch[]>>({});
+  const lookup = useRef<ReturnType<typeof resolveCollectionPlayability> | null>(null);
   const [checkedSlug, setCheckedSlug] = useState<string>('');
   const checkingPlayable = Boolean(collection && checkedSlug !== collection.slug);
   const [resolvingImdbId, setResolvingImdbId] = useState<string | null>(null);
@@ -74,7 +76,8 @@ export default function CollectionDetailScreen() {
     if (!collection?.items.length) return;
     let active = true;
     const colSlug = collection.slug;
-    resolveCollectionPlayability(collection.items)
+    lookup.current = resolveCollectionPlayability(collection.items);
+    lookup.current
       .then((res) => {
         if (active) setPlayableMap(res);
       })
@@ -83,6 +86,7 @@ export default function CollectionDetailScreen() {
       });
     return () => {
       active = false;
+      lookup.current = null;
     };
   }, [collection]);
 
@@ -93,7 +97,7 @@ export default function CollectionDetailScreen() {
 
   const orderedItems = useMemo(() => {
     if (!collection) return [];
-    const base = getOrderedCollectionItems(collection, orderMode);
+    const base = getOrderedCollectionItems(collection, typeFilter === 'series' ? 'release' : orderMode);
     if (typeFilter === 'all') return base;
     return base.filter((item) => (item.mediaType || 'movie') === typeFilter);
   }, [collection, orderMode, typeFilter]);
@@ -101,51 +105,41 @@ export default function CollectionDetailScreen() {
   const progress = useMemo(
     () =>
       collection
-        ? computeCollectionProgress(collection, watchHistory, orderMode)
-        : { watchedCount: 0, totalCount: 0, watchedImdbIds: new Set<string>(), nextUp: null },
-    [collection, watchHistory, orderMode]
+        ? computeCollectionProgress({ ...collection, items: orderedItems }, watchHistory)
+        : { watchedCount: 0, totalCount: 0, watchedImdbIds: new Set<string>(), startedSeriesIds: new Set<string>(), nextUp: null },
+    [collection, orderedItems, watchHistory]
   );
 
-  const hasTimelineOrder = Boolean(collection?.chronologicalOrder?.length);
+  const hasTimelineOrder = typeFilter !== 'series' && Boolean(collection?.chronologicalOrder?.length);
   const horizontalPadding = isTV ? 32 : isWide ? 24 : 16;
 
   const openFilm = useCallback(
-    async (film: CollectionFilm) => {
-      const match = playableMap[film.imdbId];
-      if (match) {
-        router.push({
-          pathname: '/details',
-          params: {
-            provider: match.provider,
-            id: match.id,
-            title: film.title,
-            year: film.year,
-            posterUrl: match.posterUrl || film.posterUrl,
-            mediaType: film.mediaType || 'movie',
-          },
-        });
-        return;
-      }
-
+    async (film: CollectionFilm, selected?: CollectionPlayableMatch) => {
       if (resolvingImdbId) return;
       setResolvingImdbId(film.imdbId);
       try {
-        const results = await aggregator.searchAll(film.title);
-        const targetKey = aggregator.normalizeTitleKey(film.title, film.year);
-        const targetTitleOnly = aggregator.normalizeTitleKey(film.title);
-        const hit =
-          results.find((item) => aggregator.normalizeTitleKey(item.title, item.year) === targetKey) ||
-          results.find((item) => aggregator.normalizeTitleKey(item.title) === targetTitleOnly);
-
+        let hit: CollectionPlayableMatch | undefined = selected ?? playableMap[film.imdbId]?.[0];
+        if (!hit && checkingPlayable) {
+          const pending = lookup.current;
+          hit = (await pending)?.[film.imdbId]?.[0];
+          if (pending !== lookup.current) return;
+        }
+        if (!hit) {
+          const current = lookup.current;
+          const matches = selectSagaMatches(film, await aggregator.searchAll(film.title));
+          if (current !== lookup.current) return;
+          if (matches.length) setPlayableMap(prev => ({ ...prev, [film.imdbId]: matches }));
+          hit = matches[0];
+        }
         if (hit) {
           router.push({
             pathname: '/details',
             params: {
               provider: hit.id.provider,
               id: hit.id.value,
-              title: hit.title,
-              year: hit.year || film.year,
-              posterUrl: film.posterUrl || hit.posterUrl || '',
+              title: film.title,
+              year: film.year || hit.year,
+              posterUrl: hit.posterUrl || film.posterUrl,
               mediaType: hit.mediaType,
               ...(hit.providerIds ? { providerIds: JSON.stringify(hit.providerIds) } : {}),
             },
@@ -168,15 +162,17 @@ export default function CollectionDetailScreen() {
         setResolvingImdbId(null);
       }
     },
-    [playableMap, resolvingImdbId, router]
+    [checkingPlayable, playableMap, resolvingImdbId, router]
   );
 
   const renderItem = useCallback(
     ({ item, index }: { item: CollectionFilm; index: number }) => {
       const rank = String(index + 1).padStart(2, '0');
       const isWatched = progress.watchedImdbIds.has(item.imdbId);
+      const isStarted = progress.startedSeriesIds.has(item.imdbId);
       const isNextUp = progress.nextUp?.imdbId === item.imdbId;
-      const isPlayable = Boolean(playableMap[item.imdbId]);
+      const matches = playableMap[item.imdbId] ?? [];
+      const first = matches[0];
       const isResolving = resolvingImdbId === item.imdbId;
       const ratingNum = item.rating ? parseFloat(item.rating) : NaN;
       const meta = [
@@ -188,67 +184,82 @@ export default function CollectionDetailScreen() {
         .join(' · ');
 
       return (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${index + 1}. ${item.title}`}
-          onPress={() => openFilm(item)}
-          style={({ pressed }) => [
-            styles.row,
-            { marginHorizontal: horizontalPadding },
-            isNextUp && styles.rowNextUp,
-            pressed && { opacity: 0.8 },
-          ]}>
-          <Text style={[styles.rank, (isNextUp || isWatched) && styles.rankAccent]}>{rank}</Text>
+        <View style={[styles.row, { marginHorizontal: horizontalPadding }, isNextUp && styles.rowNextUp]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${index + 1}. ${item.title}${first?.season ? `, Season ${first.season}` : ''}`}
+            onPress={() => openFilm(item)}
+            style={({ pressed }) => [styles.rowMain, pressed && { opacity: 0.8 }]}>
+            <Text style={[styles.rank, (isNextUp || isWatched) && styles.rankAccent]}>{rank}</Text>
 
-          <View style={styles.thumbWrap}>
-            {playableMap[item.imdbId]?.posterUrl || item.posterUrl ? (
-              <Image
-                source={{ uri: playableMap[item.imdbId]?.posterUrl || item.posterUrl }}
-                style={styles.thumb}
-                resizeMode="cover"
-              />
-            ) : (
-              <View style={styles.thumbFallback}>
-                <Ionicons name="film-outline" size={18} color={THEME.colors.textMuted} />
-              </View>
-            )}
-          </View>
-
-          <View style={styles.rowCopy}>
-            <Text style={styles.rowTitle} numberOfLines={2}>
-              {item.title}
-            </Text>
-            {meta ? <Text style={styles.rowMeta}>{meta}</Text> : null}
-            <View style={styles.statusRow}>
-              {item.mediaType === 'series' ? (
-                <View style={styles.statusPillSeries}>
-                  <Text style={styles.statusTextSeries}>Series</Text>
+            <View style={styles.thumbWrap}>
+              {first?.posterUrl || item.posterUrl ? (
+                <Image
+                  source={{ uri: first?.posterUrl || item.posterUrl }}
+                  style={styles.thumb}
+                  resizeMode="cover"
+                />
+              ) : (
+                <View style={styles.thumbFallback}>
+                  <Ionicons name="film-outline" size={18} color={THEME.colors.textMuted} />
                 </View>
-              ) : null}
-              {isWatched ? (
-                <View style={styles.statusPillWatched}>
-                  <Ionicons name="checkmark-circle" size={12} color="#6ee7b7" />
-                  <Text style={styles.statusTextWatched}>Watched</Text>
-                </View>
-              ) : isNextUp ? (
-                <View style={styles.statusPillNext}>
-                  <Text style={styles.statusTextNext}>Up next</Text>
-                </View>
-              ) : null}
-              {isPlayable ? (
-                <Text style={styles.readyText}>Stream ready</Text>
-              ) : !checkingPlayable ? (
-                <Text style={styles.lookupText}>Tap to search</Text>
-              ) : null}
+              )}
             </View>
-          </View>
 
-          {isResolving ? (
-            <ActivityIndicator size="small" color={THEME.colors.primary} />
-          ) : (
-            <Ionicons name="chevron-forward" size={18} color={THEME.colors.textMuted} />
-          )}
-        </Pressable>
+            <View style={styles.rowCopy}>
+              <Text style={styles.rowTitle} numberOfLines={2}>
+                {item.title}
+              </Text>
+              {meta ? <Text style={styles.rowMeta}>{meta}</Text> : null}
+              <View style={styles.statusRow}>
+                {item.mediaType === 'series' ? (
+                  <View style={styles.statusPillSeries}>
+                    <Text style={styles.statusTextSeries}>Series</Text>
+                  </View>
+                ) : null}
+                {isStarted ? (
+                  <Text style={styles.statusTextSeries}>Started</Text>
+                ) : isWatched ? (
+                  <View style={styles.statusPillWatched}>
+                    <Ionicons name="checkmark-circle" size={12} color="#6ee7b7" />
+                    <Text style={styles.statusTextWatched}>Watched</Text>
+                  </View>
+                ) : isNextUp ? (
+                  <View style={styles.statusPillNext}>
+                    <Text style={styles.statusTextNext}>Up next</Text>
+                  </View>
+                ) : null}
+                {first ? (
+                  <Text style={styles.readyText}>
+                    {matches.length > 1 ? `${matches.length} seasons` : first.season ? `Season ${first.season}` : 'In catalog'}
+                  </Text>
+                ) : !checkingPlayable ? (
+                  <Text style={styles.lookupText}>Tap to search</Text>
+                ) : null}
+              </View>
+            </View>
+
+            {isResolving ? (
+              <ActivityIndicator size="small" color={THEME.colors.primary} />
+            ) : (
+              <Ionicons name="chevron-forward" size={18} color={THEME.colors.textMuted} />
+            )}
+          </Pressable>
+          {matches.length > 1 ? (
+            <View style={styles.seasonRow}>
+              {matches.map(match => (
+                <Pressable
+                  key={match.season}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${item.title}, Season ${match.season}`}
+                  onPress={() => openFilm(item, match)}
+                  style={({ pressed }) => [styles.orderPill, styles.seasonButton, pressed && { opacity: 0.7 }]}>
+                  <Text style={styles.orderPillText}>S{match.season}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+        </View>
       );
     },
     [checkingPlayable, horizontalPadding, openFilm, playableMap, progress, resolvingImdbId]
@@ -273,9 +284,11 @@ export default function CollectionDetailScreen() {
     );
   }
 
-  const pct = progress.totalCount > 0 ? progress.watchedCount / progress.totalCount : 0;
+  const explored = progress.watchedCount + progress.startedSeriesIds.size;
+  const progressLabel = typeFilter === 'series' ? 'started' : hasSeries && typeFilter === 'all' ? 'explored' : 'watched';
+  const pct = progress.totalCount > 0 ? explored / progress.totalCount : 0;
   const heroArt =
-    (orderedItems[0] && playableMap[orderedItems[0].imdbId]?.posterUrl) ||
+    (orderedItems[0] && playableMap[orderedItems[0].imdbId]?.[0]?.posterUrl) ||
     collection.posterUrl ||
     collection.backdropUrl;
 
@@ -321,8 +334,8 @@ export default function CollectionDetailScreen() {
               style={styles.heroBar}
             />
             <Text style={styles.progressText}>
-              {progress.watchedCount} / {progress.totalCount} watched
-              {checkingPlayable ? ' · Checking streams...' : ''}
+              {explored} / {progress.totalCount} {progressLabel}
+              {checkingPlayable ? ' · Checking catalog...' : ''}
             </Text>
           </View>
         </View>
@@ -338,49 +351,52 @@ export default function CollectionDetailScreen() {
           />
         ) : null}
 
-        {hasTimelineOrder || hasSeries ? (
+        {hasTimelineOrder ? (
           <View style={styles.orderRow}>
-            {hasTimelineOrder
-              ? (['release', 'chronological'] as const).map((mode) => {
-                  const active = orderMode === mode;
-                  return (
-                    <Pressable
-                      key={mode}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected: active }}
-                      onPress={() => setOrderMode(mode)}
-                      style={[styles.orderPill, active && styles.orderPillActive]}>
-                      <Text style={[styles.orderPillText, active && styles.orderPillTextActive]}>
-                        {mode === 'release' ? 'Release order' : 'Timeline order'}
-                      </Text>
-                    </Pressable>
-                  );
-                })
-              : null}
-            {hasSeries
-              ? (
-                  [
-                    { id: 'all', label: 'All' },
-                    { id: 'movie', label: 'Movies' },
-                    { id: 'series', label: 'Series' },
-                  ] as const
-                ).map((chip) => {
-                  const active = typeFilter === chip.id;
-                  return (
-                    <Pressable
-                      key={chip.id}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected: active }}
-                      onPress={() => setTypeFilter(chip.id)}
-                      style={[styles.orderPill, active && styles.orderPillActive]}>
-                      <Text style={[styles.orderPillText, active && styles.orderPillTextActive]}>
-                        {chip.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })
-              : null}
+            {(['release', 'chronological'] as const).map((mode) => {
+              const active = orderMode === mode;
+              return (
+                <Pressable
+                  key={mode}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => setOrderMode(mode)}
+                  style={[styles.orderPill, active && styles.orderPillActive]}>
+                  <Text style={[styles.orderPillText, active && styles.orderPillTextActive]}>
+                    {mode === 'release' ? 'Release order' : 'Timeline order'}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
+        ) : null}
+        {hasSeries ? (
+          <View style={styles.orderRow}>
+            {(
+              [
+                { id: 'all', label: 'All' },
+                { id: 'movie', label: 'Movies' },
+                { id: 'series', label: 'Series' },
+              ] as const
+            ).map((chip) => {
+              const active = typeFilter === chip.id;
+              return (
+                <Pressable
+                  key={chip.id}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => setTypeFilter(chip.id)}
+                  style={[styles.orderPill, active && styles.orderPillActive]}>
+                  <Text style={[styles.orderPillText, active && styles.orderPillTextActive]}>
+                    {chip.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+        {hasSeries && typeFilter === 'all' && orderMode === 'chronological' ? (
+          <Text style={styles.progressText}>Timeline order covers movies. Series follow in release order.</Text>
         ) : null}
       </View>
     </View>
@@ -499,11 +515,26 @@ const styles = StyleSheet.create({
     color: '#14161a',
     fontWeight: '700',
   },
-  row: {
+  rowMain: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     padding: 12,
+  },
+  seasonRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingLeft: 116,
+    paddingBottom: 12,
+    paddingRight: 12,
+  },
+  seasonButton: {
+    height: 44,
+    minWidth: 46,
+    paddingHorizontal: 12,
+  },
+  row: {
     borderRadius: 16,
     backgroundColor: THEME.colors.surface,
     borderWidth: 1,
@@ -555,6 +586,7 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
   },
   statusRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,

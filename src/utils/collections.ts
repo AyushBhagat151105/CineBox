@@ -1,11 +1,13 @@
 import {
   CollectionFilm,
+  CollectionPlayableMatch,
   CollectionOrderMode,
   CollectionsDataset,
   MovieCollection,
   WatchHistoryItem,
 } from '@/types';
-import { cleanDisplayTitle } from './title';
+import { parseSeasonEpisode } from './seasonEpisode';
+import { cleanDisplayTitle, normalizeShowTitle } from './title';
 
 function normalizeKey(title: string, year?: string): string {
   const clean = cleanDisplayTitle(title)
@@ -57,6 +59,38 @@ export function scorePingoraTitleMatch(postTitle: string, expectedTitle: string)
   return Math.round((hits / expectedWords.length) * 80);
 }
 
+/** Input is ranked by source quality. Keep the best edition of each season. */
+export function selectSagaMatches(
+  film: CollectionFilm,
+  candidates: CollectionPlayableMatch[],
+  { matchedByImdb = false, ranked = [] }: { matchedByImdb?: boolean; ranked?: CollectionPlayableMatch[] } = {}
+): CollectionPlayableMatch[] {
+  const series = film.mediaType === 'series';
+  const seasons = new Map<number, CollectionPlayableMatch>();
+  for (const match of ranked) {
+    if (match.season !== undefined) seasons.set(match.season, match);
+  }
+  let fallback: CollectionPlayableMatch | undefined;
+  for (const item of candidates) {
+    if (item.mediaType !== (film.mediaType ?? 'movie')) continue;
+    if (!matchedByImdb) {
+      const title = series ? normalizeShowTitle(cleanDisplayTitle(item.title)) : item.title;
+      if (normalizeKey(title) !== normalizeKey(film.title)) continue;
+      if (!series && item.year && film.year && item.year !== film.year) continue;
+    }
+    if (!series) {
+      if (item.year === film.year || matchedByImdb) return [item];
+      fallback ??= item;
+      continue;
+    }
+    const { season } = parseSeasonEpisode(item.title, item.id.value);
+    if (season === undefined) fallback ??= item;
+    else if (!seasons.has(season)) seasons.set(season, { ...item, season });
+  }
+  if (!seasons.size) return fallback ? [fallback] : [];
+  return [...seasons.values()].sort((a, b) => a.season! - b.season!);
+}
+
 export function isValidCollectionsDataset(value: unknown): value is CollectionsDataset {
   if (!value || typeof value !== 'object') return false;
   const candidate = value as Partial<CollectionsDataset>;
@@ -98,6 +132,7 @@ export interface CollectionProgress {
   watchedCount: number;
   totalCount: number;
   watchedImdbIds: Set<string>;
+  startedSeriesIds: Set<string>;
   nextUp: CollectionFilm | null;
 }
 
@@ -112,8 +147,22 @@ export function computeCollectionProgress(
 ): CollectionProgress {
   const watchedKeys = new Set<string>();
   const watchedTitles = new Set<string>();
+  const startedShows = new Set<string>();
+  const movieCounts = new Map<string, number>();
+  for (const film of collection.items) {
+    if (film.mediaType === 'series') continue;
+    const key = normalizeKey(film.title);
+    movieCounts.set(key, (movieCounts.get(key) ?? 0) + 1);
+  }
 
   for (const entry of watchHistory) {
+    // History records individual episodes, not completion of the entire series.
+    if (entry.episode !== undefined || entry.season !== undefined) {
+      if (entry.completed || entry.positionSeconds > 0) {
+        startedShows.add(normalizeKey(normalizeShowTitle(cleanDisplayTitle(entry.title))));
+      }
+      continue;
+    }
     const ratio = entry.durationSeconds > 0 ? entry.positionSeconds / entry.durationSeconds : 0;
     const isWatched = entry.completed || ratio >= 0.9;
     if (!isWatched) continue;
@@ -125,14 +174,19 @@ export function computeCollectionProgress(
 
   const ordered = getOrderedCollectionItems(collection, mode);
   const watchedImdbIds = new Set<string>();
+  const startedSeriesIds = new Set<string>();
   let nextUp: CollectionFilm | null = null;
 
   for (const film of ordered) {
     const keyWithYear = normalizeKey(film.title, film.year);
     const keyNoYear = normalizeKey(film.title);
-    const matched =
-      watchedKeys.has(keyWithYear) || (!film.year && watchedTitles.has(keyNoYear));
-    if (matched) {
+    if (film.mediaType === 'series') {
+      if (startedShows.has(keyNoYear)) startedSeriesIds.add(film.imdbId);
+      else nextUp ??= film;
+      continue;
+    }
+    const matched = film.year ? watchedKeys.has(keyWithYear) : watchedTitles.has(keyNoYear);
+    if (matched || (movieCounts.get(keyNoYear) === 1 && watchedKeys.has(keyNoYear))) {
       watchedImdbIds.add(film.imdbId);
     } else if (!nextUp) {
       nextUp = film;
@@ -143,6 +197,7 @@ export function computeCollectionProgress(
     watchedCount: watchedImdbIds.size,
     totalCount: ordered.length,
     watchedImdbIds,
+    startedSeriesIds,
     nextUp,
   };
 }

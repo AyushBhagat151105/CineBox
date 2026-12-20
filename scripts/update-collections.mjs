@@ -384,6 +384,7 @@ async function fetchCinemetaMeta(imdbId, mediaType = 'movie') {
   return {
     mediaType,
     title: meta.name || '',
+    releaseDate: meta.released?.slice(0, 10) || '',
     year: meta.releaseInfo ? String(meta.releaseInfo).slice(0, 4) : '',
     posterUrl: normalizeArtUrl(meta.poster),
     backdropUrl: normalizeArtUrl(meta.background),
@@ -403,6 +404,7 @@ async function loadExistingMetaCache() {
           cache.set(item.imdbId, {
             title: item.title,
             year: item.year,
+            releaseDate: item.releaseDate,
             posterUrl: item.posterUrl,
             backdropUrl: item.backdropUrl || '',
             rating: item.rating || '',
@@ -559,14 +561,15 @@ async function main() {
           const meta = existingCache.get(row.imdbId);
           const title = meta?.title || row.title;
           if (!title) return null;
-          const year = meta?.year || (row.releaseDate ? row.releaseDate.slice(0, 4) : '');
+          const releaseDate = row.releaseDate || meta?.releaseDate || '';
+          const year = releaseDate.slice(0, 4) || meta?.year || '';
           const mediaType = row.mediaType || meta?.mediaType || 'movie';
           return {
             imdbId: row.imdbId,
             ...(mediaType === 'series' ? { mediaType: 'series' } : {}),
             title,
             year,
-            releaseDate: row.releaseDate || '',
+            releaseDate,
             posterUrl: pingoraThumbs.get(row.imdbId) || meta?.posterUrl || '',
             backdropUrl: meta?.backdropUrl || '',
             rating: meta?.rating || '',
