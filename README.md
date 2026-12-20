@@ -7,8 +7,7 @@
 [![React Native](https://img.shields.io/badge/React%20Native-0.88.0-d8ecf8?style=for-the-badge&logo=react&logoColor=05060f)](https://reactnative.dev/)
 [![Expo SDK](https://img.shields.io/badge/Expo%20SDK-58.0-10121d?style=for-the-badge&logo=expo&logoColor=d8ecf8)](https://expo.dev/)
 [![Player](https://img.shields.io/badge/Player-Media3%20%2B%20FFmpeg-663af3?style=for-the-badge&logo=android&logoColor=white)](docs/VLC_PLAYER.md)
-[![License: MIT](https://img.shields.io/badge/License-MIT-98c0ef?style=for-the-badge)](LICENSE)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-98c0ef?style=for-the-badge)](LICENSE-APACHE)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-98c0ef?style=for-the-badge)](LICENSE)
 
 [![Download APK](https://img.shields.io/badge/Download-Latest_APK-98c0ef?style=for-the-badge&logo=android&logoColor=05060f)](https://github.com/AyushBhagat151105/CineBox/releases/latest)
 [![Official Website](https://img.shields.io/badge/Website-cine--box--aggregator.vercel.app-10121d?style=for-the-badge&logo=vercel&logoColor=d8ecf8)](https://cine-box-aggregator.vercel.app)
@@ -227,11 +226,14 @@ Detailed release notes and version history are recorded in **[CHANGELOG.md](CHAN
 
 ## 📄 License
 
-CineBox is open-source software dual-licensed under both the:
-- **[MIT License](LICENSE)**
-- **[Apache License 2.0](LICENSE-APACHE)**
+CineBox is free and open-source software licensed under the **[GNU General Public License v3.0 (GPL-3.0-only)](LICENSE)**.
 
-You may choose to use this project under the terms of either license at your option.
+Modified versions and forks distributed to others must also remain open source under GPL-3.0.
+
+### Third-Party Notices
+- **Jetpack Media3** (`androidx.media3:*`) — Apache License 2.0.
+- **Jellyfin Media3 FFmpeg Decoder** (`org.jellyfin.media3:media3-ffmpeg-decoder`) — GPL/LGPL-compatible wrapper bundling FFmpeg audio decoders.
+- **Expo / React Native** and dependencies — respective open-source licenses in `node_modules/`.
 
 ---
 

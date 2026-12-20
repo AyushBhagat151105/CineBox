@@ -1,6 +1,7 @@
 {
   "name": "cinebox",
   "version": "2.6.0",
+  "license": "GPL-3.0-only",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",

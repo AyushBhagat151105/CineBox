@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **License**: Relicensed CineBox from dual `MIT OR Apache-2.0` to `GPL-3.0-only` (removed `LICENSE-APACHE`, added `"license": "GPL-3.0-only"` in `package.json`, added Third-Party Notices in `README.md`, and updated web/policy docs).
+
 ### Planned
 - **Multi-Server Provider Expansion**: Additional anime and international movie scrapers.
 

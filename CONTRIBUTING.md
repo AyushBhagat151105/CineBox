@@ -114,4 +114,4 @@ Examples:
 
 ## ⚖️ License & Dual-Licensing
 
-By contributing to CineBox, you agree that your contributions will be licensed under both the [MIT License](LICENSE) and the [Apache License 2.0](LICENSE-APACHE).
+By contributing to CineBox, you agree that your contributions will be licensed under the [GNU General Public License v3.0 (GPL-3.0-only)](LICENSE).

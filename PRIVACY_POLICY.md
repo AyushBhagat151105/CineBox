@@ -65,7 +65,7 @@ We may periodically update this Privacy Policy to reflect modifications in softw
 
 ## 6. 📬 Contact & Open Source Auditing
 
-Because CineBox is 100% open source under the MIT License, our code is completely transparent and publicly auditable. You can inspect the entire codebase, network calls, and storage mechanisms directly on GitHub:
+Because CineBox is 100% open source under the GNU General Public License v3.0 (GPL-3.0-only), our code is completely transparent and publicly auditable. You can inspect the entire codebase, network calls, and storage mechanisms directly on GitHub:
 
 * **Source Code Repository**: [https://github.com/AyushBhagat151105/CineBox](https://github.com/AyushBhagat151105/CineBox)
 * **Report Security & Privacy Issues**: [GitHub Issues](https://github.com/AyushBhagat151105/CineBox/issues)
