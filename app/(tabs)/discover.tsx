@@ -25,6 +25,7 @@ export type HomeCategory =
   | '4k'
   | 'bollywood'
   | 'gujarati'
+  | 'anime'
   | 'trending';
 export type GenreFilter =
   | 'all'
@@ -45,6 +46,7 @@ const CATEGORIES: { id: HomeCategory; label: string; icon: keyof typeof Ionicons
   { id: '4k', label: '4K', icon: 'diamond-outline' },
   { id: 'bollywood', label: 'Hindi / Dubs', icon: 'globe-outline' },
   { id: 'gujarati', label: 'Gujarati', icon: 'language-outline' },
+  { id: 'anime', label: 'Anime', icon: 'planet-outline' },
   { id: 'trending', label: 'Trending', icon: 'flame-outline' },
 ];
 
@@ -66,6 +68,7 @@ const VALID_CATEGORIES = new Set<HomeCategory>([
   '4k',
   'bollywood',
   'gujarati',
+  'anime',
   'trending',
 ]);
 
@@ -134,7 +137,9 @@ export default function DiscoverScreen() {
 
       try {
         const targetGenre = genre === 'all' ? undefined : genre;
-        const newItems = await aggregator.browseCategory(category, pageNum, targetGenre);
+        const effectiveCategory =
+          targetGenre === 'anime' && category === 'all' ? 'anime' : category;
+        const newItems = await aggregator.browseCategory(effectiveCategory, pageNum, targetGenre);
         if (reqId !== requestIdRef.current) return;
 
         if (pageNum === 1) {

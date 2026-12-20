@@ -1827,6 +1827,7 @@ describe('Source-Invisible Release Merging & Neutral Labels', () => {
       sciFiPicks: [],
       bollywoodHindi: [],
       gujaratiMovies: [mk('https://df/g1', 'Dharpakad', { provider: 'dudefilms', rating: '8.6' })],
+      animeTrending: [],
     });
 
     expect(slides.map((s) => [s.eyebrow, s.item.title])).toEqual([

@@ -8,6 +8,7 @@ import { DownloadItem, DownloadStatus, ProviderId, Release } from '@/types';
 import {
   cleanDisplayTitle,
   inferVideoExtension,
+  isHlsStream,
   isValidVideoDownload,
   MIN_VIDEO_BYTES,
   sanitizeDownloadFilenameStem,
@@ -393,6 +394,10 @@ class DownloaderService {
       episode = release?.episode,
     } = params;
 
+    if (release?.streamType === 'hls' || isHlsStream(downloadUrl)) {
+      throw new Error('HLS anime streams are streaming only right now. Use a Hindi/MKV release for offline download.');
+    }
+
     const now = Date.now();
     const seq = ++this.idSeq;
     const id = `${provider}_${mediaId}_${season ?? 0}_${episode ?? 0}_${now}_${seq}`;
@@ -638,6 +643,9 @@ class DownloaderService {
           }
 
           downloadUrl = source.url;
+          if (isHlsStream(downloadUrl)) {
+            throw new Error('HLS streams are streaming only right now.');
+          }
           headers = { ...(item.headers || {}), ...(source.headers || {}) };
           const inferredExt = inferVideoExtension(downloadUrl);
           if (destinationUri.endsWith('.mp4') && inferredExt !== '.mp4') {

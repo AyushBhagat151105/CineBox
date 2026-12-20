@@ -2,6 +2,7 @@ import { MediaProvider } from './base';
 import { HDHub4uProvider } from './hdhub4u/client';
 import { FourKHdHubProvider } from './fourkhdhub/client';
 import { DudeFilmsProvider } from './dudefilms/client';
+import { ZorotvProvider } from './zorotv/client';
 import {
   createAbortError,
   createTimedController,
@@ -16,7 +17,7 @@ import {
   ProviderId,
   Release,
 } from '@/types';
-import { cleanDisplayTitle, parseReleaseTags, parseSizeBytes, sanitizeStreamUrl } from '@/utils';
+import { cleanDisplayTitle, isHlsStream, parseReleaseTags, parseSizeBytes, sanitizeStreamUrl } from '@/utils';
 
 export interface ResolveFallbackOptions {
   signal?: AbortSignal;
@@ -122,10 +123,12 @@ export class AggregatorService {
     const hdhub = new HDHub4uProvider();
     const fourk = new FourKHdHubProvider();
     const dudefilms = new DudeFilmsProvider();
+    const zorotv = new ZorotvProvider(() => [hdhub, fourk]);
 
     this.providers.set(hdhub.id, hdhub);
     this.providers.set(fourk.id, fourk);
     this.providers.set(dudefilms.id, dudefilms);
+    this.providers.set(zorotv.id, zorotv);
   }
 
   getProvider(id: ProviderId): MediaProvider | undefined {
@@ -224,8 +227,11 @@ export class AggregatorService {
     }
 
     const status = probe.status;
-    const isHealthy = isHealthyVideoProbe(probe);
-    const isSeekable = isHealthy && probe.status === 206;
+    const hls = isHlsStream(url, probe.contentType);
+    const isHealthy = hls
+      ? (status === 200 || status === 206) && !/text\/html/i.test(probe.contentType)
+      : isHealthyVideoProbe(probe);
+    const isSeekable = hls ? isHealthy : isHealthy && probe.status === 206;
 
     if (isHealthy) {
       console.log(
@@ -439,13 +445,14 @@ export class AggregatorService {
 
   // 5. Infinite Scroll Category Browser
   async browseCategory(
-    category: 'all' | 'movies' | 'series' | '4k' | 'bollywood' | 'gujarati' | 'trending',
+    category: 'all' | 'movies' | 'series' | '4k' | 'bollywood' | 'gujarati' | 'anime' | 'trending',
     page = 1,
     genre?: string
   ): Promise<CatalogItem[]> {
     const hdhub = this.providers.get('hdhub4u') as HDHub4uProvider;
     const fourk = this.providers.get('fourkhdhub') as FourKHdHubProvider;
     const dudefilms = this.providers.get('dudefilms') as DudeFilmsProvider;
+    const zorotv = this.providers.get('zorotv') as ZorotvProvider;
 
     const currentYear = String(new Date().getFullYear());
     const hasGenre = Boolean(genre && genre !== 'all');
@@ -518,6 +525,12 @@ export class AggregatorService {
       case 'gujarati': {
         if (dudefilms) {
           promises.push(hasGenre ? dudefilms.search(genre!, page) : dudefilms.browse(page));
+        }
+        break;
+      }
+      case 'anime': {
+        if (zorotv) {
+          promises.push(hasGenre && genre !== 'anime' ? zorotv.search(genre!, page) : zorotv.browse(page));
         }
         break;
       }

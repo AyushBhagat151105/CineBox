@@ -10,6 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Dedicated Anime Support (`zorotv` + Hybrid Hindi Merge)**:
+  - Added `ZorotvProvider` (`src/providers/zorotv/client.ts`) powered by AniList GraphQL discovery/metadata (`src/services/anime.ts`) and `zorotv.com.in` -> `megaplay.buzz` Sub & English Dub HLS streams with dynamic `e1-player.min.js` AES-256-CBC + 90s HMAC CDN token signing and header-authenticated `.vtt` subtitles.
+  - Added best-effort **Hindi / Multi Audio** hybrid merging from `HDHub4u` / `4KHDHub` by title/synonyms (filtering out live-action Netflix remakes) so anime shows offer `All Audio` / `Sub` / `Eng Dub` / `Hindi` pills with downloadable progressive MKV releases for Hindi/Dual prints.
+  - Added curated `assets/data/anime-arcs.json` and `scripts/update-anime-arcs.mjs` covering 11 long-running anime (82 arcs, 82 official TMDB `image.tmdb.org/t/p/w500/` arc posters, AnimeFillerList canon/mixed/filler tags, and 50-episode chunk fallback).
+  - Added portrait **Arc Poster Cards**, `Filler`/`Mixed` badges, `Hide filler` toggle, lazy per-episode loading, and `Stream only` label for HLS releases in `app/details.tsx`.
+  - Added **Anime** section on Home (`app/(tabs)/index.tsx`, `animeTrending` in `src/services/recommendations.ts`, included in **Pick for me**) and dedicated **Anime** category tab in Discover (`app/(tabs)/discover.tsx`).
+  - Added native HLS playback (`androidx.media3:media3-exoplayer-hls:1.9.0` in `modules/cinebox-player/android/build.gradle`), HLS preflight/download guards, floating **Skip Intro / Skip Outro** button with AniSkip fallback, and lazy **Next Ep / Up Next** playback across arcs preserving audio preference (`app/player.tsx`, `PlayerHudOverlay.tsx`).
 - **17 New Sagas (40 Universes, 340 Titles)**: Expanded **Sagas** in `assets/data/collections.json` and `scripts/update-collections.mjs` with Resident Evil, The Walking Dead Universe (7 TV series), Final Destination, Evil Dead (including Ash vs Evil Dead), Wrong Turn, Saw, Scream, Insidious, A Quiet Place, Alien, Predator, Terminator, Mad Max, Planet of the Apes, Jason Bourne, Dhoom, and Krrish.
 
 ### Fixed

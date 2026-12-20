@@ -1,7 +1,7 @@
 import { Alert, AppState, Linking, NativeModules, Platform } from 'react-native';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as FileSystem from 'expo-file-system/legacy';
-import { PreferredPlayer, ProviderId, Release, SubtitleOption } from '@/types';
+import { PreferredPlayer, ProviderId, Release, SkipInterval, SubtitleOption } from '@/types';
 import { useAppStore } from '@/store';
 import { sanitizeStreamUrl, setPendingPlayerSession } from '@/utils';
 import { isBuiltinPlayerAvailable } from '../../modules/cinebox-player/src';
@@ -25,6 +25,11 @@ export interface VlcPlaybackOptions {
   subtitles?: SubtitleOption[];
   isSeekable?: boolean;
   isOffline?: boolean;
+  intro?: SkipInterval;
+  outro?: SkipInterval;
+  malId?: number;
+  audioType?: Release['audioType'];
+  episodeQueue?: { season: number; episode: number }[];
   skipAdGate?: boolean;
   candidates?: Release[];
   allReleases?: Release[];
@@ -112,6 +117,11 @@ class VlcService {
         subtitles: options.subtitles,
         isSeekable: options.isSeekable ?? true,
         isOffline: options.isOffline,
+        intro: options.intro,
+        outro: options.outro,
+        malId: options.malId,
+        audioType: options.audioType,
+        episodeQueue: options.episodeQueue,
         candidates: options.candidates,
         allReleases: options.allReleases,
       });
