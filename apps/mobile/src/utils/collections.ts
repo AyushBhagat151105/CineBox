@@ -6,8 +6,8 @@ import {
   MovieCollection,
   WatchHistoryItem,
 } from '@/types';
-import { parseSeasonEpisode } from './seasonEpisode';
-import { cleanDisplayTitle, normalizeShowTitle } from './title';
+import { parseSeasonEpisode } from '@cinebox/core/utils/seasonEpisode';
+import { cleanDisplayTitle, normalizeShowTitle } from '@cinebox/core/utils/title';
 
 function normalizeKey(title: string, year?: string): string {
   const clean = cleanDisplayTitle(title)

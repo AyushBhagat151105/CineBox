@@ -39,7 +39,7 @@ import {
   resumeHistoryItem,
 } from '@/components';
 import { THEME } from '@/constants/theme';
-import { aggregator } from '@/providers';
+import { aggregator } from '@cinebox/core/providers';
 import {
   HomeCuratedFeeds,
   buildHomeSpotlightDeck,

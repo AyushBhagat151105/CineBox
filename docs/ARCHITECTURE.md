@@ -56,7 +56,7 @@ graph TD
 
 ## 🧩 Core Subsystems
 
-### 1. Federated Provider Aggregation Layer (`src/providers/`)
+### 1. Federated Provider Aggregation Layer (`packages/core/src/providers/`)
 The media engine decouples catalog indexing from direct video streaming:
 - **Asynchronous Parallel Search**: Queries broadcast concurrently across active sources (`HDHub4u`, `4KHDHub`).
 - **Deduplication Engine**: Media records with identical canonical titles and release years are unified into a single rich presentation model.

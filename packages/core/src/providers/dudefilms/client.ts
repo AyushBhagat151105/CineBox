@@ -4,8 +4,8 @@ import {
   MediaDetails,
   PlaybackSource,
   Release,
-} from '@/types';
-import { cleanMovieTitle, isSeriesTitle, parseSizeBytes } from '@/utils';
+} from '../../types/models';
+import { cleanMovieTitle, isSeriesTitle, parseSizeBytes } from '../../utils';
 import { MediaProvider } from '../base';
 import { fetchHtmlText, resolveMirrorsInParallel } from '../hdhub4u/resolver';
 import { PageHtmlCache } from '../../utils/pageCache';

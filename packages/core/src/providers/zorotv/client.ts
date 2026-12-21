@@ -11,9 +11,9 @@ import {
   searchAniList,
   stripAniListHtml,
   type AniListMedia,
-} from '@/services/anime';
-import { decodeBase64 } from '@/utils/base64';
-import { cleanDisplayTitle } from '@/utils/title';
+} from '../../services/anime';
+import { decodeBase64 } from '../../utils/base64';
+import { cleanDisplayTitle } from '../../utils/title';
 import type {
   CatalogItem,
   MediaDetails,
@@ -21,7 +21,7 @@ import type {
   Release,
   SkipInterval,
   SubtitleOption,
-} from '@/types';
+} from '../../types/models';
 
 const ZOROTV_BASE = 'https://zorotv.com.in';
 const MEGAPLAY_BASE = 'https://megaplay.buzz';

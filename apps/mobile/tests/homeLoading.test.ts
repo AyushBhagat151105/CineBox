@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { aggregator } from '../src/providers/aggregator';
-import { HDHub4uProvider } from '../src/providers/hdhub4u/client';
+import { aggregator } from '@cinebox/core/providers/aggregator';
+import { HDHub4uProvider } from '@cinebox/core/providers/hdhub4u/client';
 import { clearHomeCuratedFeedsCache, fetchHomeCuratedFeeds } from '../src/services/recommendations';
 import type { CatalogItem, MediaDetails } from '../src/types';
 

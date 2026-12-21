@@ -5,8 +5,8 @@ import {
   MediaDetails,
   PlaybackSource,
   Release
-} from '@/types';
-import { cleanDisplayTitle, cleanMovieTitle, isSeriesTitle, normalizeArtworkUrl, parseReleaseTags, parseSizeBytes } from '@/utils';
+} from '../../types/models';
+import { cleanDisplayTitle, cleanMovieTitle, isSeriesTitle, normalizeArtworkUrl, parseReleaseTags, parseSizeBytes } from '../../utils';
 import { MediaProvider } from '../base';
 import { getActiveHDHub4uDomain } from './domain';
 import { fetchHtmlText, hasNativeFetchText, resolveMirrorsInParallel } from './resolver';

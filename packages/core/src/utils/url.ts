@@ -38,3 +38,16 @@ export function optimizeImageUrl(
   if (!url) return undefined;
   return url.replace(TMDB_IMAGE_SIZE_RE, `$1${maxSize}$2`);
 }
+
+/**
+ * Normalizes a candidate artwork URI and filters out placeholders or invalid values.
+ */
+export function normalizeArtworkUrl(raw?: string | null): string | undefined {
+  if (!raw || typeof raw !== 'string') return undefined;
+  let cleaned = raw.trim();
+  if (!cleaned) return undefined;
+  if (cleaned.startsWith('//')) cleaned = `https:${cleaned}`;
+  if (!/^https?:\/\/\S+$/i.test(cleaned)) return undefined;
+  if (/(?:joinwhatsapp|hdhub4ulogo|favicon\.|placeholder)/i.test(cleaned)) return undefined;
+  return cleaned;
+}

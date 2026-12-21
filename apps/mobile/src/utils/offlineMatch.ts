@@ -1,5 +1,5 @@
 import { DownloadItem, MediaType } from '@/types';
-import { normalizeShowTitle } from './title';
+import { normalizeShowTitle } from '@cinebox/core/utils/title';
 
 export interface OfflineMatchQuery {
   mediaId: string;

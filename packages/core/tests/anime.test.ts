@@ -9,9 +9,9 @@ import {
   parseZoroSearchResults,
   scoreZoroSearchCandidate,
   signMegaPlayStreamUrl,
-} from '@/providers/zorotv/client';
-import { buildAnimeSeasons, getAnimeArcsEntry } from '@/services/anime';
-import { isHlsStream, isValidVideoDownload } from '@/utils/media';
+} from '@cinebox/core/providers/zorotv/client';
+import { buildAnimeSeasons, getAnimeArcsEntry } from '@cinebox/core/anime';
+import { isHlsStream, isValidVideoDownload } from '@cinebox/core/utils/media';
 
 describe('MegaPlay crypto helpers', () => {
   const sampleJs =

@@ -15,7 +15,7 @@ import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { aggregator } from '@/providers';
+import { aggregator } from '@cinebox/core/providers';
 import { DownloadItem, MediaDetails, ProviderId, Release } from '@/types';
 import {
   DownloadConfirmModal,

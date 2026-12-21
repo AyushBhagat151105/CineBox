@@ -1,4 +1,4 @@
-import { CatalogItem, MediaDetails, Release, PlaybackSource, ProviderId } from '@/types';
+import { CatalogItem, MediaDetails, Release, PlaybackSource, ProviderId } from '../types/models';
 
 export interface MediaProvider {
   id: ProviderId;

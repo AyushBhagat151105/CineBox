@@ -41,9 +41,9 @@ import {
   type GestureFeedbackOverlayRef,
   type TrackDrawerTab,
 } from '@/components/player';
-import { timelineTargetMs } from '@/utils/timeline';
+import { timelineTargetMs } from '@cinebox/core/utils/timeline';
 import { createPlaybackDeadline } from '@/utils/playbackDeadline';
-import { aggregator } from '@/providers';
+import { aggregator } from '@cinebox/core/providers';
 import { downloaderService, fetchAniSkipTimes, vlcService } from '@/services';
 import { useAppStore } from '@/store';
 import { ProviderId, Release, SkipInterval } from '@/types';

@@ -12,7 +12,7 @@ import Animated, { Easing, FadeInDown, useReducedMotion } from 'react-native-rea
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { aggregator } from '@/providers';
+import { aggregator } from '@cinebox/core/providers';
 import { CatalogItem } from '@/types';
 import { GlowingCapsule, MovieCard, RuledEyebrow } from '@/components';
 import { THEME } from '@/constants/theme';

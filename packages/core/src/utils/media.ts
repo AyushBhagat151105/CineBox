@@ -1,4 +1,4 @@
-import { PreferredQuality, ProviderId, Release } from '@/types';
+import { PreferredQuality, ProviderId, Release } from '../types/models';
 
 const PROVIDER_LABELS: Record<ProviderId, string> = {
   hdhub4u: 'HDHub4u',

@@ -1,5 +1,5 @@
 import { parse } from 'node-html-parser';
-import type { NativeProbeResult } from '../../../modules/cinebox-player/src';
+import type { NativeProbeResult } from '../../types/models';
 import type { SourceMirror } from '../../types/models';
 import { MIN_VIDEO_BYTES, isNonVideoResponse } from '../../utils/media';
 import { decodeBase64 } from '../../utils/base64';

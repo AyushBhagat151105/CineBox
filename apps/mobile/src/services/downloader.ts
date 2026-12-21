@@ -13,7 +13,7 @@ import {
   MIN_VIDEO_BYTES,
   sanitizeDownloadFilenameStem,
 } from '@/utils';
-import { aggregator } from '@/providers/aggregator';
+import { aggregator } from '@cinebox/core/providers/aggregator';
 
 const { NativePlayerLauncher } = NativeModules;
 

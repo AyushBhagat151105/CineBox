@@ -5,10 +5,10 @@ import {
   MediaDetails,
   PlaybackSource,
   Release,
-} from '@/types';
+} from '../../types/models';
 import { fetchHtmlText, resolveMirrorsInParallel } from '../hdhub4u/resolver';
 import { PageHtmlCache } from '../../utils/pageCache';
-import { isSeriesTitle, parseSeasonEpisode, parseSizeBytes } from '@/utils';
+import { isSeriesTitle, parseSeasonEpisode, parseSizeBytes } from '../../utils';
 
 const DEFAULT_BASE_URL = 'https://4khdhub.one';
 const BROWSER_UA =

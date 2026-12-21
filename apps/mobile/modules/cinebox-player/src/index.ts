@@ -1,3 +1,4 @@
+import type { NativeProbeResult } from '@cinebox/core/types';
 import type React from 'react';
 import { Platform, type ViewProps } from 'react-native';
 import { requireOptionalNativeModule, requireNativeViewManager, type EventSubscription } from 'expo-modules-core';
@@ -101,17 +102,7 @@ export interface CineBoxPlayerViewProps extends ViewProps {
   onError?: (event: { nativeEvent: NativeErrorEvent }) => void;
 }
 
-export interface NativeProbeResult {
-  status: number;
-  finalUrl: string;
-  contentType: string;
-  contentLength?: number;
-  contentRange: string;
-  acceptRanges: string;
-  htmlSnippet: string;
-  timedOut?: boolean;
-  error?: string;
-}
+export type { NativeProbeResult } from '@cinebox/core/types';
 
 export interface NativeVideoDownload {
   downloadVideo?(

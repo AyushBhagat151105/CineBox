@@ -1,5 +1,5 @@
 import animeArcsData from '../../assets/data/anime-arcs.json';
-import type { CatalogItem, Episode, Season, SkipInterval } from '@/types';
+import type { CatalogItem, Episode, Season, SkipInterval } from '../types/models';
 
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
 const ANISKIP_BASE = 'https://api.aniskip.com/v2/skip-times';

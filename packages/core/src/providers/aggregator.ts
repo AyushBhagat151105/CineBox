@@ -16,8 +16,8 @@ import {
   PlaybackSource,
   ProviderId,
   Release,
-} from '@/types';
-import { cleanDisplayTitle, isHlsStream, parseReleaseTags, parseSizeBytes, sanitizeStreamUrl } from '@/utils';
+} from '../types/models';
+import { cleanDisplayTitle, isHlsStream, parseReleaseTags, parseSizeBytes, sanitizeStreamUrl } from '../utils';
 
 export interface ResolveFallbackOptions {
   signal?: AbortSignal;

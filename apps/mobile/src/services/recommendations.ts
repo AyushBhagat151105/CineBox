@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { aggregator } from '@/providers';
-import { getActiveHDHub4uDomain } from '@/providers/hdhub4u/domain';
+import { aggregator } from '@cinebox/core/providers';
+import { getActiveHDHub4uDomain } from '@cinebox/core/providers/hdhub4u/domain';
 import { CatalogItem } from '@/types';
 import { scorePingoraTitleMatch } from '@/utils/collections';
 import { cleanMovieTitle } from '@/utils';

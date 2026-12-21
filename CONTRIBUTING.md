@@ -50,11 +50,11 @@ bun run build:apk
 
 ## 🛰️ Contributing to Media Providers
 
-All media scrapers and resolvers reside in `apps/mobile/src/providers/`:
-- `apps/mobile/src/providers/hdhub4u/` — Dynamic gateway routing and HTML parsing.
-- `apps/mobile/src/providers/fourkhdhub/` — 4K UHD Remux and high-bitrate stream extraction.
-- `apps/mobile/src/providers/moviebox/` — Cryptographic HMAC-signed API indexer.
-- `apps/mobile/src/providers/aggregator.ts` — Federated concurrent search, deduplication, and preflight probing.
+All media scrapers and resolvers reside in `packages/core/src/providers/`:
+- `packages/core/src/providers/hdhub4u/` — Dynamic gateway routing and HTML parsing.
+- `packages/core/src/providers/fourkhdhub/` — 4K UHD Remux and high-bitrate stream extraction.
+- `packages/core/src/providers/moviebox/` — Cryptographic HMAC-signed API indexer.
+- `packages/core/src/providers/aggregator.ts` — Federated concurrent search, deduplication, and preflight probing.
 
 ### Rules for Provider Contributions:
 1. **Always Implement Preflight Probing**: New streaming resolvers must validate direct video headers or range requests (`bytes=0-0`) to prevent dead links.

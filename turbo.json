@@ -6,11 +6,14 @@
       "persistent": true,
       "passThroughEnv": ["EXPO_PUBLIC_*", "ANDROID_HOME", "ANDROID_SDK_ROOT"]
     },
+    "transit": { "dependsOn": ["^transit"] },
     "build": {
+      "dependsOn": ["^transit"],
       "outputs": ["dist/**"]
     },
-    "typecheck": {},
+    "typecheck": { "dependsOn": ["^typecheck"] },
     "test": {
+      "dependsOn": ["^transit"],
       "env": ["CINEBOX_TEST_DEVICE", "EXPO_PUBLIC_*"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"]
     },

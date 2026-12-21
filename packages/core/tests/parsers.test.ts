@@ -1,20 +1,20 @@
 import { describe, it, expect } from 'bun:test';
-import { isSeriesTitle, parseSeasonEpisode } from '../src/utils/seasonEpisode';
-import { cleanDisplayTitle, cleanMovieTitle } from '../src/utils/title';
-import { sanitizeStreamUrl } from '../src/utils/url';
-import { parseReleaseTags } from '../src/utils/releaseTags';
+import { isSeriesTitle, parseSeasonEpisode } from '@cinebox/core/utils/seasonEpisode';
+import { cleanDisplayTitle, cleanMovieTitle } from '@cinebox/core/utils/title';
+import { sanitizeStreamUrl } from '@cinebox/core/utils/url';
+import { parseReleaseTags } from '@cinebox/core/utils/releaseTags';
 import {
   extractGreenmotorsPayload,
   decodeGreenmotorsPayload,
   extractGdFlixCandidatesFromHtml,
-} from '../src/providers/hdhub4u/resolver';
+} from '@cinebox/core/providers/hdhub4u/resolver';
 import {
   cleanDudeFilmsTitle,
   parseDudeFilmsCatalogHtml,
   parseDudeFilmsDetailsHtml,
   parseDudeFilmsReleasesHtml,
-} from '../src/providers/dudefilms/client';
-import { extractDudeFilmsOriginFromGateway } from '../src/providers/dudefilms/domain';
+} from '@cinebox/core/providers/dudefilms/client';
+import { extractDudeFilmsOriginFromGateway } from '@cinebox/core/providers/dudefilms/domain';
 
 describe('Season & Episode Parsing', () => {
   it('parses standard SxxExx notation', () => {
@@ -117,7 +117,7 @@ describe('GreenMotors Payload Extraction and Decoding', () => {
 
 describe('Aggregator Engine', () => {
   it('deduplicates identical items from multiple providers', () => {
-    const { AggregatorService } = require('../src/providers/aggregator');
+    const { AggregatorService } = require('@cinebox/core/providers/aggregator');
     const service = new AggregatorService();
     const item1 = {
       id: { provider: 'hdhub4u', value: 'https://hdhub4u.eco/post1' },
@@ -145,7 +145,7 @@ describe('Aggregator Engine', () => {
   });
 
   it('preserves providerIds on unmerged single-provider items in deduplicateCatalog', () => {
-    const { AggregatorService } = require('../src/providers/aggregator');
+    const { AggregatorService } = require('@cinebox/core/providers/aggregator');
     const service = new AggregatorService();
     const deduplicated = service.deduplicateCatalog([
       {
@@ -164,7 +164,7 @@ describe('Aggregator Engine', () => {
   });
 
   it('preflight probe rejects intermediate shortener and webpage landing URLs', async () => {
-    const { AggregatorService } = require('../src/providers/aggregator');
+    const { AggregatorService } = require('@cinebox/core/providers/aggregator');
     const service = new AggregatorService();
 
     const shorteners = [
@@ -186,7 +186,7 @@ describe('Aggregator Engine', () => {
   });
 
   it('downsizes oversized TMDB artwork URLs without mutating other hosts', () => {
-    const { optimizeImageUrl } = require('../src/utils/url');
+    const { optimizeImageUrl } = require('@cinebox/core/utils/url');
     expect(optimizeImageUrl('https://image.tmdb.org/t/p/original/abc.jpg', 'w342')).toBe(
       'https://image.tmdb.org/t/p/w342/abc.jpg'
     );

@@ -1,5 +1,6 @@
+import { normalizeArtworkUrl } from '@cinebox/core/utils/url';
 import { Release, WatchHistoryItem } from '@/types';
-import { normalizeShowTitle } from './title';
+import { normalizeShowTitle } from '@cinebox/core/utils/title';
 
 /**
  * Picks the initial season to display on Details, favoring an in-progress
@@ -73,19 +74,6 @@ export function selectContinueWatchingItems(
   }
 
   return result;
-}
-
-/**
- * Normalizes a candidate artwork URI and filters out placeholders or invalid values.
- */
-export function normalizeArtworkUrl(raw?: string | null): string | undefined {
-  if (!raw || typeof raw !== 'string') return undefined;
-  let cleaned = raw.trim();
-  if (!cleaned) return undefined;
-  if (cleaned.startsWith('//')) cleaned = `https:${cleaned}`;
-  if (!/^https?:\/\/\S+$/i.test(cleaned)) return undefined;
-  if (/(?:joinwhatsapp|hdhub4ulogo|favicon\.|placeholder)/i.test(cleaned)) return undefined;
-  return cleaned;
 }
 
 /**
