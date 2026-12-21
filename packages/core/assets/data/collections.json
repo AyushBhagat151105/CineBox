@@ -1,6 +1,10 @@
 {
   "schemaVersion": 1,
+<<<<<<< HEAD:packages/core/assets/data/collections.json
   "updatedAt": "2026-12-21T08:47:34.418Z",
+=======
+  "updatedAt": "2026-12-21T08:11:33.103Z",
+>>>>>>> origin/main:assets/data/collections.json
   "source": "wikidata-sparql+cinemeta",
   "collections": [
     {
@@ -619,7 +623,7 @@
           "title": "Avengers: Doomsday",
           "year": "2026",
           "releaseDate": "2026-12-14",
-          "posterUrl": "https://image.tmdb.org/t/p/w500/jzPwsojjFStf5lR5Nm07w2hH56G.jpg",
+          "posterUrl": "https://image.tmdb.org/t/p/w500/92W3OuevFIbIG9222uQQ3M8SgSF.jpg",
           "backdropUrl": "https://live.metahub.space/background/medium/tt21357150/img",
           "rating": "",
           "runtime": "152 min",
