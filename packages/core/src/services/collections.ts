@@ -17,15 +17,32 @@ export async function resolveCollectionPlayability(
 ): Promise<Record<string, CollectionPlayableMatch[]>> {
   const map: Record<string, CollectionPlayableMatch[]> = {};
   if (items.length === 0) return map;
+  const pingoraItems: CollectionFilm[] = [];
+  for (const film of items) {
+    if (film.anilistId) {
+      const value = `al:${film.anilistId}`;
+      map[film.imdbId] = [{
+        id: { provider: 'zorotv', value },
+        providerIds: { zorotv: value },
+        title: film.title,
+        posterUrl: film.posterUrl,
+        mediaType: film.mediaType ?? 'series',
+        year: film.year,
+      }];
+    } else {
+      pingoraItems.push(film);
+    }
+  }
+  if (pingoraItems.length === 0) return map;
   try {
     const activeDomain = await getActiveHDHub4uDomain().catch(() => 'https://hdhub4u.eco');
-    const expectedTitles = new Map(items.map((item) => [item.imdbId, item.title]));
+    const expectedTitles = new Map(pingoraItems.map((item) => [item.imdbId, item.title]));
     const docs = await rankPingoraMatches(
-      items.map((item) => item.imdbId),
+      pingoraItems.map((item) => item.imdbId),
       activeDomain,
       expectedTitles
     );
-    await Promise.all(items.map(async film => {
+    await Promise.all(pingoraItems.map(async film => {
       const matches = docs.get(film.imdbId);
       if (!matches) return;
       const ranked = selectSagaMatches(film, matches.map(doc => ({

@@ -202,6 +202,74 @@ const SHOW_DEFS = [
       { name: 'Chunin & Code', start: 221, end: 293 },
     ],
   },
+  {
+    anilistId: 16498,
+    malId: 16498,
+    title: 'Attack on Titan',
+    tmdbTvId: 1429,
+    fillerSlug: 'attack-on-titan',
+    arcs: [
+      { name: 'Fall of Shiganshina & Training', start: 1, end: 4, tmdbMatch: ['season 1'] },
+      { name: 'Battle of Trost', start: 5, end: 13, tmdbMatch: ['season 1'] },
+      { name: 'Female Titan', start: 14, end: 25, tmdbMatch: ['season 1'] },
+    ],
+  },
+  {
+    anilistId: 20958,
+    malId: 25777,
+    title: 'Attack on Titan Season 2',
+    tmdbTvId: 1429,
+    zorotvSlug: 'attack-on-titan-season-2',
+    fillerSlug: 'attack-on-titan',
+    arcs: [
+      { name: 'Clash of the Titans', start: 1, end: 12, tmdbMatch: ['season 2'] },
+    ],
+  },
+  {
+    anilistId: 99147,
+    malId: 35760,
+    title: 'Attack on Titan Season 3',
+    tmdbTvId: 1429,
+    zorotvSlug: 'attack-on-titan-season-3',
+    fillerSlug: 'attack-on-titan',
+    arcs: [
+      { name: 'Royal Government', start: 1, end: 12, tmdbMatch: ['season 3'] },
+    ],
+  },
+  {
+    anilistId: 104578,
+    malId: 38524,
+    title: 'Attack on Titan Season 3 Part 2',
+    tmdbTvId: 1429,
+    fillerSlug: 'attack-on-titan',
+    arcs: [
+      { name: 'Return to Shiganshina', start: 1, end: 10, tmdbMatch: ['season 3'] },
+    ],
+  },
+  {
+    anilistId: 110277,
+    malId: 40028,
+    title: 'Attack on Titan Final Season',
+    tmdbTvId: 1429,
+    zorotvSlug: 'attack-on-titan-final-season-part-1',
+    fillerSlug: 'attack-on-titan',
+    arcs: [
+      { name: 'Marley', start: 1, end: 8, tmdbMatch: ['season 4'] },
+      { name: 'War for Paradis', start: 9, end: 16, tmdbMatch: ['season 4'] },
+    ],
+  },
+  {
+    anilistId: 131681,
+    malId: 48583,
+    title: 'Attack on Titan Final Season Part 2',
+    tmdbTvId: 1429,
+    zorotvSlug: 'attack-on-titan-final-season-part-2',
+    fillerSlug: 'attack-on-titan',
+    arcs: [
+      { name: 'War for Paradis (Climax)', start: 1, end: 5, tmdbMatch: ['season 4'] },
+      { name: 'The Rumbling', start: 6, end: 12, tmdbMatch: ['season 4'] },
+    ],
+  },
 ];
 
 function decodeHtml(str) {

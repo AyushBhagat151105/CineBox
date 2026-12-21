@@ -584,9 +584,14 @@ function getFilenameKey(url) {
 async function loadExistingCache() {
   const cache = new Map();
   const collectionBackdrops = new Map();
+  const preservedCollections = [];
   try {
     const raw = JSON.parse(await fs.readFile(OUTPUT_PATH, 'utf8'));
     for (const col of raw?.collections ?? []) {
+      if (col?.category === 'animation') {
+        preservedCollections.push(col);
+        continue;
+      }
       const posterFile = getFilenameKey(col.posterUrl);
       const bdFile = getFilenameKey(col.backdropUrl);
       if (
@@ -612,7 +617,7 @@ async function loadExistingCache() {
       }
     }
   } catch {}
-  return { cache, collectionBackdrops };
+  return { cache, collectionBackdrops, preservedCollections };
 }
 
 async function mapConcurrent(items, limit, fn) {
@@ -685,7 +690,7 @@ async function fetchPingoraThumbs(expectedByImdb) {
 }
 
 async function main() {
-  const { cache: existingCache, collectionBackdrops } = await loadExistingCache();
+  const { cache: existingCache, collectionBackdrops, preservedCollections } = await loadExistingCache();
   const allQids = UNIVERSE_DEFS.flatMap((u) => u.wikidataIds);
   console.log(`Querying Wikidata for ${allQids.length} series Q-IDs...`);
   const wikidataMap = await fetchWikidataSeriesFilms(allQids);
@@ -843,6 +848,11 @@ async function main() {
       ...(chronologicalOrder ? { chronologicalOrder } : {}),
     };
   });
+
+  const generatedSlugs = new Set(collections.map((c) => c.slug));
+  for (const col of preservedCollections) {
+    if (!generatedSlugs.has(col.slug)) collections.push(col);
+  }
 
   await fs.mkdir(path.dirname(OUTPUT_PATH), { recursive: true });
   const payload = {

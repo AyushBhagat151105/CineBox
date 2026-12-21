@@ -13,6 +13,7 @@ export type CollectionOrderMode = 'release' | 'chronological';
 
 export interface CollectionFilm {
   imdbId: string;
+  anilistId?: number;
   mediaType?: 'movie' | 'series';
   title: string;
   year: string;

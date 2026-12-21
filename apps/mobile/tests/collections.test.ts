@@ -190,8 +190,28 @@ test('every bundled saga uses a distinct TMDB backdrop and includes requested fr
     expect(slugs.has(required)).toBe(true);
   }
   for (const col of collections) {
-    expect(col.backdropUrl).toContain('https://image.tmdb.org/t/p/w1280/');
+    const isAnimeBanner =
+      col.category === 'animation' &&
+      col.backdropUrl.startsWith('https://s4.anilist.co/file/anilistcdn/media/anime/banner/');
+    expect(isAnimeBanner || col.backdropUrl.includes('https://image.tmdb.org/t/p/w1280/')).toBe(true);
     const posterFiles = new Set([col.posterUrl, ...col.items.map(item => item.posterUrl)].map(fileKey).filter(Boolean));
     expect(posterFiles.has(fileKey(col.backdropUrl))).toBe(false);
   }
+});
+
+test('anime sagas mix series and movies and resolve directly to zorotv', async () => {
+  const { sagas: collections, resolveCollectionPlayability } = await import('@cinebox/core/collections');
+  const animeSagas = collections.filter(c => c.category === 'animation');
+  expect(animeSagas.map(c => c.slug)).toEqual(
+    expect.arrayContaining(['attack-on-titan', 'one-piece', 'demon-slayer', 'jujutsu-kaisen', 'naruto', 'dragon-ball'])
+  );
+  for (const saga of animeSagas) {
+    const types = new Set(saga.items.map(item => item.mediaType));
+    expect(types.has('series')).toBe(true);
+    expect(types.has('movie')).toBe(true);
+    expect(saga.items.every(item => typeof item.anilistId === 'number')).toBe(true);
+  }
+  const aot = animeSagas.find(c => c.slug === 'attack-on-titan')!;
+  const resolved = await resolveCollectionPlayability([aot.items[0]]);
+  expect(resolved[aot.items[0].imdbId][0].id).toEqual({ provider: 'zorotv', value: 'al:16498' });
 });
