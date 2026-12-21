@@ -9,11 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-- **License**: Relicensed CineBox from dual `MIT OR Apache-2.0` to `GPL-3.0-only` (removed `LICENSE-APACHE`, added `"license": "GPL-3.0-only"` in `package.json`, added Third-Party Notices in `README.md`, and updated web/policy docs).
-
 ### Planned
 - **Multi-Server Provider Expansion**: Additional anime and international movie scrapers.
+
+---
+
+## [v2.7.0] - 2026-12-21
+
+### Added
+- **Turborepo Monorepo & Shared Core (`packages/core`)**: Reorganized the repo into Bun workspaces (`apps/mobile`, `apps/desktop`, `apps/site`, `packages/core`) with a single root `bun.lock` and Turborepo task pipeline.
+- **Desktop Preview (`@cinebox/desktop` v0.3.0)**: Electron + React + Vite desktop app with native VLC playback (seek, pause, stop, `Referer`/`User-Agent` headers, HTTPS subtitles), mobile home spotlight + 10 curated shelves, sagas, release-backed seasons/episodes, anime arc cards, filler toggle, and persistent `timeline.json` progress. Packaged as `.exe` (NSIS), `.AppImage`, `.deb`, and `.rpm` via isolated `desktop-v*` draft prereleases.
+- **Attack on Titan Arcs**: Added 6 Attack on Titan season entries (`16498`, `20958`, `99147`, `104578`, `110277`, `131681`) to `anime-arcs.json` and `update-anime-arcs.mjs` with AniList artwork (17 shows total).
+- **Mixed Movie + Series Anime Sagas**: Added 6 curated anime sagas (`attack-on-titan`, `one-piece`, `demon-slayer`, `jujutsu-kaisen`, `naruto`, `dragon-ball`) to `collections.json` (46 total) with direct `anilistId` -> `zorotv` routing, an `Anime` filter pill on mobile, and cron preservation in `update-collections.mjs`.
+
+### Fixed
+- **One Piece Anime vs. Live-Action Routing**: Filtered `ZorotvProvider.fetchHindiReleases` by premiere year and release-level live-action markers so `ONE PIECE (2023)` Netflix streams never leak into anime `al:21` S1E1. Promoted `zorotv` as primary provider when `deduplicateCatalog` merges matching anime series so mobile and desktop both open anime arcs.
+- **Desktop CI (`desktop.yml`)**: Restricted `--ozone-platform=headless` to Linux runners and declared `vlc` dependency for DEB/RPM packages.
+
+### Changed
+- **License**: Relicensed CineBox from dual `MIT OR Apache-2.0` to `GPL-3.0-only` (removed `LICENSE-APACHE`, added `"license": "GPL-3.0-only"` in `package.json`, added Third-Party Notices in `README.md`, and updated web/policy docs).
 
 ---
 
