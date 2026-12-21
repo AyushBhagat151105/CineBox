@@ -391,6 +391,14 @@ export class AggregatorService {
         if (!existing.providerIds[item.id.provider]) {
           existing.providerIds[item.id.provider] = item.id.value;
         }
+        // Keep ZoroTV primary for merged anime series so Details opens arcs and anime streams.
+        if (
+          existing.id.provider !== 'zorotv' &&
+          item.id.provider === 'zorotv' &&
+          item.mediaType === 'series'
+        ) {
+          existing.id = item.id;
+        }
         // Keep the shorter clean display title when merging noisy provider titles with clean ones.
         const cleanExisting = cleanDisplayTitle(existing.title);
         const cleanIncoming = cleanDisplayTitle(item.title);

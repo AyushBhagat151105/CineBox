@@ -75,6 +75,9 @@ describe('ZoroTV parsers and matching', () => {
     expect(tvScore).toBeGreaterThan(movieScore);
     expect(matchHindiAnimePost('Solo Leveling (Season 2) WEB-DL [Hindi (ORG 2.0) & English]', ['Solo Leveling'])).toBe(true);
     expect(matchHindiAnimePost('ONE PIECE (Season 1) WEB-DL [Hindi(ORG 5.1) + English] Netflix Series', ['ONE PIECE'])).toBe(false);
+    expect(matchHindiAnimePost('ONE PIECE', ['ONE PIECE'], { expectedYear: 1999, candidateYear: '2023' })).toBe(false);
+    expect(matchHindiAnimePost('One Piece', ['ONE PIECE'], { expectedYear: 1999, candidateYear: '1999' })).toBe(true);
+    expect(matchHindiAnimePost('Solo Leveling (2025) Season 2', ['Solo Leveling'], { expectedYear: 2024 })).toBe(true);
     expect(matchHindiAnimePost('Random Show (2024) Hindi', ['Solo Leveling'])).toBe(false);
   });
 });
@@ -91,6 +94,24 @@ describe('Anime arcs and HLS download guard', () => {
     expect(seasons[0].episodes.find((e) => e.number === 54)?.fillerType).toBe('filler');
     expect(seasons[0].episodes.find((e) => e.number === 45)?.fillerType).toBe('mixed');
     expect(seasons[1].episodes[0].number).toBe(62);
+  });
+
+  test('groups Attack on Titan seasons into named arcs with artwork', () => {
+    const s1 = getAnimeArcsEntry(16498);
+    expect(s1).not.toBeNull();
+    expect(s1!.arcs.map((a) => a.name)).toEqual([
+      'Fall of Shiganshina & Training',
+      'Battle of Trost',
+      'Female Titan',
+    ]);
+    const s1Seasons = buildAnimeSeasons(Array.from({ length: 25 }, (_, i) => i + 1), s1);
+    expect(s1Seasons).toHaveLength(3);
+    expect(s1Seasons[2].episodes[0].number).toBe(14);
+    expect(s1Seasons[2].episodes.at(-1)!.number).toBe(25);
+
+    const s4p1 = getAnimeArcsEntry(110277);
+    expect(s4p1!.arcs.map((a) => a.name)).toEqual(['Marley', 'War for Paradis']);
+    expect(s4p1!.showPosterUrl).toContain('anilist.co');
   });
 
   test('chunks unlisted long-runners into 50-episode blocks and blocks HLS downloads', () => {

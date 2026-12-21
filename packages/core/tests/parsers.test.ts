@@ -163,6 +163,45 @@ describe('Aggregator Engine', () => {
     });
   });
 
+  it('promotes zorotv as primary provider when merging matching anime series', () => {
+    const { AggregatorService } = require('@cinebox/core/providers/aggregator');
+    const service = new AggregatorService();
+    const deduplicated = service.deduplicateCatalog([
+      {
+        id: { provider: 'fourkhdhub', value: 'https://4khdhub.one/one-piece-series-6253/' },
+        title: 'One Piece',
+        year: '1999',
+        mediaType: 'series',
+        availableProviders: ['fourkhdhub'],
+      },
+      {
+        id: { provider: 'zorotv', value: 'al:21' },
+        title: 'ONE PIECE',
+        year: '1999',
+        mediaType: 'series',
+        availableProviders: ['zorotv'],
+      },
+      {
+        id: { provider: 'fourkhdhub', value: 'https://4khdhub.one/one-piece-series-638/' },
+        title: 'ONE PIECE',
+        year: '2023',
+        mediaType: 'series',
+        availableProviders: ['fourkhdhub'],
+      },
+    ]);
+
+    expect(deduplicated).toHaveLength(2);
+    expect(deduplicated[0].id).toEqual({ provider: 'zorotv', value: 'al:21' });
+    expect(deduplicated[0].providerIds).toEqual({
+      fourkhdhub: 'https://4khdhub.one/one-piece-series-6253/',
+      zorotv: 'al:21',
+    });
+    expect(deduplicated[1].id).toEqual({
+      provider: 'fourkhdhub',
+      value: 'https://4khdhub.one/one-piece-series-638/',
+    });
+  });
+
   it('preflight probe rejects intermediate shortener and webpage landing URLs', async () => {
     const { AggregatorService } = require('@cinebox/core/providers/aggregator');
     const service = new AggregatorService();

@@ -290,8 +290,25 @@ export function parseZoroEpisodeServers(html: string): ZoroServerOption[] {
   return options;
 }
 
-export function matchHindiAnimePost(postTitle: string, expectedTitles: string[]): boolean {
-  if (/\b(?:live[- ]action|netflix series|nf series)\b/i.test(postTitle)) return false;
+const LIVE_ACTION_MARKER_RE = /\b(?:live[- ]action|netflix series|nf series)\b/i;
+
+function parseYear(raw?: string | number | null): number | null {
+  if (raw == null) return null;
+  const match = String(raw).match(/\b((?:19|20)\d{2})\b/);
+  return match ? Number.parseInt(match[1], 10) : null;
+}
+
+export function matchHindiAnimePost(
+  postTitle: string,
+  expectedTitles: string[],
+  options?: { expectedYear?: number | null; candidateYear?: string | number | null }
+): boolean {
+  if (LIVE_ACTION_MARKER_RE.test(postTitle)) return false;
+  const expectedYear = parseYear(options?.expectedYear);
+  const candidateYear = parseYear(options?.candidateYear ?? postTitle);
+  if (expectedYear !== null && candidateYear !== null && Math.abs(candidateYear - expectedYear) > 1) {
+    return false;
+  }
   const cleanPost = normalizeMatchText(postTitle);
   if (!cleanPost) return false;
   return expectedTitles.some((t) => {
@@ -463,11 +480,17 @@ export class ZorotvProvider implements MediaProvider {
     const query = media.title.english || media.title.romaji;
     if (!query) return [];
 
+    const expectedYear = media.seasonYear || media.startDate?.year || null;
     const results = await Promise.allSettled(
       providers.map(async (provider) => {
         const hits = await provider.search(query, 1);
         const matching = hits
-          .filter((item) => matchHindiAnimePost(item.title, expectedTitles))
+          .filter((item) =>
+            matchHindiAnimePost(item.title, expectedTitles, {
+              expectedYear,
+              candidateYear: item.year,
+            })
+          )
           .slice(0, 2);
         const rels: Release[] = [];
         for (const item of matching) {
@@ -475,6 +498,7 @@ export class ZorotvProvider implements MediaProvider {
           for (const rel of found) {
             const haystack = `${rel.audioLanguage || ''} ${rel.releaseName || ''} ${rel.filename}`;
             if (!/\bhindi\b/i.test(haystack)) continue;
+            if (LIVE_ACTION_MARKER_RE.test(haystack)) continue;
             const isDual = /\b(?:dual|multi|english|eng|japanese|jap)\b/i.test(haystack);
             rels.push({
               ...rel,
