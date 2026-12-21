@@ -40,7 +40,6 @@ app.whenReady().then(async () => {
   handle('home', catalog.home);
   handle('film', catalog.film);
   handle('sagas', catalog.sagas);
-  handle('position', catalog.position);
   handle('reopen', catalog.reopen);
   handle('recent', catalog.recent);
   handle('browse', catalog.browse);

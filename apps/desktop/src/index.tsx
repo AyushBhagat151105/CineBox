@@ -1,10 +1,10 @@
 import { createRoot } from 'react-dom/client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { MediaDetails } from '@cinebox/core/types';
+import { Details } from './Details';
 import type { MovieCollection } from '@cinebox/core/types/collections';
 import { getOrderedCollectionItems } from '@cinebox/core/utils/collections';
 import { formatClockTime } from '@cinebox/core/utils/media';
-import { initialEpisode, type Card, type Category, type Home, type Recent, type Source } from './catalog';
+import { type Card, type Category, type Home, type Recent, type Source } from './catalog';
 import { Player } from './Player';
 import './style.css';
 
@@ -55,91 +55,6 @@ function Spotlight({ slides, select }: { slides: Home['slides']; select: (item: 
     <nav aria-label="Spotlight">{slides.map((row, i) =>
       <button key={row.item.key} aria-label={row.item.title} aria-pressed={slide === i} onClick={() => setSlide(i)} />)}</nav>
   </section>;
-}
-
-function Details({ item, play, back }: { item: Card; play: (source: Source) => void; back: () => void }) {
-  const [details, setDetails] = useState<MediaDetails>();
-  const [series, setSeries] = useState(item.mediaType === 'series');
-  const [season, setSeason] = useState(Number(localStorage.getItem(item.key + ':season')) || (series ? 1 : 0));
-  const [episode, setEpisode] = useState(Number(localStorage.getItem(item.key + ':episode')) || (series ? 1 : 0));
-  const [rows, setRows] = useState<{ id: string; label: string }[]>([]);
-  const [status, setStatus] = useState('');
-  const [metadataError, setMetadataError] = useState(false);
-  const [retry, setRetry] = useState(0);
-  const [resolving, setResolving] = useState(false);
-  const [resume, setResume] = useState(0);
-  const current = details?.seasons?.find(row => row.number === season);
-  useEffect(() => {
-    let active = true;
-    setMetadataError(false);
-    api.details(item.key).then(data => {
-      if (!active) return;
-      setDetails(data);
-      if (data.seasons?.length) {
-        const first = data.seasons.find(row => row.number === season) ?? data.seasons[0];
-        setSeries(true);
-        setSeason(first.number);
-        setEpisode(previous => initialEpisode(first, previous));
-      }
-    }).catch(() => { if (active) setMetadataError(true); });
-    return () => { active = false; };
-  }, [item.key, retry]);
-  useEffect(() => {
-    let active = true;
-    setRows([]);
-    setResume(0);
-    setStatus('Looking for sources…');
-    api.position(item.key, season, episode).then(point => {
-      if (active) setResume(point?.seconds ?? (Number(localStorage.getItem(`position:${item.key}:${season}:${episode}`)) || 0));
-    });
-    const timer = setTimeout(() => {
-      api.releases(item.key, season, episode).then(data => {
-        if (active) { setRows(data); setStatus(data.length ? '' : 'No sources for this selection.'); }
-      }).catch(() => { if (active) setStatus('Could not reach the providers.'); });
-    }, 200);
-    return () => { active = false; clearTimeout(timer); };
-  }, [item.key, season, episode, retry]);
-  async function start(id: string) {
-    setResolving(true);
-    setStatus('Connecting to the stream…');
-    try {
-      const source = await api.play(id, resume);
-      localStorage.setItem(item.key + ':season', String(season));
-      localStorage.setItem(item.key + ':episode', String(episode));
-      play(source);
-    } catch (e) {
-      setStatus(String(e).includes('Install VLC') ? 'Install VLC media player to play this title.' : 'Source unavailable. Try another release.');
-    } finally { setResolving(false); }
-  }
-  return <main>
-    <button onClick={back} disabled={resolving}>‹ Back</button>
-    <section className="details">
-      <Cover item={item} />
-      <div><small>{[item.year, details?.duration, details?.genres?.join(', ')].filter(Boolean).join(' · ')}</small>
-        <h1>{item.title}</h1><p>{details?.description || item.description}</p>
-        {metadataError && <p>Episode information unavailable. <button onClick={() => setRetry(n => n + 1)}>Retry</button></p>}
-        {series && <fieldset disabled={resolving}>
-          {current ? <>
-            <label>Season or arc <select value={season} onChange={e => {
-              const next = details!.seasons!.find(row => row.number === +e.target.value)!;
-              setSeason(next.number); setEpisode(initialEpisode(next, 0));
-            }}>{details!.seasons!.map(row => <option key={row.number} value={row.number}>{row.label || 'Season ' + row.number}</option>)}</select></label>
-            <div className="episodes" aria-label="Episodes">{current.episodes.map(ep =>
-              <button key={ep.number} aria-pressed={episode === ep.number} onClick={() => setEpisode(ep.number)}
-                title={ep.title || ep.fillerType || 'Episode ' + ep.number}>E{ep.number}{ep.title && ' · ' + ep.title}</button>)}</div>
-          </> : <>
-            <label>Season <input type="number" min="1" max="9999" value={season}
-              onChange={e => { setSeason(Math.max(1, Number(e.target.value))); setEpisode(1); }} /></label>
-            <label>Episode <input type="number" min="1" max="9999" value={episode}
-              onChange={e => setEpisode(Math.max(1, Number(e.target.value)))} /></label>
-          </>}
-        </fieldset>}
-        <h2>{series ? 'Episode ' + episode + ' · ' : ''}{resume ? 'Resume at ' + formatClockTime(resume) : 'Choose a source'}</h2>
-        {status && <p role="status">{status} {!resolving && !status.endsWith('…') && <button onClick={() => setRetry(n => n + 1)}>Retry</button>}</p>}
-        {rows.map(row => <button className="source" key={row.id} disabled={resolving} onClick={() => start(row.id)}>▶　{row.label}</button>)}
-      </div>
-    </section>
-  </main>;
 }
 
 function Saga({ saga, select, back }: { saga: MovieCollection; select: (item: Card) => void; back: () => void }) {

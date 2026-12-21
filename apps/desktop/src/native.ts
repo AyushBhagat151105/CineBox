@@ -63,6 +63,7 @@ export class NativePlayer {
     const child = spawn(executable(), [...args, '--', source.url], { stdio: 'ignore', windowsHide: true });
     this.child = child;
     this.state = { state: 'opening', seconds: start, duration: 0 };
+    const deadline = Date.now() + 45000;
     let started = false;
     let lastSaved = -1;
     let failures = 0;
@@ -88,6 +89,11 @@ export class NativePlayer {
     this.command = update;
     const timer = setInterval(async () => {
       if (pending || this.child !== child) return;
+      if (!started && Date.now() > deadline) {
+        this.stop();
+        this.state.state = 'failed';
+        return;
+      }
       pending = true;
       try { await update(''); } catch {
         if (++failures >= 15 && this.child === child) {

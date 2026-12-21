@@ -1,6 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { bundledCollections } from '@cinebox/core/collections';
-export { resolveCollectionPlayability } from '@cinebox/core/collections';
 import {
   CollectionFilm,
   CollectionsDataset,
@@ -8,6 +7,7 @@ import {
   MovieCollection,
 } from '@/types';
 import { isValidCollectionsDataset } from '@/utils/collections';
+export { resolveCollectionPlayability } from '@cinebox/core/collections';
 
 const COLLECTIONS_CACHE_KEY = '@cinebox_collections_cache_v1';
 const COLLECTIONS_CACHE_TTL_MS = 12 * 60 * 60 * 1000;

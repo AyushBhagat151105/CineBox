@@ -3,11 +3,13 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { app } from 'electron';
 import { aggregator } from '@cinebox/core/providers';
+import { sortReleasesByPreference } from '@cinebox/core/utils/media';
+import { cleanDisplayTitle } from '@cinebox/core/utils/title';
 import { bundledAnime } from '@cinebox/core/anime';
 import { buildHomeSpotlightDeck, fetchFreshHomeFeedsFromNetwork, type HomeCuratedFeeds } from '@cinebox/core/home';
 import { sagas, resolveCollectionPlayability, selectSagaMatches } from '@cinebox/core/collections';
 import type { CatalogItem, Release } from '@cinebox/core/types';
-import { animeFallback, detailTarget, episodeNumber, targets, type Category, type Card, type Home, type Saved } from './catalog';
+import { animeFallback, detailTarget, releaseSeasons, episodeNumber, targets, type Category, type Card, type Home, type Saved } from './catalog';
 import { historyKey, NativePlayer, type Position } from './native';
 
 const labels: Record<keyof HomeCuratedFeeds, string> = {
@@ -19,7 +21,7 @@ const labels: Record<keyof HomeCuratedFeeds, string> = {
 const keyFor = (value: string) => createHash('sha256').update(value).digest('hex');
 function card(item: CatalogItem): Card {
   const { title, posterUrl, fallbackPosterUrl, backdropUrl, year, mediaType, description, rating } = item;
-  return { key: keyFor(item.id.provider + ':' + item.id.value), title, posterUrl, fallbackPosterUrl, backdropUrl, year, mediaType, description, rating };
+  return { key: keyFor(detailTarget(item).provider + ':' + detailTarget(item).value), title: cleanDisplayTitle(title), posterUrl, fallbackPosterUrl, backdropUrl, year, mediaType, description, rating };
 }
 
 type Entry = Saved & { item?: CatalogItem; file?: string; key: string; title: string };
@@ -72,6 +74,7 @@ export function library(player: NativePlayer) {
     };
   }
   let home: Promise<Home> | undefined;
+  const listings = new Map<string, Release[]>();
   return {
     open,
     reopen(key: string) {
@@ -82,8 +85,6 @@ export function library(player: NativePlayer) {
     recent: () => history.recent.map(({ item, key, title, seconds, duration, season, episode }) => ({
       ...(item ? card(item) : { key, title, mediaType: 'movie' as const, local: true }), seconds, duration, season, episode,
     })),
-    position: (key: string, season: number, episode: number) =>
-      history.positions[historyKey(key, episodeNumber(season), episodeNumber(episode))],
     home(refresh: boolean) {
       if (!home || refresh) home = fetchFreshHomeFeedsFromNetwork().then(present);
       return home;
@@ -115,18 +116,47 @@ export function library(player: NativePlayer) {
       return items.slice(0, 60).map(remember);
     },
     async details(key: string) {
-      const id = detailTarget(lookup(key));
-      const fallback = id.provider === 'zorotv' ? animeFallback(id.value) : undefined;
-      const details = await aggregator.getProvider(id.provider)!.details(id.value).catch(error => {
-        if (fallback) return fallback;
-        throw error;
-      });
-      return !details.seasons?.length && fallback ? { ...details, seasons: fallback.seasons } : details;
+      const item = lookup(key);
+      const id = detailTarget(item);
+      const anime = id.provider === 'zorotv';
+      const [metadata, releases] = await Promise.all([
+        aggregator.getProvider(id.provider)!.details(id.value).catch(() => undefined),
+        anime ? [] : aggregator.getAllReleases(targets(item)).catch(() => []),
+      ]);
+      if (!anime) {
+        listings.clear();
+        listings.set(key, releases);
+      }
+      const fallback = anime ? animeFallback(id.value) : undefined;
+      const details = metadata ?? fallback ?? item;
+      const seasons = anime
+        ? (metadata?.seasons?.length ? metadata.seasons : fallback?.seasons)
+        : releaseSeasons(releases);
+      const positions = Object.fromEntries(Object.entries(history.positions)
+        .filter(([id]) => id.startsWith(key + ':')).map(([id, value]) => [id.slice(key.length + 1), value]));
+      return {
+        ...details, title: cleanDisplayTitle(details.title), anime, seasons, positions,
+        last: history.recent.find(entry => entry.key === key),
+        packs: releases.some(row => row.episode === undefined && /pack|complete/i.test(row.filename)),
+      };
     },
     async releases(key: string, season: number, episode: number) {
       const item = lookup(key);
-      const rows = await aggregator.getAllReleases(targets(item), episodeNumber(season), episodeNumber(episode));
-      return rows.slice(0, 60).map(release => {
+      episodeNumber(season);
+      episodeNumber(episode);
+      const target = detailTarget(item);
+      let rows: Release[];
+      if (target.provider === 'zorotv') {
+        const fetchEpisode = () => aggregator.getAllReleases([{ provider: 'zorotv', id: target.value }], season, episode);
+        rows = await fetchEpisode();
+        if (!rows.length) rows = await fetchEpisode();
+      } else {
+        const all = listings.get(key) ?? await aggregator.getAllReleases(targets(item));
+        rows = all.filter(row => episode
+          ? row.episode === episode && (row.season ?? 1) === season
+          : row.episode === undefined);
+      }
+      return sortReleasesByPreference(rows).slice(0, 60).map(release => {
         const id = randomUUID();
         choices.set(id, { item, release, season, episode });
         if (choices.size > 300) choices.delete(choices.keys().next().value!);
@@ -141,7 +171,7 @@ export function library(player: NativePlayer) {
       const source = await aggregator.resolveWithFallback([release]);
       if (!/^https?:$/.test(new URL(source.url).protocol)) throw Error('Unsupported stream protocol');
       const key = card(item).key;
-      const title = item.title;
+      const title = cleanDisplayTitle(item.title);
       const start = history.positions[historyKey(key, season, episode)]?.seconds ??
         (Number.isFinite(legacyPosition) && legacyPosition >= 0 ? legacyPosition : 0);
       await player.start(source, start, point => save({ key, title, item, season, episode, ...point }, point));

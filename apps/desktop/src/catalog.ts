@@ -18,8 +18,6 @@ export function episodeNumber(value: number) {
   return value;
 }
 
-
-
 export function detailTarget(item: Pick<CatalogItem, 'id' | 'providerIds'>) {
   const value = item.providerIds?.zorotv;
   return value ? { provider: 'zorotv' as const, value } : item.id;
@@ -35,6 +33,29 @@ export function animeFallback(value: string): MediaDetails | undefined {
   };
 }
 
-export function initialEpisode(season: Season, previous: number) {
-  return season.episodes.some(ep => ep.number === previous) ? previous : season.episodes[0]?.number ?? 1;
+export type GuideEpisode = Season['episodes'][number] & { qualities?: string[]; streams?: number };
+export type GuideSeason = Omit<Season, 'episodes'> & { episodes: GuideEpisode[] };
+export type Guide = Omit<MediaDetails, 'seasons'> & {
+  seasons?: GuideSeason[];
+  last?: Saved;
+  positions: Record<string, { seconds: number; duration: number }>;
+  anime: boolean;
+  packs: boolean;
+};
+
+export function releaseSeasons(rows: { season?: number; episode?: number; quality: string }[]): GuideSeason[] {
+  const seasons = new Map<number, Map<number, GuideEpisode>>();
+  for (const row of rows) {
+    if (row.episode === undefined) continue;
+    const season = row.season ?? 1;
+    const episodes = seasons.get(season) ?? new Map<number, GuideEpisode>();
+    const ep = episodes.get(row.episode) ?? { season, number: row.episode };
+    ep.streams = (ep.streams ?? 0) + 1;
+    ep.qualities = [...new Set([...(ep.qualities ?? []), row.quality])];
+    episodes.set(row.episode, ep);
+    seasons.set(season, episodes);
+  }
+  return [...seasons].sort(([a], [b]) => a - b).map(([number, episodes]) => ({
+    number, episodes: [...episodes.values()].sort((a, b) => a.number - b.number),
+  }));
 }
