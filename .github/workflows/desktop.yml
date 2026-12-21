@@ -29,8 +29,11 @@ jobs:
       - run: bun run build:desktop
       - name: Install Linux packaging tools
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y rpm libcrypt1
-      - name: Test embedded playback
+        run: sudo apt-get update && sudo apt-get install -y rpm libcrypt1 vlc
+      - name: Install VLC on Windows
+        if: runner.os == 'Windows'
+        run: choco install vlc -y --no-progress
+      - name: Test native playback
         working-directory: apps/desktop
         shell: bash
         run: |

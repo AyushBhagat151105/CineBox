@@ -4,71 +4,68 @@ const { mkdtempSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
 
+process.env.CINEBOX_HEADLESS_TEST = '1';
 app.setPath('userData', mkdtempSync(join(tmpdir(), 'cinebox-smoke-')));
 dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [resolve(process.argv.at(-1))] });
 app.on('browser-window-created', (_, window) => {
   window.hide();
   window.webContents.once('did-start-navigation', () => {
-    for (const name of ['browse', 'details', 'releases']) ipcMain.removeHandler(name);
-    ipcMain.handle('browse', () => [{ key: 'series', mediaType: 'series', title: 'Test series' }]);
-    ipcMain.handle('details', () => ({ seasons: [{ number: 1, episodes: [{ number: 1 }, { number: 2 }] }] }));
-    ipcMain.handle('releases', (_, key, season, episode) =>
-      [{ id: 'fixture', label: [key, season, episode].join('/') }]);
+    for (const name of ['home', 'details', 'releases']) ipcMain.removeHandler(name);
+    ipcMain.handle('home', () => ({ slides: [], rows: [{ title: 'Series', items: [{ key: 'show', title: 'Test series' }] }] }));
+    ipcMain.handle('details', () => ({
+      positions: { '2:68': { seconds: 45, duration: 100 } },
+      seasons: [1, 2].map(number => ({ number, episodes: [{ season: number, number: number === 1 ? 1 : 68 }] })),
+    }));
+    ipcMain.handle('releases', (_, key, season, episode) => [{ id: 'fixture', label: [key, season, episode].join('/') }]);
   });
   window.webContents.once('did-finish-load', async () => {
     try {
       const result = await window.webContents.executeJavaScript(`
         (async () => {
           if (window.require || !window.cinebox) throw Error('Invalid sandbox bridge');
-          async function waitFor(selector, text = '') {
-            for (let n = 0; n < 80; n++) {
-              const node = document.querySelector(selector);
-              if (node && node.textContent.includes(text)) return node;
-              await new Promise(r => setTimeout(r, 50));
+          const api = window.cinebox;
+          async function wait(check, label) {
+            for (let n = 0; n < 100; n++) {
+              const result = await check();
+              if (result) return result;
+              await new Promise(resolve => setTimeout(resolve, 100));
             }
-            throw Error('Missing ' + selector + ' ' + text);
+            throw Error('Timeout waiting for ' + label + ' ' + document.body.innerText.slice(0, 150));
           }
-          (await waitFor('.poster')).click();
-          await waitFor('.source', 'series/1/1');
-          const episodes = await waitFor('select');
-          episodes.value = '2';
-          episodes.dispatchEvent(new Event('change', { bubbles: true }));
-          await waitFor('.source', 'series/1/2');
-          document.querySelector('main > button').click();
-          (await waitFor('button[data-open]')).click();
-          for (let i = 0; i < 100; i++) {
-            await new Promise(r => setTimeout(r, 100));
-            const video = document.querySelector('video');
-            if (video?.error) throw Error(video.error.message);
-            if (video?.currentTime > 0) {
-              video.pause();
-              video.currentTime = 1.5;
-              await new Promise(resolve => video.onseeked = resolve);
-              if (Math.abs(video.currentTime - 1.5) > 0.1) throw Error('Seek failed');
-              await video.play();
-              const dimensions = [video.videoWidth, video.videoHeight, video.duration];
-              document.querySelector('.player button').click();
-              await new Promise(r => setTimeout(r, 100));
-              document.querySelector('button[data-open]').click();
-              for (let j = 0; j < 20; j++) {
-                await new Promise(r => setTimeout(r, 50));
-                const reopened = document.querySelector('video');
-                if (reopened?.currentTime > 0 && reopened.currentTime < 1.4) throw Error('Restarted from zero');
-                if (reopened?.currentTime >= 1.4) return dimensions;
-              }
-              throw Error('Resume failed');
-            }
-          }
-          throw Error('Playback timed out');
+          const find = selector => wait(() => document.querySelector(selector), selector);
+          (await find('section .poster')).click();
+          (await find('.tabs button:nth-child(2)')).click();
+          (await find('.episode progress')).closest('article').querySelector('.options').click();
+          if ((await find('.source')).innerText.indexOf('show/2/68') < 0) throw Error('Wrong episode');
+          (await find('.back')).click();
+          (await find('[data-open]')).click();
+          await find('.transport input');
+          if (document.querySelector('video')) throw Error('Unexpected browser playback');
+          await wait(async () => (await api.status()).seconds > 1, 'decoding');
+          await api.control('seek', 6);
+          await wait(async () => (await api.status()).seconds >= 5, 'seek');
+          await api.control('pause');
+          await wait(async () => (await api.status()).state === 'paused', 'pause');
+          (await find('[data-stop]')).click();
+          const saved = (await find('.recent progress')).value;
+          if (saved < 5) throw Error('Missing timeline ' + saved);
+          (await find('.recent .poster')).click();
+          await find('.transport input');
+          await wait(async () => {
+            const state = await api.status();
+            return state.duration && state.seconds >= saved - 1;
+          }, 'resume');
+          (await find('[data-stop]')).click();
+          return saved;
         })()
       `, true);
-      console.log('Episode selection, playback, seek and resume passed', result);
-      app.exit(0);
+      console.log('Episode selection, native playback, seek, pause and resume passed', result);
+      app.quit();
     } catch (error) {
       console.error(error);
       app.exit(1);
     }
   });
 });
-setTimeout(() => app.exit(1), 25000);
+setTimeout(() => app.exit(1), 35000);
 require(process.env.CINEBOX_ASAR ? join(resolve(process.env.CINEBOX_ASAR), 'dist/main.cjs') : '../dist/main.cjs');

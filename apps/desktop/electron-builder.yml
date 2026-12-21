@@ -20,9 +20,11 @@ appImage:
   compression: gzip
 deb:
   packageName: cinebox
+  fpm: ["--depends", "vlc"]
   compression: gz
 rpm:
   packageName: cinebox
+  fpm: ["--depends", "vlc"]
   compression: gzip
 win:
   icon: ../../apps/mobile/assets/images/icon.png
