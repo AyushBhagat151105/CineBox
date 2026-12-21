@@ -13,3 +13,25 @@ export function episodeNumber(value: number) {
   if (!Number.isInteger(value) || value < 0 || value > 9999) throw Error('Invalid episode');
   return value;
 }
+
+import { buildAnimeSeasons, getAnimeArcsEntry } from '@cinebox/core/anime';
+import type { MediaDetails, Season } from '@cinebox/core/types';
+
+export function detailTarget(item: Pick<CatalogItem, 'id' | 'providerIds'>) {
+  const value = item.providerIds?.zorotv;
+  return value ? { provider: 'zorotv' as const, value } : item.id;
+}
+
+export function animeFallback(value: string): MediaDetails | undefined {
+  const show = getAnimeArcsEntry(Number(value.replace(/^al:/, '')));
+  if (!show) return;
+  const numbers = show.arcs.flatMap(arc => Array.from({ length: arc.end - arc.start + 1 }, (_, i) => arc.start + i));
+  return {
+    id: { provider: 'zorotv', value }, title: show.title, mediaType: 'series',
+    posterUrl: show.showPosterUrl, seasons: buildAnimeSeasons(numbers, show),
+  };
+}
+
+export function initialEpisode(season: Season, previous: number) {
+  return season.episodes.some(ep => ep.number === previous) ? previous : season.episodes[0]?.number ?? 1;
+}

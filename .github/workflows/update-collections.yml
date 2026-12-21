@@ -22,16 +22,16 @@ jobs:
           node-version: '22'
 
       - name: Refresh collections from Wikidata + Cinemeta
-        run: node apps/mobile/scripts/update-collections.mjs
+        run: node packages/core/scripts/update-collections.mjs
 
       - name: Commit updated dataset if changed
         run: |
-          if git diff --quiet apps/mobile/assets/data/collections.json; then
+          if git diff --quiet packages/core/assets/data/collections.json; then
             echo "No collection changes."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add apps/mobile/assets/data/collections.json
+          git add packages/core/assets/data/collections.json
           git commit -m "chore(collections): auto-update universes from Wikidata [skip ci]"
           git push

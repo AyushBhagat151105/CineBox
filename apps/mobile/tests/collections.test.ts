@@ -174,7 +174,7 @@ describe('Saga season navigation', () => {
 });
 
 test('MCU release order interleaves series premieres with movies', async () => {
-  const { collections } = await import('../assets/data/collections.json');
+  const { sagas: collections } = await import('@cinebox/core/collections');
   const mcu = collections.find(c => c.slug === 'mcu')!;
   const releases = mcu.items.filter(item => item.year === '2021').map(item => item.title);
   expect(releases.slice(0, 5)).toEqual([
@@ -183,7 +183,7 @@ test('MCU release order interleaves series premieres with movies', async () => {
 });
 
 test('every bundled saga uses a distinct TMDB backdrop and includes requested franchises', async () => {
-  const { collections } = await import('../assets/data/collections.json');
+  const { sagas: collections } = await import('@cinebox/core/collections');
   const fileKey = (url: string) => url.split('?')[0].split('/').pop() || '';
   const slugs = new Set(collections.map(c => c.slug));
   for (const required of ['resident-evil', 'walking-dead', 'final-destination', 'evil-dead', 'wrong-turn']) {

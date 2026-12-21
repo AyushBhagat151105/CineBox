@@ -135,3 +135,20 @@ export interface NativeProbeResult {
   timedOut?: boolean;
   error?: string;
 }
+
+export interface WatchHistoryItem {
+  mediaId: string;
+  provider: ProviderId;
+  title: string;
+  posterUrl?: string;
+  backdropUrl?: string;
+  positionSeconds: number;
+  progressSeconds?: number;
+  durationSeconds: number;
+  releaseName?: string;
+  season?: number;
+  episode?: number;
+  episodeTitle?: string;
+  timestamp: number;
+  completed?: boolean;
+}

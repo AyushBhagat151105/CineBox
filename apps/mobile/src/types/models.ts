@@ -1,23 +1,6 @@
 import type { ProviderId, MediaType, Release } from '@cinebox/core/types';
 export * from '@cinebox/core/types';
 
-export interface WatchHistoryItem {
-  mediaId: string;
-  provider: ProviderId;
-  title: string;
-  posterUrl?: string;
-  backdropUrl?: string;
-  positionSeconds: number;
-  progressSeconds?: number;
-  durationSeconds: number;
-  releaseName?: string;
-  season?: number;
-  episode?: number;
-  episodeTitle?: string;
-  timestamp: number;
-  completed?: boolean;
-}
-
 export interface FavoriteItem {
   mediaId: string;
   provider: ProviderId;

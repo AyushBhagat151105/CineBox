@@ -1,21 +1,18 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import bundledCollections from '../../assets/data/collections.json';
-import { aggregator } from '@cinebox/core/providers';
-import { getActiveHDHub4uDomain } from '@cinebox/core/providers/hdhub4u/domain';
+import { bundledCollections } from '@cinebox/core/collections';
+export { resolveCollectionPlayability } from '@cinebox/core/collections';
 import {
   CollectionFilm,
-  CollectionPlayableMatch,
   CollectionsDataset,
   LiveSeriesSearchResult,
   MovieCollection,
 } from '@/types';
-import { isValidCollectionsDataset, selectSagaMatches } from '@/utils/collections';
-import { rankPingoraMatches } from './recommendations';
+import { isValidCollectionsDataset } from '@/utils/collections';
 
 const COLLECTIONS_CACHE_KEY = '@cinebox_collections_cache_v1';
 const COLLECTIONS_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 const COLLECTIONS_REMOTE_URL =
-  'https://raw.githubusercontent.com/AyushBhagat151105/CineBox/main/assets/data/collections.json';
+  'https://raw.githubusercontent.com/AyushBhagat151105/CineBox/main/packages/core/assets/data/collections.json';
 const SPARQL_ENDPOINT = 'https://query.wikidata.org/sparql';
 const WIKIDATA_API = 'https://www.wikidata.org/w/api.php';
 const CINEMETA_BASE = 'https://v3-cinemeta.strem.io';
@@ -25,7 +22,7 @@ const liveCollectionCache = new Map<string, MovieCollection>();
 let memoryDataset: CollectionsDataset | null = null;
 
 export function getBundledCollections(): CollectionsDataset {
-  return bundledCollections as unknown as CollectionsDataset;
+  return bundledCollections;
 }
 
 export function getCachedCollectionBySlug(slug: string): MovieCollection | null {
@@ -86,42 +83,6 @@ export async function loadCollectionsDataset(forceRefresh = false): Promise<Coll
   const fallback = cached?.data ?? bundled;
   memoryDataset = fallback;
   return fallback;
-}
-
-/**
- * Batch-resolves every IMDb ID in a collection against Pingora in one request.
- */
-export async function resolveCollectionPlayability(
-  items: CollectionFilm[]
-): Promise<Record<string, CollectionPlayableMatch[]>> {
-  const map: Record<string, CollectionPlayableMatch[]> = {};
-  if (items.length === 0) return map;
-  try {
-    const activeDomain = await getActiveHDHub4uDomain().catch(() => 'https://hdhub4u.eco');
-    const expectedTitles = new Map(items.map((item) => [item.imdbId, item.title]));
-    const docs = await rankPingoraMatches(
-      items.map((item) => item.imdbId),
-      activeDomain,
-      expectedTitles
-    );
-    await Promise.all(items.map(async film => {
-      const matches = docs.get(film.imdbId);
-      if (!matches) return;
-      const ranked = selectSagaMatches(film, matches.map(doc => ({
-        id: { provider: 'hdhub4u', value: doc.permalink! },
-        title: doc.post_title || film.title,
-        posterUrl: doc.post_thumbnail,
-        mediaType: film.mediaType ?? 'movie',
-      })), { matchedByImdb: true });
-      map[film.imdbId] = ranked;
-      // Some season posts lack the show's IMDb ID. Only search when the sequence has a gap.
-      if (ranked.some((match, index) => match.season !== undefined && match.season > index + 1)) {
-        const results = await aggregator.getProvider('hdhub4u')?.search(film.title).catch(() => []);
-        if (results?.length) map[film.imdbId] = selectSagaMatches(film, results, { ranked });
-      }
-    }));
-  } catch {}
-  return map;
 }
 
 const FILM_SERIES_HINT_RE = /\b(film|movie|franchise|universe|series|trilogy|saga|cinematic)\b/i;

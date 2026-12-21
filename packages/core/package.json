@@ -8,7 +8,10 @@
     "./utils": "./src/utils/index.ts",
     "./utils/*": "./src/utils/*.ts",
     "./types": "./src/types/models.ts",
-    "./anime": "./src/services/anime.ts"
+    "./anime": "./src/services/anime.ts",
+    "./home": "./src/services/home.ts",
+    "./collections": "./src/services/collections.ts",
+    "./types/collections": "./src/types/collections.ts"
   },
   "scripts": {
     "test": "bun test",

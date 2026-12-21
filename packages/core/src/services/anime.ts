@@ -341,3 +341,14 @@ export function buildAnimeSeasons(
     },
   ];
 }
+
+/** Keep the curated shows navigable when the remote feed is unavailable. */
+export function bundledAnime(): CatalogItem[] {
+  return Object.entries(arcsShows).map(([id, show]) => ({
+    id: { provider: 'zorotv', value: 'al:' + id },
+    title: show.title,
+    posterUrl: show.showPosterUrl,
+    mediaType: 'series',
+    availableProviders: ['zorotv'],
+  }));
+}
