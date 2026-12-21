@@ -1,4 +1,4 @@
-This Bun 1.4.0 and Turborepo workspace contains Expo in `apps/mobile` and Vite in `apps/site`. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
+This Bun 1.4.0 and Turborepo workspace contains Expo in `apps/mobile`, Electron in `apps/desktop`, the Vite download site in `apps/site`, and shared providers and media utilities in `packages/core`. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
 ## Expo has changed — do not trust your training data
 

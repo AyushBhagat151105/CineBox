@@ -1,6 +1,6 @@
 # CineBox Phase 1 handoff
 
-Work on `codex/phase-1-monorepo` from `4d0bc47`. The user approved the baseline and repository migration only. Stop before desktop development. Check `git status -sb` and both staged and unstaged diffs first. Preserve local changes. Do not publish, tag, push or regenerate Android.
+Historical checkpoint from `4d0bc47`. Phase 1 was merged into local `main` at `1ccf778`. The user subsequently approved desktop development on `codex/desktop`. See [the current desktop handoff](DESKTOP.md) for the later phases. Check `git status -sb` and both staged and unstaged diffs first. Preserve local changes. Do not publish, tag, push or regenerate Android.
 
 ## Scope
 
@@ -48,4 +48,4 @@ bun run build --filter=@cinebox/site
 
 ## Later work
 
-After approval, prove packaged Windows and Linux playback before extracting shared TypeScript or building desktop screens. Evaluate Electron and mpv with real playback samples. Target EXE, AppImage, DEB and RPM. Desktop releases must not displace the latest APK. The original plan is in ~/Documents/CineBox-desktop-plan.md on the author's machine.
+The original next step was to prove packaged Windows and Linux playback before extracting shared TypeScript or building desktop screens. Evaluate Electron and mpv with real playback samples. Target EXE, AppImage, DEB and RPM. Desktop releases must not displace the latest APK. The original plan is in ~/Documents/CineBox-desktop-plan.md on the author's machine.
