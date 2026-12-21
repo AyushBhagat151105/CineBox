@@ -1,5 +1,7 @@
 # 🛰️ Federated Media Aggregator & Stream Resolution Engine
 
+Mobile source paths are relative to `apps/mobile/`. Run shell commands from the repository root.
+
 CineBox implements a decentralized, fault-tolerant **Federated Media Aggregator** that decouples catalog ingestion from direct video playback. Instead of relying on a single brittle backend, CineBox federates multiple independent scrapers, bypasses multi-stage obfuscation gates, verifies stream reachability via preflight range probing, and seamlessly cascades across fallback mirrors.
 
 ---
@@ -309,7 +311,7 @@ When a user requests playback:
 You can test upstream scrapers, domain discovery, and stream resolvers from the command line:
 
 ```bash
-bun scripts/test_providers.ts
+bun run --cwd apps/mobile scripts/test_providers.ts
 ```
 
 This script queries active gateway endpoints, resolves candidate releases, runs preflight verification, and logs latency and status codes directly to the terminal.

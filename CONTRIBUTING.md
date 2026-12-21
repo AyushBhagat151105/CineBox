@@ -17,7 +17,7 @@ Please take a moment to review this document before submitting issues, feature r
 ## 🛠️ Development Setup
 
 ### Prerequisites
-- **[Bun](https://bun.sh/)** (v1.2+) - Primary runtime and package manager.
+- **[Bun](https://bun.sh/)** (v1.4.0) - Primary runtime and package manager.
 - **Node.js** (v20+)
 - **Android Studio & Android SDK** (API 34+, NDK 27.x)
 - **OpenJDK 17** (Zulu or Temurin)
@@ -26,13 +26,13 @@ Please take a moment to review this document before submitting issues, feature r
 ```bash
 git clone https://github.com/AyushBhagat151105/CineBox.git
 cd CineBox
-bun install
+bun install --frozen-lockfile
 ```
 
 ### 2. Verify Scrapers & Resolvers
 Before touching provider code, ensure existing upstream scrapers and resolvers are functional:
 ```bash
-bun scripts/test_providers.ts
+bun run --cwd apps/mobile scripts/test_providers.ts
 ```
 
 ### 3. Launch Development Server
@@ -50,16 +50,16 @@ bun run build:apk
 
 ## 🛰️ Contributing to Media Providers
 
-All media scrapers and resolvers reside in `src/providers/`:
-- `src/providers/hdhub4u/` — Dynamic gateway routing and HTML parsing.
-- `src/providers/fourkhdhub/` — 4K UHD Remux and high-bitrate stream extraction.
-- `src/providers/moviebox/` — Cryptographic HMAC-signed API indexer.
-- `src/providers/aggregator.ts` — Federated concurrent search, deduplication, and preflight probing.
+All media scrapers and resolvers reside in `apps/mobile/src/providers/`:
+- `apps/mobile/src/providers/hdhub4u/` — Dynamic gateway routing and HTML parsing.
+- `apps/mobile/src/providers/fourkhdhub/` — 4K UHD Remux and high-bitrate stream extraction.
+- `apps/mobile/src/providers/moviebox/` — Cryptographic HMAC-signed API indexer.
+- `apps/mobile/src/providers/aggregator.ts` — Federated concurrent search, deduplication, and preflight probing.
 
 ### Rules for Provider Contributions:
 1. **Always Implement Preflight Probing**: New streaming resolvers must validate direct video headers or range requests (`bytes=0-0`) to prevent dead links.
 2. **Handle Domain Drift**: Domains change frequently; never hardcode fragile single-domain endpoints without fallback routing.
-3. **Test thoroughly**: Run `bun scripts/test_providers.ts` and verify that streams resolve to valid direct media files before opening a PR.
+3. **Test thoroughly**: Run `bun run --cwd apps/mobile scripts/test_providers.ts` and verify that streams resolve to valid direct media files before opening a PR.
 
 ---
 
@@ -93,8 +93,10 @@ Examples:
 3. **Run Linting & Tests**:
    Ensure TypeScript compiles without errors:
    ```bash
-   bun x tsc --noEmit
-   bun scripts/test_providers.ts
+   bun run typecheck
+   bun run test
+   bun run lint
+   bun run --cwd apps/mobile scripts/test_providers.ts
    ```
 4. **Commit Your Changes**: Follow conventional commit guidelines.
 5. **Push and Open a PR**:

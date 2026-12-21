@@ -1,5 +1,7 @@
 # 🏗️ CineBox System Architecture
 
+Mobile source paths are relative to `apps/mobile/`. Run shell commands from the repository root.
+
 CineBox is an open-source, high-performance mobile & Android TV cinema client engineered with **Expo SDK 58**, **React Native 0.88**, **Zustand**, **Jetpack Media3 + Jellyfin FFmpeg**, and an **External Player Intent Bridge**.
 
 ---

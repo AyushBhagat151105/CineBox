@@ -47,6 +47,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Run Typecheck & Unit Tests
+        working-directory: apps/mobile
         run: |
           bunx tsc --noEmit
           bun test
@@ -58,13 +59,13 @@ jobs:
           EXPO_PUBLIC_MONETAG_ZONE_ID: '12155691'
           EXPO_PUBLIC_MONETAG_DIRECT_URL: 'https://uplcm.com/4/12155691'
         run: |
-          cd android
+          cd apps/mobile/android
           chmod +x gradlew
           ./gradlew assembleRelease -PcineboxLegacySigner=true -PreactNativeArchitectures=arm64-v8a,armeabi-v7a -PndkVersion="$NDK_VERSION"
 
       - name: Verify mobile and Android TV support
         run: |
-          APK=android/app/build/outputs/apk/release/app-release.apk
+          APK=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
           "$AAPT" dump badging "$APK" > badging.txt
           grep '^launchable-activity:' badging.txt
@@ -79,12 +80,12 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             TAG_NAME=${GITHUB_REF#refs/tags/}
           else
-            PKG_VER=$(node -p "require('./package.json').version")
+            PKG_VER=$(node -p "require('./apps/mobile/package.json').version")
             TAG_NAME="v${PKG_VER}"
           fi
           echo "TAG_NAME=$TAG_NAME" >> $GITHUB_ENV
           mkdir -p output
-          cp android/app/build/outputs/apk/release/app-release.apk output/CineBox-${TAG_NAME}.apk
+          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk output/CineBox-${TAG_NAME}.apk
           APK="output/CineBox-${TAG_NAME}.apk"
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --verbose --print-certs "$APK" > signer.txt
@@ -93,7 +94,7 @@ jobs:
           echo "Built APK: output/CineBox-${TAG_NAME}.apk"
 
           # Extract curated release notes from CHANGELOG.md if present
-          node scripts/extract_release_notes.js "$TAG_NAME"
+          node apps/mobile/scripts/extract_release_notes.js "$TAG_NAME"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2

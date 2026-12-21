@@ -130,11 +130,11 @@ Comprehensive technical documentation is maintained under the [`docs/`](docs/) d
 
 ## ⚙️ Configuration
 
-CineBox supports environment configuration via a root `.env` file:
+CineBox supports environment configuration via `apps/mobile/.env`:
 
 ```bash
 # Copy template
-cp .env.example .env
+cp -n apps/mobile/.env.example apps/mobile/.env
 ```
 
 | Variable | Default | Purpose |
@@ -147,7 +147,7 @@ cp .env.example .env
 ## 🛠️ Quick Start
 
 ### Prerequisites
-- [Bun](https://bun.sh/) (v1.2+) or Node.js (v20+)
+- [Bun](https://bun.sh/) (v1.4.0) and Node.js (CI uses 26.12.1)
 - [Android Studio & Android SDK](https://developer.android.com/studio) (API 34+)
 - OpenJDK 17 (Zulu or Temurin)
 
@@ -155,13 +155,29 @@ cp .env.example .env
 ```bash
 git clone https://github.com/AyushBhagat151105/CineBox.git
 cd CineBox
-bun install
+bun install --frozen-lockfile
 ```
+
+### Workspace commands
+
+Run commands from the repository root. Bun installs both apps from one lockfile. Turborepo runs the tasks declared by each app.
+
+| Command | Purpose |
+| --- | --- |
+| `bun start` | Start Expo in `apps/mobile` |
+| `bun run dev:site` | Start the download site in `apps/site` |
+| `bun run dev` | Start both development servers |
+| `bun run typecheck` | Check both workspaces |
+| `bun run test` | Run mobile tests |
+| `bun run lint` | Run Expo lint |
+| `bun run build` | Build the site into `apps/site/dist` |
+
+Existing checkouts may need to move ignored files. Place the mobile `.env` under `apps/mobile/` and Android SDK settings under `apps/mobile/android/local.properties`. Keep local signing files with Android. Set the Vercel project root to the repository root.
 
 ### 2. Verify Federated Media Providers
 Run the provider integration test script to verify that upstream scrapers and resolvers are functional:
 ```bash
-bun scripts/test_providers.ts
+bun run --cwd apps/mobile scripts/test_providers.ts
 ```
 
 ### 3. Launch Development Server
@@ -176,7 +192,7 @@ Press `a` to run on a connected Android device or emulator.
 bun run build:apk
 bun run install:apk
 ```
-The compiled APK will be output to `./CineBox-release.apk`.
+The compiled APK will be output to `apps/mobile/CineBox-release.apk`.
 
 ---
 

@@ -4,7 +4,7 @@ CineBox includes an integrated In-App Over-The-Air (OTA) APK Updater and an auto
 
 ---
 
-## 📲 In-App OTA Updater Architecture (`src/services/updater.ts`)
+## 📲 In-App OTA Updater Architecture (`apps/mobile/src/services/updater.ts`)
 
 ```mermaid
 sequenceDiagram
@@ -40,7 +40,7 @@ Android strictly forbids installing an APK over an existing installation if the 
 - `versionCode` (Integer): Incremented on every single build (`1`, `2`, `3`, ...).
 - `versionName` (String): Follows Semantic Versioning (`1.0.0`, `1.0.1`, `1.1.0`).
 
-### Automated Version Bump Script (`scripts/bump.js`)
+### Automated Version Bump Script (`apps/mobile/scripts/bump.js`)
 To prevent mismatched version strings, run:
 ```bash
 bun run bump:patch   # e.g., 1.0.1 -> 1.0.2 (versionCode: 2 -> 3)
@@ -48,9 +48,9 @@ bun run bump:minor   # e.g., 1.0.1 -> 1.1.0 (versionCode: 2 -> 3)
 bun run bump:major   # e.g., 1.0.1 -> 2.0.0 (versionCode: 2 -> 3)
 ```
 This synchronously updates:
-1. `package.json` (`version`)
-2. `app.json` (`expo.version`, `expo.android.versionCode`)
-3. `android/app/build.gradle` (`versionCode`, `versionName`)
+1. `apps/mobile/package.json` (`version`)
+2. `apps/mobile/app.json` (`expo.version`, `expo.android.versionCode`)
+3. `apps/mobile/android/app/build.gradle` (`versionCode`, `versionName`)
 
 ---
 
@@ -73,11 +73,11 @@ git push origin v1.0.1
 3. **Dependency Installation**: `bun install --frozen-lockfile`.
 4. **Compilation**:
    ```bash
-   cd android && EXPO_PUBLIC_ENABLE_ADS=true ./gradlew assembleRelease -PcineboxLegacySigner=true -PreactNativeArchitectures=arm64-v8a,armeabi-v7a -PndkVersion=27.1.12297006
+   cd apps/mobile/android && EXPO_PUBLIC_ENABLE_ADS=true ./gradlew assembleRelease -PcineboxLegacySigner=true -PreactNativeArchitectures=arm64-v8a,armeabi-v7a -PndkVersion=27.1.12297006
    ```
 5. **Asset Staging**: Checks both ARM architectures, the phone and TV launchers, and optional touchscreen support. Copies `app-release.apk` to `output/CineBox-${TAG_NAME}.apk`.
 6. **Publishing**: Uses `softprops/action-gh-release@v2` with `secrets.GITHUB_TOKEN` to generate release notes and publish the APK asset to GitHub Releases.
 
 ### Device checks before tagging
 
-Build the public APK above and install it with `adb install -r android/app/build/outputs/apk/release/app-release.apk` on a matching signed installation. Use the same APK on phone and Android TV. Confirm that Home loads, a movie opens, repeated 10-second skips resume playback in both directions, and Back returns to Details. On TV, use the remote for navigation. Verify a failed lookup offers Retry. Record the devices and results before pushing the release tag. The hosted workflow checks packaging and runs mocked tests. It cannot exercise a physical device.
+Build the public APK above and install it with `adb install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk` on a matching signed installation. Use the same APK on phone and Android TV. Confirm that Home loads, a movie opens, repeated 10-second skips resume playback in both directions, and Back returns to Details. On TV, use the remote for navigation. Verify a failed lookup offers Retry. Record the devices and results before pushing the release tag. The hosted workflow checks packaging and runs mocked tests. It cannot exercise a physical device.

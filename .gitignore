@@ -2,6 +2,7 @@
 
 # dependencies
 node_modules/
+.turbo/
 
 # Expo
 .expo/
@@ -38,10 +39,10 @@ yarn-error.*
 *.tsbuildinfo
 
 # generated native folders
-/ios
-modules/*/android/build/
-modules/*/android/.gradle/
-modules/*/android/.cxx/
+/apps/mobile/ios
+/apps/mobile/modules/*/android/build/
+/apps/mobile/modules/*/android/.gradle/
+/apps/mobile/modules/*/android/.cxx/
 # APK builds
 /output/
 *.apk

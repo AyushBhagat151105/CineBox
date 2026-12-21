@@ -1,0 +1,21 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "tasks": {
+    "dev": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["EXPO_PUBLIC_*", "ANDROID_HOME", "ANDROID_SDK_ROOT"]
+    },
+    "build": {
+      "outputs": ["dist/**"]
+    },
+    "typecheck": {},
+    "test": {
+      "env": ["CINEBOX_TEST_DEVICE", "EXPO_PUBLIC_*"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*"]
+    },
+    "lint": {
+      "cache": false
+    }
+  }
+}

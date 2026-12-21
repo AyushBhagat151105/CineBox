@@ -1,5 +1,7 @@
 # CineBox Mobile UI/UX Revamp (Luminous Circuit Theater Edition)
 
+Mobile source paths are relative to `apps/mobile/`. Run shell commands from the repository root.
+
 > **Design Source of Truth**: [`docs/design.md`](./design.md) — **Luminous Circuit Theater** (`#05060f` midnight canvas, `#d8ecf8 → #98c0ef` frost headings, `36px` glowing capsules, ruled eyebrows, cool upper-rim glass cards, orthogonal circuit hairlines).  
 > **Scope**: Mobile-first (`390px` portrait + landscape 60fps player) mapped directly to `app/` and `src/`.  
 > **Status**: Blueprint draft for review — **no `.tsx` files edited yet**.

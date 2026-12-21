@@ -1,8 +1,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const changelogPath = path.resolve(__dirname, '../CHANGELOG.md');
-const outputPath = path.resolve(__dirname, '../RELEASE_NOTES.md');
+const changelogPath = path.resolve(__dirname, '../../../CHANGELOG.md');
+const outputPath = path.resolve(__dirname, '../../../RELEASE_NOTES.md');
 
 const tag = (process.env.TAG_NAME || process.argv[2] || '').replace(/^v/, '').trim();
 

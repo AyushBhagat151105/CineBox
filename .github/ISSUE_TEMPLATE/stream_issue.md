@@ -31,4 +31,4 @@ What does the app display when attempting to play or resolve this title?
 - **Geographic Region / Country:** [e.g. India, United States, Europe]
 
 ### 📝 Additional Context
-Any further details, logs from `bun scripts/test_providers.ts`, or direct link to upstream page if known.
+Any further details, logs from `bun run --cwd apps/mobile scripts/test_providers.ts`, or direct link to upstream page if known.

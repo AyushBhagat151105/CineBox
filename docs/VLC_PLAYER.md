@@ -1,5 +1,7 @@
 # 🎬 Hybrid 60fps Media3 Player & External Player Bridge
 
+Mobile source paths are relative to `apps/mobile/`. Run shell commands from the repository root.
+
 CineBox pairs an in-app **Jetpack Media3 + Jellyfin FFmpeg** player (`modules/cinebox-player/`) with a fallback **External Player Intent Bridge** (`src/services/vlc.ts` + `PlayerLauncherModule.kt`) for VLC, MX Player, Just Player, and mpv.
 
 ---
