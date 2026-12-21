@@ -11,19 +11,22 @@
     "dev": "bun run build && electron .",
     "build": "vite build && esbuild src/main.ts src/preload.ts --bundle --platform=node --external:electron --outdir=dist --out-extension:.js=.cjs",
     "typecheck": "tsc --noEmit",
-    "test": "bun test"
+    "test": "bun test",
+    "package": "electron-builder --publish never"
   },
   "devDependencies": {
+    "@cinebox/core": "workspace:*",
     "@types/bun": "^1.4.4",
     "@types/react": "~19.3.0",
     "@types/react-dom": "19.3.0",
     "electron": "45.8.2",
+    "electron-builder": "26.18.0",
     "esbuild": "0.28.2",
     "hls.js": "1.7.5",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "typescript": "~6.0.3",
-    "vite": "8.3.5",
-    "@cinebox/core": "workspace:*"
-  }
+    "vite": "8.3.5"
+  },
+  "homepage": "https://github.com/AyushBhagat151105/CineBox"
 }
