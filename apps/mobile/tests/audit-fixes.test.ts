@@ -1,13 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { describe, expect, it } from 'bun:test';
-import { AggregatorService, mergeDuplicateReleases } from '../src/providers/aggregator';
-import { FourKHdHubProvider } from '../src/providers/fourkhdhub/client';
-import { HDHub4uProvider } from '../src/providers/hdhub4u/client';
+import { AggregatorService, mergeDuplicateReleases } from '@cinebox/core/providers/aggregator';
+import { FourKHdHubProvider } from '@cinebox/core/providers/fourkhdhub/client';
+import { HDHub4uProvider } from '@cinebox/core/providers/hdhub4u/client';
 import {
   isDualAudioRelease,
   parseReleaseTags,
   parseSizeBytes,
-} from '../src/utils/releaseTags';
+} from '@cinebox/core/utils/releaseTags';
 import { useAppStore } from '../src/store/useAppStore';
 import type { CatalogItem, Release } from '../src/types';
 

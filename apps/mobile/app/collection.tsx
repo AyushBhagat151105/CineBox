@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { GlowingCapsule, ScaleProgressBar } from '@/components';
 import { THEME } from '@/constants/theme';
-import { aggregator } from '@/providers';
+import { aggregator } from '@cinebox/core/providers';
 import {
   computeCollectionProgress,
   fetchLiveWikidataCollection,

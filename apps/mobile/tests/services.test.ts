@@ -18,19 +18,19 @@ import {
   getDockIndicatorX,
   parseReleaseTags,
 } from '../src/utils';
-import { AggregatorService, aggregator, mergeDuplicateReleases } from '../src/providers/aggregator';
-import { FourKHdHubProvider } from '../src/providers/fourkhdhub/client';
-import { HDHub4uProvider } from '../src/providers/hdhub4u/client';
-import { DudeFilmsProvider } from '../src/providers/dudefilms/client';
-import { resetDudeFilmsDomainCache } from '../src/providers/dudefilms/domain';
+import { AggregatorService, aggregator, mergeDuplicateReleases } from '@cinebox/core/providers/aggregator';
+import { FourKHdHubProvider } from '@cinebox/core/providers/fourkhdhub/client';
+import { HDHub4uProvider } from '@cinebox/core/providers/hdhub4u/client';
+import { DudeFilmsProvider } from '@cinebox/core/providers/dudefilms/client';
+import { resetDudeFilmsDomainCache } from '@cinebox/core/providers/dudefilms/domain';
 import {
   fetchHtmlText,
   preflightWithSeekable,
   resolveMirrorsInParallel,
   resolveShortenerUrl,
   scoreMirrorCandidate,
-} from '../src/providers/hdhub4u/resolver';
-import { PageHtmlCache } from '../src/utils/pageCache';
+} from '@cinebox/core/providers/hdhub4u/resolver';
+import { PageHtmlCache } from '@cinebox/core/utils/pageCache';
 import {
   buildHomeSpotlightDeck,
   clearHomeCuratedFeedsCache,

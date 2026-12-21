@@ -1,0 +1,35 @@
+appId: io.github.ayushbhagat151105.cinebox
+productName: CineBox
+artifactName: CineBox-Desktop-${version}-${arch}.${ext}
+directories:
+  output: release
+files:
+  - dist/**
+extraResources:
+  - from: ../../LICENSE
+    to: LICENSE-CineBox.txt
+npmRebuild: false
+publish: null
+linux:
+  target: [AppImage, deb, rpm]
+  executableName: cinebox
+  category: AudioVideo
+  icon: ../../apps/mobile/assets/images/icon.png
+  maintainer: CineBox contributors <AyushBhagat151105@users.noreply.github.com>
+appImage:
+  compression: gzip
+deb:
+  packageName: cinebox
+  fpm: ["--depends", "vlc"]
+  compression: gz
+rpm:
+  packageName: cinebox
+  fpm: ["--depends", "vlc"]
+  compression: gzip
+win:
+  icon: ../../apps/mobile/assets/images/icon.png
+  target: nsis
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true

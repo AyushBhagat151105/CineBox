@@ -131,7 +131,7 @@ flowchart TD
 
 ## 🧩 Deep-Dive: Core Subsystems
 
-### 1. Dynamic Anti-DMCA Gateway Discovery (`src/providers/hdhub4u/domain.ts`)
+### 1. Dynamic Anti-DMCA Gateway Discovery (`packages/core/src/providers/hdhub4u/domain.ts`)
 
 Because free streaming indexing domains are subject to frequent ISP DNS poisoning and DMCA domain seizures, CineBox avoids hardcoding static endpoints. Instead, it utilizes an automated host router pool:
 
@@ -163,7 +163,7 @@ The router endpoint returns a JSON payload containing an encrypted string `data.
 
 ---
 
-### 2. Federated Search & Deduplication Engine (`src/providers/aggregator.ts`)
+### 2. Federated Search & Deduplication Engine (`packages/core/src/providers/aggregator.ts`)
 
 When a user searches for a movie or TV show, queries are broadcast concurrently across all registered providers using `Promise.all`:
 
@@ -200,7 +200,7 @@ If two items match the normalized key:
 
 ---
 
-### 3. Deobfuscation & Cipher Unpacking (`src/providers/hdhub4u/resolver.ts`)
+### 3. Deobfuscation & Cipher Unpacking (`packages/core/src/providers/hdhub4u/resolver.ts`)
 
 Many file hosts wrap their direct CDN stream URLs behind multi-stage JavaScript obfuscators and ad-shorteners. CineBox includes native decryptors to unpack these payloads on the client without opening ad redirects:
 

@@ -160,17 +160,19 @@ bun install --frozen-lockfile
 
 ### Workspace commands
 
-Run commands from the repository root. Bun installs both apps from one lockfile. Turborepo runs the tasks declared by each app.
+Run commands from the repository root. Bun installs the apps and shared core from one lockfile. Turborepo runs the tasks declared by each app.
 
 | Command | Purpose |
 | --- | --- |
 | `bun start` | Start Expo in `apps/mobile` |
 | `bun run dev:site` | Start the download site in `apps/site` |
-| `bun run dev` | Start both development servers |
-| `bun run typecheck` | Check both workspaces |
-| `bun run test` | Run mobile tests |
+| `bun run dev:desktop` | Build and launch the [desktop preview](docs/DESKTOP.md) |
+| `bun run build:desktop` | Bundle the Electron app |
+| `bun run dev` | Start Expo, the site and the desktop app together on a capable machine |
+| `bun run typecheck` | Check all workspaces |
+| `bun run test` | Run tests across all workspaces |
 | `bun run lint` | Run Expo lint |
-| `bun run build` | Build the site into `apps/site/dist` |
+| `bun run build` | Build the desktop app and download site |
 
 Existing checkouts may need to move ignored files. Place the mobile `.env` under `apps/mobile/` and Android SDK settings under `apps/mobile/android/local.properties`. Keep local signing files with Android. Set the Vercel project root to the repository root.
 

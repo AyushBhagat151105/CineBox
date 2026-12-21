@@ -15,7 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { THEME } from '@/constants/theme';
-import { aggregator } from '@/providers';
+import { aggregator } from '@cinebox/core/providers';
 import { downloaderService, vlcService } from '@/services';
 import { useAppStore } from '@/store';
 import { DownloadItem, PreferredQuality, WatchHistoryItem } from '@/types';

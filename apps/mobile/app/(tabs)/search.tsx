@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { aggregator } from '@/providers';
+import { aggregator } from '@cinebox/core/providers';
 import { CatalogItem, MediaType } from '@/types';
 import { GlowingCapsule, MovieCard, RuledEyebrow } from '@/components';
 import { THEME } from '@/constants/theme';

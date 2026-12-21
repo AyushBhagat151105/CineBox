@@ -60,3 +60,5 @@ yarn-error.*
 .github/copilot-instructions.md
 .github/hooks/
 .vscode/mcp.json
+
+/apps/desktop/release/

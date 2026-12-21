@@ -1,2 +1,2 @@
 export * from './models';
-export * from './collections';
+export * from '@cinebox/core/types/collections';

@@ -41,6 +41,7 @@ const FILTERS: { id: FilterId; label: string }[] = [
   { id: 'scifi', label: 'Sci-Fi' },
   { id: 'fantasy', label: 'Fantasy' },
   { id: 'horror', label: 'Horror' },
+  { id: 'animation', label: 'Anime' },
 ];
 
 export default function CollectionsScreen() {

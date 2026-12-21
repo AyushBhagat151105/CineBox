@@ -3,7 +3,7 @@ import {
   getActiveHDHub4uDomain,
   HDHub4uProvider,
   FourKHdHubProvider,
-} from '@/providers';
+} from '@cinebox/core/providers';
 
 async function main() {
   console.log('==================================================');
