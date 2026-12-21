@@ -1,3 +1,4 @@
+import { desktopDownloads, type GithubRelease } from "./releases";
 import "./style.css";
 import { PRINTS, RELEASE_FALLBACK, type Print } from "./content";
 
@@ -372,11 +373,6 @@ if (faq) {
 
 /* ── Release sync ─────────────────────────────────────────── */
 
-type GithubRelease = {
-  tag_name: string;
-  assets: Array<{ name: string; size: number; browser_download_url: string }>;
-};
-
 async function syncRelease() {
   try {
     const response = await fetch(
@@ -385,7 +381,7 @@ async function syncRelease() {
     if (!response.ok) return;
     const release = (await response.json()) as GithubRelease;
     const asset =
-      release.assets.find((file) => file.name.endsWith(".apk")) ?? release.assets[0];
+      release.assets.find((file) => file.name.endsWith(".apk"));
     if (!asset) return;
 
     const version = release.tag_name;
@@ -412,3 +408,23 @@ async function syncRelease() {
 }
 
 void syncRelease();
+
+async function syncDesktop() {
+  const panel = document.querySelector<HTMLElement>("[data-desktop]");
+  if (!panel) return;
+  const response = await fetch("https://api.github.com/repos/AyushBhagat151105/CineBox/releases");
+  if (!response.ok) return;
+  const downloads = desktopDownloads(await response.json());
+  if (!downloads.length) return;
+  for (const { label, href } of downloads) {
+    const link = document.createElement("a");
+    link.href = href;
+    link.textContent = label;
+    panel.append(link);
+  }
+  panel.hidden = false;
+}
+
+void syncDesktop().catch(() => {
+  // Keep the Android links available when GitHub is offline.
+});

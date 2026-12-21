@@ -1581,6 +1581,18 @@ code {
   border-color: var(--gold);
 }
 
+.desktop-links:not([hidden]) {
+  display: flex;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+  font-size: 14px;
+}
+
+.desktop-links strong { width: 100%; }
+.desktop-links a { text-decoration: underline; text-underline-offset: 3px; }
+
 .install__note {
   font-size: 12px;
   color: var(--text-muted);
