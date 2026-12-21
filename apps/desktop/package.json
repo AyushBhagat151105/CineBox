@@ -1,0 +1,28 @@
+{
+  "name": "@cinebox/desktop",
+  "productName": "CineBox",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CineBox desktop media player",
+  "license": "GPL-3.0-only",
+  "author": "CineBox contributors",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "dev": "bun run build && electron .",
+    "build": "vite build && esbuild src/main.ts src/preload.ts --bundle --platform=node --external:electron --outdir=dist --out-extension:.js=.cjs",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.4",
+    "@types/react": "~19.3.0",
+    "@types/react-dom": "19.3.0",
+    "electron": "45.8.2",
+    "esbuild": "0.28.2",
+    "hls.js": "1.7.5",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "typescript": "~6.0.3",
+    "vite": "8.3.5"
+  }
+}
