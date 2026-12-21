@@ -1,10 +1,6 @@
 {
   "schemaVersion": 1,
-<<<<<<< HEAD:packages/core/assets/data/collections.json
   "updatedAt": "2026-12-21T08:47:34.418Z",
-=======
-  "updatedAt": "2026-12-21T08:11:33.103Z",
->>>>>>> origin/main:assets/data/collections.json
   "source": "wikidata-sparql+cinemeta",
   "collections": [
     {
