@@ -45,7 +45,12 @@ export type UpdateStatus =
   | { state: 'error'; version?: string; message: string };
 
 export function parseDesktopTag(tag: string): string | null {
-  const match = /^desktop-v(\d+\.\d+\.\d+)$/.exec(tag.trim());
+  const match = /^(?:desktop-)?v(\d+\.\d+\.\d+)$/.exec(tag.trim());
+  return match ? match[1] : null;
+}
+
+export function parseDesktopAssetVersion(assetName: string): string | null {
+  const match = /^CineBox-Desktop-(\d+\.\d+\.\d+)-/.exec(basename(assetName));
   return match ? match[1] : null;
 }
 
@@ -84,17 +89,6 @@ export function findDesktopUpdate(
   options: { platform: NodeJS.Platform; arch: string; isAppImage?: boolean; preferRpm?: boolean }
 ): UpdateCandidate | null {
   if (options.arch !== 'x64') return null;
-  let best: { release: GitHubRelease; version: string } | null = null;
-  for (const release of releases) {
-    if (!release || release.draft) continue;
-    const version = parseDesktopTag(release.tag_name);
-    if (!version || !isNewerVersion(version, currentVersion)) continue;
-    if (!best || isNewerVersion(version, best.version)) best = { release, version };
-  }
-  if (!best) return null;
-  const { release, version } = best;
-  const sums = release.assets.find(asset => asset.name === 'SHA256SUMS');
-  if (!sums || !isAllowedDownloadUrl(sums.browser_download_url)) return null;
 
   let expectedExt: string | null = null;
   let installMode: UpdateCandidate['installMode'] = 'package';
@@ -112,18 +106,29 @@ export function findDesktopUpdate(
   }
   if (!expectedExt) return null;
 
-  const asset = release.assets.find(item => item.name.endsWith(expectedExt));
-  if (!asset || !isAllowedDownloadUrl(asset.browser_download_url)) return null;
-  return {
-    version,
-    tag: release.tag_name,
-    assetName: basename(asset.name),
-    assetUrl: asset.browser_download_url,
-    assetSize: asset.size || 0,
-    sumsUrl: sums.browser_download_url,
-    installMode,
-    releaseUrl: release.html_url,
-  };
+  let best: UpdateCandidate | null = null;
+  for (const release of releases) {
+    if (!release || release.draft || !parseDesktopTag(release.tag_name)) continue;
+    const sums = release.assets.find(asset => asset.name === 'SHA256SUMS');
+    if (!sums || !isAllowedDownloadUrl(sums.browser_download_url)) continue;
+    const asset = release.assets.find(item => item.name.endsWith(expectedExt));
+    if (!asset || !isAllowedDownloadUrl(asset.browser_download_url)) continue;
+    const version = parseDesktopAssetVersion(asset.name) ?? (release.tag_name.startsWith('desktop-v') ? parseDesktopTag(release.tag_name) : null);
+    if (!version || !isNewerVersion(version, currentVersion)) continue;
+    if (!best || isNewerVersion(version, best.version)) {
+      best = {
+        version,
+        tag: release.tag_name,
+        assetName: basename(asset.name),
+        assetUrl: asset.browser_download_url,
+        assetSize: asset.size || 0,
+        sumsUrl: sums.browser_download_url,
+        installMode,
+        releaseUrl: release.html_url,
+      };
+    }
+  }
+  return best;
 }
 
 function detectPreferRpm(): boolean {

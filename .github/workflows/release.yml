@@ -110,3 +110,107 @@ jobs:
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build-desktop:
+    name: Build Desktop (Beta)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.12.1'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.0'
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck --filter=@cinebox/desktop... --concurrency=1
+      - run: bun run test --filter=@cinebox/desktop... --concurrency=1
+      - run: bun run build:desktop
+      - name: Install Linux packaging tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y rpm libcrypt1 vlc
+      - name: Install VLC on Windows
+        if: runner.os == 'Windows'
+        run: choco install vlc -y --no-progress
+      - name: Test native playback
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          node ../../node_modules/electron/install.js
+          ELECTRON_FLAGS="--disable-gpu"
+          if [ "$RUNNER_OS" = "Linux" ]; then ELECTRON_FLAGS="--no-sandbox --ozone-platform=headless --disable-gpu"; fi
+          bunx electron $ELECTRON_FLAGS tests/playback.cjs ../site/public/assets/countdown-leader-technicolor-corporation.mp4
+      - name: Build Linux packages
+        if: runner.os == 'Linux'
+        working-directory: apps/desktop
+        run: |
+          bun run package --linux AppImage --x64
+          bun run package --linux deb --x64 --prepackaged release/linux-unpacked
+          bun run package --linux rpm --x64 --prepackaged release/linux-unpacked
+          rpm -qp release/*.rpm
+          dpkg-deb --info release/*.deb
+          test -x release/*.AppImage
+      - name: Build Windows installer
+        if: runner.os == 'Windows'
+        working-directory: apps/desktop
+        env:
+          CSC_LINK: ${{ secrets.WINDOWS_CERTIFICATE }}
+          CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          bun run package --win nsis --x64
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $installer = Get-Item release/*.exe -ErrorAction Stop
+          if ($env:CSC_LINK -and (Get-AuthenticodeSignature $installer.FullName).Status -ne 'Valid') {
+            throw 'Windows signature verification failed'
+          }
+      - name: Verify packaged playback
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          export CINEBOX_ASAR=$(echo release/*-unpacked/resources/app.asar)
+          test -f "$CINEBOX_ASAR"
+          ELECTRON_FLAGS="--disable-gpu"
+          if [ "$RUNNER_OS" = "Linux" ]; then ELECTRON_FLAGS="--no-sandbox --ozone-platform=headless --disable-gpu"; fi
+          bunx electron $ELECTRON_FLAGS tests/playback.cjs ../site/public/assets/countdown-leader-technicolor-corporation.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ runner.os }}
+          if-no-files-found: error
+          path: |
+            apps/desktop/release/*.exe
+            apps/desktop/release/*.AppImage
+            apps/desktop/release/*.rpm
+            apps/desktop/release/*.deb
+
+  attach-desktop:
+    name: Attach Desktop Beta to Release
+    needs: [build-android, build-desktop]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: installers
+      - name: Upload desktop Beta installers and checksums to unified release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            TAG_NAME=${GITHUB_REF#refs/tags/}
+          else
+            PKG_VER=$(node -p "require('./apps/mobile/package.json').version")
+            TAG_NAME="v${PKG_VER}"
+          fi
+          cd installers
+          sha256sum *.exe *.AppImage *.deb *.rpm > SHA256SUMS
+          gh release upload "$TAG_NAME" *.exe *.AppImage *.deb *.rpm SHA256SUMS --clobber

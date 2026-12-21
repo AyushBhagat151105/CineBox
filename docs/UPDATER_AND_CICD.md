@@ -78,6 +78,15 @@ git push origin v1.0.1
 5. **Asset Staging**: Checks both ARM architectures, the phone and TV launchers, and optional touchscreen support. Copies `app-release.apk` to `output/CineBox-${TAG_NAME}.apk`.
 6. **Publishing**: Uses `softprops/action-gh-release@v2` with `secrets.GITHUB_TOKEN` to generate release notes and publish the APK asset to GitHub Releases.
 
+### Unified Release Pipeline (Android + Desktop Beta)
+Each `v*` release tag in `.github/workflows/release.yml` publishes **one single GitHub Release** containing:
+- `CineBox-v<version>.apk` + `CineBox-v<version>.apk.sha256` (Android phone & TV)
+- `CineBox-Desktop-<desktop-version>-x64.exe`, `.AppImage`, `.deb`, `.rpm`, and `SHA256SUMS` (Windows & Linux Desktop **Beta**)
+
+Android OTA (`apps/mobile/src/services/updater.ts`) strictly matches `a.name === 'CineBox-' + tagName + '.apk'` on `/releases/latest`, so attaching desktop Beta assets on the same release is completely safe for existing Android clients.
+
+Desktop auto-update (`apps/desktop/src/updater.ts`) reads unified `v*` releases (and legacy `desktop-v*` tags), extracts the desktop version from `CineBox-Desktop-<version>-*`, enforces an HTTPS GitHub host allowlist, and verifies `SHA256SUMS` before updating (AppImage atomic replace + relaunch, Windows NSIS launch + quit, DEB/RPM reveal in file manager).
+
 ### Device checks before tagging
 
 Build the public APK above and install it with `adb install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk` on a matching signed installation. Use the same APK on phone and Android TV. Confirm that Home loads, a movie opens, repeated 10-second skips resume playback in both directions, and Back returns to Details. On TV, use the remote for navigation. Verify a failed lookup offers Retry. Record the devices and results before pushing the release tag. The hosted workflow checks packaging and runs mocked tests. It cannot exercise a physical device.

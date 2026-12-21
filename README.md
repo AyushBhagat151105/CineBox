@@ -1,11 +1,12 @@
 # 🎬 CineBox
 
-> **The Next-Generation Cinematic Streaming & Federated Media Aggregator for Android**
+> **The Next-Generation Cinematic Streaming & Federated Media Aggregator for Android, Google TV & Desktop (Beta)**
 
 [![Release](https://img.shields.io/github/v/release/AyushBhagat151105/CineBox?color=98c0ef&label=Latest%20Release&style=for-the-badge&logo=android&logoColor=05060f)](https://github.com/AyushBhagat151105/CineBox/releases/latest)
 [![Build](https://img.shields.io/github/actions/workflow/status/AyushBhagat151105/CineBox/release.yml?style=for-the-badge&label=CI%2FCD%20Build&color=3fc07a)](https://github.com/AyushBhagat151105/CineBox/actions)
 [![React Native](https://img.shields.io/badge/React%20Native-0.88.0-d8ecf8?style=for-the-badge&logo=react&logoColor=05060f)](https://reactnative.dev/)
 [![Expo SDK](https://img.shields.io/badge/Expo%20SDK-58.0-10121d?style=for-the-badge&logo=expo&logoColor=d8ecf8)](https://expo.dev/)
+[![Desktop Beta](https://img.shields.io/badge/Desktop-Beta%20(Win%20%2F%20Linux)-d4af37?style=for-the-badge&logo=electron&logoColor=05060f)](docs/DESKTOP.md)
 [![Player](https://img.shields.io/badge/Player-Media3%20%2B%20FFmpeg-663af3?style=for-the-badge&logo=android&logoColor=white)](docs/VLC_PLAYER.md)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-98c0ef?style=for-the-badge)](LICENSE)
 
@@ -36,7 +37,9 @@
 
 > 🌐 **Official Website**: [https://cine-box-aggregator.vercel.app](https://cine-box-aggregator.vercel.app) · **Latest Release**: [GitHub Releases](https://github.com/AyushBhagat151105/CineBox/releases/latest)
 
-**CineBox** is a high-performance Android media streaming and catalog aggregation application engineered for cinema enthusiasts who demand uncompromised playback quality.
+**CineBox** is a high-performance media streaming and catalog aggregation application for **Android phones, Android TV / Google TV, Fire TV**, and now **Windows & Linux Desktop (Beta)**.
+
+> **Desktop Beta note:** The desktop app (`@cinebox/desktop`) shares the same catalog, anime arcs, sagas, and watch-progress tracking via `packages/core`, plus SHA-256 verified auto-updates. It is marked **Beta** because playback currently opens an external **VLC 3** window instead of a built-in native in-app player.
 
 Traditional mobile streaming clients either rely on stock `ExoPlayer` builds that go silent on **DTS-HD MA / TrueHD / AC-3** tracks or offload every click to an external app. CineBox pairs a **Federated Multi-Source Catalog Aggregator (HDHub4u, 4KHDHub, DudeFilms, and ZoroTV + AniList)** with an **in-app 60fps Jetpack Media3 + Jellyfin FFmpeg player** (including native HLS playback and one-tap fallback to VLC, MX Player, Just Player, or mpv), delivering hardware HDR playback, live audio/subtitle switching, Skip Intro/Outro, swipe gestures, PiP, and Android TV D-Pad navigation natively inside the app.
 
@@ -48,8 +51,8 @@ Traditional mobile streaming clients either rely on stock `ExoPlayer` builds tha
 - **HDHub4u Anti-DMCA Gateway Router**: Dynamically probes live redirect gateways (`h4.suncdn.org/host/`, `points.topapii.com/host/`, `dns.pingora.fyi/v2/host`) to circumvent ISP blocking and domain takedowns.
 - **4KHDHub 2160p Remux Engine**: Scrapes and indexes high-bitrate 4K UHD, HDR10, and Dolby Vision releases with embedded DTS-HD and Dolby Atmos audio tags.
 - **DudeFilms Gujarati Catalog**: Dedicated regional provider for Gujarati cinema with dynamic domain discovery.
-- **Anime Support (ZoroTV + AniList + Hindi Merge)**: Keyless AniList discovery (Home **Anime** shelf + Discover **Anime** tab), `zorotv.com.in` -> `megaplay.buzz` Sub & English Dub HLS streams with `.vtt` subtitles and dynamic token signing, plus title/synonym-matched Hindi/Multi MKV releases from HDHub4u/4KHDHub. Includes TMDB **Arc Poster Cards**, AnimeFillerList canon/mixed/filler badges with `Hide filler`, **Skip Intro / Skip Outro** (with AniSkip fallback), and lazy **Next Ep / Up Next** across arcs.
-- **Sagas (Franchise Universes)**: 40 curated universes and 340 movies/series with release/timeline ordering, watch-progress tracking, true 16:9 `image.tmdb.org` widescreen backdrops, and live Wikidata search.
+- **Anime Support (ZoroTV + AniList + Hindi Merge)**: Keyless AniList discovery (Home **Anime** shelf + Discover **Anime** tab), `zorotv.com.in` -> `megaplay.buzz` Sub & English Dub HLS streams with `.vtt` subtitles and dynamic token signing, plus year-matched Hindi/Multi MKV releases from HDHub4u/4KHDHub (blocking live-action remakes). Includes **Arc Poster Cards** (17 shows including One Piece, Naruto, and Attack on Titan), AnimeFillerList canon/mixed/filler badges with `Hide filler`, **Skip Intro / Skip Outro** (with AniSkip fallback), and lazy **Next Ep / Up Next** across arcs.
+- **Sagas (Franchise Universes)**: 46 curated universes including 6 mixed movie+series anime sagas (`Attack on Titan`, `One Piece`, `Demon Slayer`, `Jujutsu Kaisen`, `Naruto & Boruto`, `Dragon Ball`) with release/timeline ordering, watch-progress tracking, direct ZoroTV routing for anime entries, and live Wikidata search.
 - **Deduplication & Preflight Probing**: Runs concurrent range preflight probes (`Range: bytes=1-1`, plus HLS `.m3u8` validation) to verify healthy streams, reject tiny error payloads, and auto-failover across backup sources.
 
 ### 2. 🎬 60fps Built-in Media3 + FFmpeg Player & External Fallback
@@ -123,6 +126,7 @@ Comprehensive technical documentation is maintained under the [`docs/`](docs/) d
 - 🏛️ **[System Architecture](docs/ARCHITECTURE.md)**: Subsystem boundaries, unidirectional state flow, and persistence keys.
 - 🛰️ **[Federated Providers](docs/PROVIDERS.md)**: Anti-DMCA domain probing, cipher unpacking, and preflight range probing.
 - 🎬 **[Hybrid Media3 & VLC Engine](docs/VLC_PLAYER.md)**: Custom `ExpoView` Media3 + FFmpeg architecture, external intent specs, and history sync.
+- 🖥️ **[Desktop App (Beta)](docs/DESKTOP.md)**: Electron desktop app for Windows & Linux (`.exe`, `.AppImage`, `.deb`, `.rpm`), VLC integration, icons, and SHA-256 auto-updates.
 - 💎 **[Monetization Architecture](docs/MONETIZATION.md)**: Monetag Chrome Custom Tabs, countdown timer logic, and safety advisories.
 - 🚀 **[OTA Updater & CI/CD](docs/UPDATER_AND_CICD.md)**: GitHub Releases workflow, version bump scripts, and in-app streaming installation.
 
@@ -166,7 +170,7 @@ Run commands from the repository root. Bun installs the apps and shared core fro
 | --- | --- |
 | `bun start` | Start Expo in `apps/mobile` |
 | `bun run dev:site` | Start the download site in `apps/site` |
-| `bun run dev:desktop` | Build and launch the [desktop preview](docs/DESKTOP.md) |
+| `bun run dev:desktop` | Build and launch the [desktop app (Beta)](docs/DESKTOP.md) |
 | `bun run build:desktop` | Bundle the Electron app |
 | `bun run dev` | Start Expo, the site and the desktop app together on a capable machine |
 | `bun run typecheck` | Check all workspaces |
@@ -200,7 +204,10 @@ The compiled APK will be output to `apps/mobile/CineBox-release.apk`.
 
 ## 🔄 CI/CD & In-App OTA Updates
 
-CineBox includes an automated GitHub Actions pipeline (`.github/workflows/release.yml`) that builds and attaches production APKs to GitHub Releases on tag pushes.
+CineBox uses a single unified GitHub Actions release pipeline (`.github/workflows/release.yml`) triggered by `v*` tags. Each release contains **both** the Android APK and the **Desktop (Beta)** installers (`.exe`, `.AppImage`, `.deb`, `.rpm`, `SHA256SUMS`) under one Releases entry.
+
+- Android clients read `/releases/latest` and strictly match `CineBox-${tagName}.apk`, so attaching desktop Beta assets does not affect Android OTA updates.
+- Desktop clients check unified `v*` releases (and legacy `desktop-v*` tags), verify `SHA256SUMS`, and update AppImage in place, launch the verified Windows installer, or reveal DEB/RPM in the file manager.
 
 ### Releasing an Update in 3 Commands:
 ```bash

@@ -107,9 +107,9 @@ export const PRINTS: Print[] = [
 ];
 
 export const RELEASE_FALLBACK = {
-  version: "v2.3.1",
+  version: "v2.7.0",
   sizeMb: 65,
-  apkName: "CineBox-v2.3.1.apk",
+  apkName: "CineBox-v2.7.0.apk",
   downloadUrl:
-    "https://github.com/AyushBhagat151105/CineBox/releases/download/v2.3.1/CineBox-v2.3.1.apk",
+    "https://github.com/AyushBhagat151105/CineBox/releases/download/v2.7.0/CineBox-v2.7.0.apk",
 };

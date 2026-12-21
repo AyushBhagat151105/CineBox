@@ -11,7 +11,10 @@ const formats = [
 
 export function desktopDownloads(releases: GithubRelease[]) {
   for (const release of releases) {
-    if (release.draft || !release.prerelease || !release.tag_name.startsWith('desktop-v')) continue;
+    if (release.draft) continue;
+    const isUnified = /^v\d+\.\d+\.\d+$/.test(release.tag_name);
+    const isLegacy = release.prerelease && release.tag_name.startsWith('desktop-v');
+    if (!isUnified && !isLegacy) continue;
     const links = formats.flatMap(([label, suffix]) => {
       const asset = release.assets.find(file => file.name.endsWith(suffix) && file.size > 0);
       return asset?.browser_download_url.startsWith('https://github.com/')

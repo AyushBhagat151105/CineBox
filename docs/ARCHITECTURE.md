@@ -76,6 +76,11 @@ CineBox defaults to an in-process custom Jetpack Media3 `ExpoView` backed by `Su
 - **Direct GitHub Releases Interrogation**: Checks `api.github.com/repos/AyushBhagat151105/CineBox/releases/latest`.
 - **SemVer Comparison & Progress Tracking**: Compares SemVer against the local build. If an update is available, streams the release APK directly to the app's cache directory and triggers the native package installer intent.
 
+### 5. Desktop Client (Beta) (`apps/desktop/`)
+- **Electron + React + Vite** consuming `packages/core` directly for providers, home feeds, anime arcs, sagas, and pure utilities.
+- **External VLC Playback (`src/native.ts`)**: Currently Beta because playback runs in a separate VLC 3 window controlled via loopback HTTP rather than a built-in native player.
+- **Desktop Auto-Updater (`src/updater.ts`)**: Reads unified `v*` GitHub Releases (same release as Android APK), verifies `SHA256SUMS` over HTTPS GitHub hosts, and applies updates per platform.
+
 ---
 
 ## 💾 Persistence & Storage Model

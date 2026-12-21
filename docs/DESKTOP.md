@@ -1,32 +1,33 @@
-# CineBox desktop preview
+# CineBox Desktop (Beta)
 
-The desktop branch is `codex/desktop`. Phase 1 landed on local `main` at `1ccf778`. The desktop branch adds a Windows and Linux x64 preview. No public release is implied by a local build.
+CineBox Desktop (`apps/desktop`, version `0.4.0`) is the Windows and Linux x64 desktop app merged on `main`. It is marked **Beta** because playback currently launches an external **VLC 3** window instead of a built-in native in-app player.
 
 ## Run from the repository root
 
-Use Bun 1.4.0 and Node 26.12.1. Install VLC 3 with its HTTP interface. Linux requires the vlc command on PATH. Windows checks the standard VideoLAN folders in Program Files and then PATH. The first Electron launch downloads the binary pinned by the desktop manifest.
+Use Bun 1.4.0 and Node 26.12.1. Install VLC 3 with its HTTP interface. Linux requires `vlc` on `PATH` (DEB and RPM declare `vlc` as a dependency). Windows checks VideoLAN folders in `Program Files` and then `PATH`.
 
 ```sh
 bun install --frozen-lockfile
 bun run dev:desktop
 ```
 
-Restart the desktop command after changing code. Home uses the mobile spotlight and ten curated feeds. Sagas supports release order and chronological order. Series displays seasons and available episodes from the release list. Choose an episode to play it or expand Sources to pick a specific release. Anime groups episodes by arc when the dataset has that title. The second Naruto arc starts at episode 68. Hide filler preserves absolute numbering.
+Home mirrors mobile's spotlight and ten curated shelves. Sagas includes 46 universes (including 6 mixed movie+series anime sagas routed straight to ZoroTV). Series shows release-backed seasons and episodes. Anime shows arc cards (17 shows including One Piece, Naruto, and Attack on Titan), filler filtering, and absolute numbering.
 
-CineBox launches VLC in a separate native window. Use VLC for fullscreen, audio tracks and subtitles. The desktop window offers pause, seek and stop. Open file also supports local videos. Continue watching shows elapsed time and duration for up to 30 recent items. Local files reopen directly. For online titles, open the card and select Resume. Playback data stays in the Electron profile. There is no account sync or automatic desktop updater.
+CineBox controls VLC over a per-session password-protected loopback HTTP interface. Use VLC for fullscreen, audio tracks, and subtitles; use the desktop window for pause, seek, and stop. Local files (`Open file`) and up to 30 recent titles save per-episode progress atomically in `userData/timeline.json`.
 
 ## Code ownership
 
-- `packages/core` contains the four existing providers, catalog and media types, anime data, parsers and portable playback utilities. Update the anime dataset with `bun run --cwd packages/core scripts/update-anime-arcs.mjs`. The Android player, downloads, state and APK updater stay in `apps/mobile`.
-- `apps/desktop/src/main.ts` serves packaged files through the cinebox scheme and validates IPC senders. The native picker grants access to one file. The sandboxed renderer cannot pass an arbitrary disk path or provider URL to the main process.
-- `library.ts` owns provider lookup, session-local source IDs and atomic timeline.json writes. Each title, season and episode has its own saved position. The file includes local paths and watch history. Never attach a real profile to a bug report.
-- `catalog.ts` groups available releases and selects the anime provider when search merges multiple providers. `Details.tsx` requests anime sources only when selected. Compare with `apps/mobile/app/details.tsx` when changing the guide. Home and saga data live in `packages/core/src/services`.
-- `native.ts` launches VLC with a per-session password on loopback and reads playback status every half second. `Player.tsx` displays that state. No video element or embedded web player is used. Provider support depends on VLC handling the supplied stream, headers and subtitles.
-- `apps/site` selects published desktop prereleases independently from the Android latest-release API.
+- `packages/core` — shared providers (`hdhub4u`, `fourkhdhub`, `dudefilms`, `zorotv`, `aggregator`), `home` feeds, `anime` arcs/dataset, `collections` sagas/dataset, types, and parsers.
+- `apps/desktop/src/main.ts` — sandboxed Electron window (`icon: join(__dirname, 'icon.png')`), `cinebox://` asset handler, validated IPC handlers, and updater wiring.
+- `apps/desktop/src/updater.ts` — checks GitHub Releases for unified `v*` releases (and legacy `desktop-v*` tags), extracts the version from `CineBox-Desktop-<version>-*`, enforces an HTTPS GitHub host allowlist, verifies `SHA256SUMS`, and updates automatically (AppImage replace + relaunch, Windows NSIS launch + quit, DEB/RPM reveal in file manager).
+- `apps/desktop/src/library.ts` — provider lookup, session-local source IDs, and atomic `timeline.json` persistence.
+- `apps/desktop/src/native.ts` — VLC launcher and loopback HTTP status poller.
+- `apps/desktop/build/` — rounded-square multi-size Linux PNG icons (`16`–`1024`) and 7-size Windows `icon.ico`. `build` copies `256x256.png` to `dist/icon.png`.
+- `apps/site` — reads unified `v*` releases (or legacy `desktop-v*` previews) and displays Android APK plus Desktop Beta installers together.
 
 ## Build and verify
 
-Run one command at a time. On the original machine, restrict builds to one CPU with `taskset -c 0 nice -n 15`. Never overlap Gradle, Metro, packaging or typechecks. Use CI for Android release assembly.
+Run heavy checks sequentially from the root (`--concurrency=1`):
 
 ```sh
 bun run typecheck --concurrency=1
@@ -39,9 +40,9 @@ node ../../node_modules/electron/install.js
 bunx electron --ozone-platform=headless --disable-gpu tests/playback.cjs ../site/public/assets/countdown-leader-technicolor-corporation.mp4
 ```
 
-The fixture is a public-domain countdown leader already credited in the site assets. The smoke harness uses a temporary profile, fixture season data and a stub file picker. It runs real VLC with dummy audio and video outputs. It tests selecting season 2 episode 68, playback, seek, pause, stop, the progress bar and reopening the file. Repeat with `CINEBOX_ASAR=release/linux-unpacked/resources/app.asar` to exercise the packaged application code.
+On Ubuntu 24.04 runners, pass `--no-sandbox` for headless Electron smoke tests (handled automatically in `.github/workflows/release.yml` and `.github/workflows/desktop.yml`).
 
-For Linux use a host with rpm, libcrypt.so.1 and the Electron runtime dependencies. Fedora 44 may need libxcrypt-compat. On Windows use the NSIS command. Run these from `apps/desktop` after building.
+Package installers locally from `apps/desktop`:
 
 ```sh
 bun run package --linux AppImage --x64
@@ -51,26 +52,24 @@ bun run package --linux rpm --x64 --prepackaged release/linux-unpacked
 bun run package --win nsis --x64
 ```
 
-Installers go into the ignored `apps/desktop/release` directory. Each Linux package reuses the same unpacked app. Use `sha256sum *.exe *.AppImage *.deb *.rpm > SHA256SUMS` from the output directory when all formats are present.
+Generate checksums inside `apps/desktop/release/` with `sha256sum *.exe *.AppImage *.deb *.rpm > SHA256SUMS`.
 
-## Release procedure
+## Unified release pipeline
 
-Manual dispatch of the Desktop packages workflow uploads CI artifacts only. A matching `desktop-v<version>` tag builds both platforms and prepares a draft prerelease. Review the package contents, signatures and checksums before publishing. Configure WINDOWS_CERTIFICATE and WINDOWS_CERTIFICATE_PASSWORD in protected GitHub secrets for Windows signing. Never include certificate data in repository files.
+Push a `v*` tag to run `.github/workflows/release.yml`:
 
-Keep desktop previews marked as prereleases and excluded from latest. Android clients depend on the latest stable release containing an APK. The website hides incomplete desktop sets. Keep the last known good preview available for rollback. Stable desktop releases require a release channel that protects existing Android clients.
+1. `build-android` builds, verifies, and publishes `CineBox-v<version>.apk` + `.sha256` to the single GitHub Release (`latest`).
+2. `build-desktop` runs in parallel on `ubuntu-24.04` and `windows-latest`, verifies native VLC playback pre- and post-package, and builds `.AppImage`, `.deb`, `.rpm`, and `.exe`.
+3. `attach-desktop` generates `SHA256SUMS` and uploads all 5 desktop Beta assets onto the **same `v*` release**.
 
-Before publishing, test clean install, upgrade, saved progress, uninstall, shortcuts, subtitles and audio on Windows, Debian/Ubuntu and Fedora. Validate real provider playback on authorized content, including network interruption. Check mobile launch, TV focus and update lookup on devices. Do not use the Android release workflow as a smoke test because it publishes.
+Android OTA (`apps/mobile/src/services/updater.ts`) strictly selects `CineBox-${tagName}.apk` on `/releases/latest`, so desktop Beta assets never interfere with Android updates.
 
-## Handoff on 2026-12-21
+`.github/workflows/desktop.yml` is now `workflow_dispatch`-only for standalone desktop CI artifact checks (no separate `desktop-v*` draft releases).
 
-Local main contains Phase 1. Continue desktop work on `codex/desktop`. No branch or installer has been published. Version 0.2.0 replaces the original 0.1.0 browser player. Install VLC separately for Windows and AppImage. DEB and RPM declare VLC as a dependency.
+Configure `WINDOWS_CERTIFICATE` and `WINDOWS_CERTIFICATE_PASSWORD` in GitHub secrets to sign Windows builds. Until then, Windows installers are unsigned Beta builds.
 
-### Live catalog checks
+## Remaining Beta goals
 
-On Fedora, the headless Electron run loaded ten home shelves and 40 sagas. Open Marvel Cinematic Universe and select Iron Man to check the release list. Open Pride and Prejudice from the series shelf and expand Episode 1 to check 1080p and 720p options. Results change with provider availability.
-
-In Anime, open Naruto. Check four illustrated arcs and 67 episodes in the first arc. Expand Sources on episodes 1 and 68 in their respective arcs. Both returned Japanese subbed and English dubbed options. One earlier lookup returned no results. The app retries an empty anime lookup once and offers manual retry. Listing sources does not verify playback from a live provider.
-
-### Release gates
-
-Run the checks above serially. The original workstation experienced memory pressure when Metro and Gradle ran together. Use one Metro worker and avoid local Gradle release builds. Verify Windows installation on a Windows runner. The Linux Electron smoke test against a Windows archive cannot verify native Windows behavior. Keep previews unsigned and unpublished until the signing and distribution checks above are complete.
+- Replace external VLC launch with an embedded native player inside the Electron window (libmpv/libvlc or equivalent).
+- Verify signed Windows installs, upgrades, and uninstalls on native Windows hardware.
+- Verify DEB/RPM upgrades across Ubuntu, Debian, and Fedora with saved `timeline.json`.

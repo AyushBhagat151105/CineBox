@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>CineBox — The Print That Plays | 4K Streaming for Android &amp; Google TV</title>
-    <meta name="description" content="A private screening room for Android and Google TV. CineBox checks every release, verifies the stream, and plays 4K HDR with DTS-HD and Dolby Atmos in a 60fps Media3 + FFmpeg player. Open source. No account. No telemetry." />
+    <title>CineBox — The Print That Plays | Android, Google TV &amp; Desktop (Beta)</title>
+    <meta name="description" content="A private screening room for Android, Google TV, and Desktop (Beta — Windows &amp; Linux via VLC). CineBox checks every release, verifies the stream, and plays 4K HDR with DTS-HD and Dolby Atmos. Open source. No account. No telemetry." />
     <meta name="keywords" content="CineBox, open source streaming, Android TV streaming, Google TV streaming, Fire TV streaming, 4K HDR, Media3, FFmpeg player, DTS-HD, TrueHD, offline vault, HDHub4u, 4KHDHub" />
     <meta name="author" content="Ayush Bhagat" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
@@ -24,7 +24,7 @@
     <meta property="og:url" content="https://cine-box-aggregator.vercel.app/" />
     <meta property="og:site_name" content="CineBox" />
     <meta property="og:title" content="CineBox — The Print That Plays" />
-    <meta property="og:description" content="A private screening room for Android and Google TV. Every release checked. The print that plays, in 4K HDR with theater audio." />
+    <meta property="og:description" content="A private screening room for Android, Google TV, and Desktop (Beta for Windows &amp; Linux). Every release checked. The print that plays, in 4K HDR with theater audio." />
     <meta property="og:image" content="https://cine-box-aggregator.vercel.app/assets/og-image.png" />
     <meta property="og:image:secure_url" content="https://cine-box-aggregator.vercel.app/assets/og-image.png" />
     <meta property="og:image:type" content="image/png" />
@@ -36,7 +36,7 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:url" content="https://cine-box-aggregator.vercel.app/" />
     <meta name="twitter:title" content="CineBox — The Print That Plays" />
-    <meta name="twitter:description" content="A private screening room for Android and Google TV. Every release checked. The print that plays, in 4K HDR with theater audio." />
+    <meta name="twitter:description" content="A private screening room for Android, Google TV, and Desktop (Beta for Windows &amp; Linux). Every release checked. The print that plays, in 4K HDR with theater audio." />
     <meta name="twitter:image" content="https://cine-box-aggregator.vercel.app/assets/og-image.png" />
     <meta name="twitter:image:alt" content="CineBox private screening room" />
 
@@ -55,10 +55,10 @@
           "@id": "https://cine-box-aggregator.vercel.app/#software",
           "name": "CineBox",
           "url": "https://cine-box-aggregator.vercel.app/",
-          "description": "Open-source private screening room for Android, Android TV, Google TV, and Fire OS with a 60fps Media3 + FFmpeg player, federated catalog aggregation, and an offline vault.",
+          "description": "Open-source private screening room for Android, Android TV, Google TV, Fire OS, and Desktop Beta (Windows & Linux via VLC) with a 60fps Media3 + FFmpeg mobile player and federated catalog aggregation.",
           "applicationCategory": "MultimediaApplication",
-          "operatingSystem": "Android 5.0+, Android TV, Google TV, Fire OS",
-          "softwareVersion": "2.3.1",
+          "operatingSystem": "Android 5.0+, Android TV, Google TV, Fire OS, Windows x64 (Beta), Linux x86_64 (Beta)",
+          "softwareVersion": "2.7.0",
           "fileSize": "65 MB",
           "license": "https://github.com/AyushBhagat151105/CineBox/blob/main/LICENSE",
           "offers": {
@@ -66,8 +66,8 @@
             "price": "0",
             "priceCurrency": "USD"
           },
-          "downloadUrl": "https://github.com/AyushBhagat151105/CineBox/releases/download/v2.3.1/CineBox-v2.3.1.apk",
-          "requirements": "Android 5.0+. VLC or another external player is optional.",
+          "downloadUrl": "https://github.com/AyushBhagat151105/CineBox/releases/download/v2.7.0/CineBox-v2.7.0.apk",
+          "requirements": "Android 5.0+. Desktop Beta (Windows/Linux) requires VLC 3 until the built-in native player lands.",
           "author": {
             "@type": "Person",
             "name": "Ayush Bhagat",
@@ -91,7 +91,7 @@
               "name": "How do I install CineBox on a Fire TV Stick?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "Use Downloader or ADB with the universal APK. CineBox ships one APK with 32-bit and 64-bit binaries. Install Downloader on the Fire TV, enter the latest release URL, and open the APK. ADB works too: adb install CineBox-v2.3.1.apk."
+                "text": "Use Downloader or ADB with the universal APK. CineBox ships one APK with 32-bit and 64-bit binaries. Install Downloader on the Fire TV, enter the latest release URL, and open the APK. ADB works too: adb install CineBox-v2.7.0.apk."
               }
             },
             {
@@ -159,7 +159,7 @@
           <a href="#install">Install</a>
         </nav>
 
-        <a class="button button--gold button--header" data-download href="https://github.com/AyushBhagat151105/CineBox/releases/download/v2.3.1/CineBox-v2.3.1.apk">
+        <a class="button button--gold button--header" data-download href="https://github.com/AyushBhagat151105/CineBox/releases/download/v2.7.0/CineBox-v2.7.0.apk">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor"/></svg>
           <span>Download APK</span>
         </a>
@@ -178,25 +178,25 @@
 
         <div class="wrap hero__inner">
           <div class="hero__copy">
-            <p class="eyebrow" data-rise style="--i: 0">Private screening room <span class="eyebrow__sep">·</span> Android &amp; Google TV</p>
+            <p class="eyebrow" data-rise style="--i: 0">Private screening room <span class="eyebrow__sep">·</span> Android, Google TV &amp; Desktop (Beta)</p>
             <h1 id="hero-title" data-rise style="--i: 1">The print<br />that plays<span class="cue-dot">.</span></h1>
-            <p class="hero__lede" data-rise style="--i: 2">CineBox checks every release, keeps the print that actually streams, and opens it in a 60fps player built for 4K HDR and theater audio. Open source. No account. No telemetry.</p>
+            <p class="hero__lede" data-rise style="--i: 2">CineBox checks every release, keeps the print that actually streams, and opens it in a 60fps player built for 4K HDR and theater audio. Now on Windows &amp; Linux in Beta (external VLC while the built-in native player is in progress). Open source. No account. No telemetry.</p>
 
             <div class="hero__actions" data-rise style="--i: 3">
-              <a class="button button--gold" data-download href="https://github.com/AyushBhagat151105/CineBox/releases/download/v2.3.1/CineBox-v2.3.1.apk">
+              <a class="button button--gold" data-download href="https://github.com/AyushBhagat151105/CineBox/releases/download/v2.7.0/CineBox-v2.7.0.apk">
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor"/></svg>
                 <span>Download the APK</span>
               </a>
-              <a class="quiet-link" href="https://github.com/AyushBhagat151105/CineBox" target="_blank" rel="noopener noreferrer">
-                Read the source
+              <a class="quiet-link" href="#install">
+                Desktop Beta (Win / Linux)
                 <svg class="icon icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </a>
             </div>
 
             <ul class="spec-row" data-rise style="--i: 4" aria-label="Release facts">
-              <li data-version>v2.3.1</li>
-              <li>65 MB</li>
+              <li data-version>v2.7.0</li>
               <li>Android 5.0+</li>
+              <li>Win / Linux (Beta)</li>
               <li>No account</li>
             </ul>
           </div>
@@ -474,7 +474,7 @@
               <p class="section-index" data-reveal>05 / The Install</p>
               <h2 id="install-title" data-reveal>Three steps.<br />No store.</h2>
             </div>
-            <p data-reveal>Sideload the universal APK on a phone, Google TV, or Fire TV. Updates arrive inside the app from GitHub Releases.</p>
+            <p data-reveal>Sideload the universal APK on Android/TV, or grab the Windows &amp; Linux Beta installer. Both ship together in one GitHub Release with built-in SHA-256 update checks.</p>
           </header>
 
           <div class="install" data-install data-reveal>
@@ -482,6 +482,7 @@
               <button class="tab is-active" type="button" role="tab" aria-selected="true" data-install-tab="phone">Phone</button>
               <button class="tab" type="button" role="tab" aria-selected="false" data-install-tab="tv">Google TV</button>
               <button class="tab" type="button" role="tab" aria-selected="false" data-install-tab="fire">Fire TV</button>
+              <button class="tab" type="button" role="tab" aria-selected="false" data-install-tab="desktop">Desktop (Beta)</button>
             </div>
 
             <div class="install__body">
@@ -509,15 +510,23 @@
                 </ol>
               </div>
 
+              <div class="install__steps" data-install-panel="desktop" hidden>
+                <ol class="steps">
+                  <li><strong>Install VLC 3.</strong><span>Desktop is currently <strong>Beta</strong> because it launches external VLC instead of a built-in native player. DEB and RPM declare VLC automatically.</span></li>
+                  <li><strong>Download your installer.</strong><span>Pick Windows EXE, AppImage, DEB, or RPM from the unified release links beside these steps.</span></li>
+                  <li><strong>Launch and stay updated.</strong><span>CineBox checks GitHub Releases for newer desktop builds and verifies SHA-256 checksums before updating.</span></li>
+                </ol>
+              </div>
+
               <aside class="install__cta">
-                <span class="install__version" data-release-version>Latest release v2.3.1 · 65 MB</span>
-                <a class="button button--gold button--wide" data-download href="https://github.com/AyushBhagat151105/CineBox/releases/download/v2.3.1/CineBox-v2.3.1.apk">Download the APK</a>
+                <span class="install__version" data-release-version>Latest release v2.7.0 · 65 MB</span>
+                <a class="button button--gold button--wide" data-download href="https://github.com/AyushBhagat151105/CineBox/releases/download/v2.7.0/CineBox-v2.7.0.apk">Download the APK</a>
                 <div class="code-block">
-                  <code data-adb>adb install CineBox-v2.3.1.apk</code>
+                  <code data-adb>adb install CineBox-v2.7.0.apk</code>
                   <button class="copy-btn" type="button" data-copy>Copy</button>
                 </div>
                 <p class="install__note">SHA-256 checked. No Play Store. No telemetry.</p>
-                <div class="desktop-links" data-desktop hidden><strong>Desktop preview · 64-bit · Requires VLC</strong></div>
+                <div class="desktop-links" data-desktop hidden><strong>Desktop (Beta) · 64-bit · Requires VLC</strong></div>
               </aside>
             </div>
           </div>
@@ -547,7 +556,7 @@
             <div class="faq__answers">
               <div class="faq__panel is-active" data-faq-panel="0">
                 <h3>Use Downloader or ADB with the universal APK.</h3>
-                <p>CineBox ships one APK with 32-bit and 64-bit binaries. Install Downloader on the Fire TV, enter the latest release URL, and open the APK. ADB works too: <code>adb install CineBox-v2.3.1.apk</code>.</p>
+                <p>CineBox ships one APK with 32-bit and 64-bit binaries. Install Downloader on the Fire TV, enter the latest release URL, and open the APK. ADB works too: <code>adb install CineBox-v2.7.0.apk</code>.</p>
               </div>
               <div class="faq__panel" data-faq-panel="1">
                 <h3>Yes, through the built-in Media3 + FFmpeg player.</h3>
@@ -558,7 +567,7 @@
                 <p>On launch or from Settings, CineBox checks the latest release, downloads the APK, verifies its size and SHA-256, and opens the Android package installer.</p>
               </div>
               <div class="faq__panel" data-faq-panel="3">
-                <h3>Yes. MIT and Apache 2.0. No account.</h3>
+                <h3>Yes. GPL-3.0-only. No account.</h3>
                 <p>No paid tiers, no mandatory account, no telemetry, no analytics. The code is public on GitHub.</p>
               </div>
               <div class="faq__panel" data-faq-panel="4">
@@ -589,7 +598,7 @@
           <div class="footer__cols">
             <div>
               <h4>Product</h4>
-              <a data-download href="https://github.com/AyushBhagat151105/CineBox/releases/download/v2.3.1/CineBox-v2.3.1.apk">Download APK</a>
+              <a data-download href="https://github.com/AyushBhagat151105/CineBox/releases/download/v2.7.0/CineBox-v2.7.0.apk">Download APK</a>
               <a href="https://github.com/AyushBhagat151105/CineBox/releases" target="_blank" rel="noopener noreferrer">Releases</a>
               <a href="https://github.com/AyushBhagat151105/CineBox" target="_blank" rel="noopener noreferrer">Source</a>
             </div>
@@ -623,7 +632,7 @@
               <li>“Shibuya At Night” by César García Pont, CC BY 3.0, via Wikimedia Commons.</li>
             </ul>
           </details>
-          <p class="footer__copy">© 2026 CineBox. Dual licensed under Apache 2.0 and MIT.</p>
+          <p class="footer__copy">© 2026 CineBox. Licensed under GPL-3.0-only.</p>
         </div>
       </div>
     </footer>
