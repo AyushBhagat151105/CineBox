@@ -10,7 +10,7 @@
     },
     "apps/desktop": {
       "name": "@cinebox/desktop",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "devDependencies": {
         "@cinebox/core": "workspace:*",
         "@types/bun": "^1.4.4",
@@ -19,7 +19,6 @@
         "electron": "45.8.2",
         "electron-builder": "26.18.0",
         "esbuild": "0.28.2",
-        "hls.js": "1.7.5",
         "react": "19.3.0",
         "react-dom": "19.3.0",
         "typescript": "~6.0.3",
@@ -1271,8 +1270,6 @@
     "hermes-estree": ["hermes-estree@0.25.1", "", {}, "sha512-0wUoCcLp+5Ev5pDW2OriHC2MJCbwLwuRx+gAqMTOkGKJJiBCLjtrvy4PWUGn6MIVefecRpzoOZ/UV6iGdOr+Cw=="],
 
     "hermes-parser": ["hermes-parser@0.25.1", "", { "dependencies": { "hermes-estree": "0.25.1" } }, "sha512-6pEjquH3rqaI6cYAXYPcz9MS4rY6R4ngRgrgfDshRptUZIc3lw0MCIJIGDj9++mfySOuPTHB4nrSW99BCvOPIA=="],
-
-    "hls.js": ["hls.js@1.7.5", "", {}, "sha512-QeE7+eC4fQ5LoeUbfg86tf6M5Nr9LMPMtRCRN42SsKM7AAKGjNULFFlWfKlNZDtBbFBmwQ8VM/pKIcx7TvNE5g=="],
 
     "hosted-git-info": ["hosted-git-info@4.1.0", "", { "dependencies": { "lru-cache": "^6.0.0" } }, "sha512-kyCuEOWjJqZuDbRHzL8V93NzQhwIB71oFWSyzVo+KPZI+pnQPPxucdkrOZvkLRnrf5URsQM+IJ09Dw29cRALIA=="],
 

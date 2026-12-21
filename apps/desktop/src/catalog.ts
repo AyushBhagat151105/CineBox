@@ -1,8 +1,12 @@
-import type { CatalogItem, ProviderId } from '@cinebox/core/types';
+import { buildAnimeSeasons, getAnimeArcsEntry } from '@cinebox/core/anime';
+import type { CatalogItem, MediaDetails, ProviderId, Season } from '@cinebox/core/types';
 
-export type Category = 'all' | 'movies' | 'series' | 'anime';
-export type Card = Pick<CatalogItem, 'title' | 'posterUrl' | 'backdropUrl' | 'year' | 'mediaType' | 'description'> & { key: string };
-export type Source = { key: string; title: string; url: string; hls?: boolean; subtitles?: { name: string; url: string }[] };
+export type Category = 'all' | 'movies' | 'series' | 'anime' | '4k' | 'bollywood' | 'gujarati' | 'sagas';
+export type Card = Pick<CatalogItem, 'title' | 'posterUrl' | 'backdropUrl' | 'year' | 'mediaType' | 'description' | 'rating' | 'fallbackPosterUrl'> & { key: string };
+export type Source = { key: string; title: string };
+export type Saved = { season: number; episode: number; seconds: number; duration: number };
+export type Recent = Card & Saved & { local?: boolean };
+export type Home = { slides: { eyebrow: string; item: Card }[]; rows: { title: string; items: Card[] }[] };
 
 export function targets(item: Pick<CatalogItem, 'id' | 'providerIds'>) {
   const ids = { [item.id.provider]: item.id.value, ...item.providerIds };
@@ -14,8 +18,7 @@ export function episodeNumber(value: number) {
   return value;
 }
 
-import { buildAnimeSeasons, getAnimeArcsEntry } from '@cinebox/core/anime';
-import type { MediaDetails, Season } from '@cinebox/core/types';
+
 
 export function detailTarget(item: Pick<CatalogItem, 'id' | 'providerIds'>) {
   const value = item.providerIds?.zorotv;

@@ -1,8 +1,8 @@
 import { app, BrowserWindow, dialog, ipcMain, net, protocol, session } from 'electron';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { library, keyFor } from './library';
-import { localVideo } from './media';
+import { library } from './library';
+import { NativePlayer } from './native';
 
 const home = 'cinebox://app/index.html';
 protocol.registerSchemesAsPrivileged([{
@@ -20,13 +20,12 @@ app.whenReady().then(async () => {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', event => event.preventDefault());
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-  const catalog = library();
-  let file = '';
+  const player = new NativePlayer();
+  app.on('before-quit', () => player.stop());
+  const catalog = library(player);
   protocol.handle('cinebox', async request => {
     const { hostname, pathname } = new URL(request.url);
     if (hostname !== 'app') return new Response(null, { status: 403 });
-    if (pathname === '/stream') return catalog.stream(request);
-    if (pathname === '/video' && file) return localVideo(file, request);
     if (!/^\/(index\.html|assets\/[\w.-]+)$/.test(pathname)) return new Response(null, { status: 404 });
     return net.fetch(pathToFileURL(join(__dirname, pathname)).href);
   });
@@ -36,6 +35,13 @@ app.whenReady().then(async () => {
       return fn(...args as Args);
     });
   }
+  handle('status', () => player.state);
+  handle('control', player.control.bind(player));
+  handle('home', catalog.home);
+  handle('film', catalog.film);
+  handle('sagas', catalog.sagas);
+  handle('position', catalog.position);
+  handle('reopen', catalog.reopen);
   handle('recent', catalog.recent);
   handle('browse', catalog.browse);
   handle('details', catalog.details);
@@ -43,11 +49,10 @@ app.whenReady().then(async () => {
   handle('play', catalog.play);
   handle('open', async () => {
     const result = await dialog.showOpenDialog(win, {
-      properties: ['openFile'], filters: [{ name: 'Video', extensions: ['mp4', 'webm', 'm4v'] }],
+      properties: ['openFile'], filters: [{ name: 'Video', extensions: ['mp4', 'webm', 'm4v', 'mkv', 'avi', 'mov', 'ts'] }],
     });
     if (result.canceled) return null;
-    file = result.filePaths[0];
-    return { key: keyFor(file), title: basename(file), url: 'cinebox://app/video?v=' + Date.now() };
+    return catalog.open(result.filePaths[0]);
   });
   await win.loadURL(home);
 });

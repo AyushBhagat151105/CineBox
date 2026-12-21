@@ -1,83 +1,46 @@
-import { useEffect, useRef, useState } from 'react';
-import { timelineTargetMs } from '@cinebox/core/utils/timeline';
+import { useEffect, useState } from 'react';
+import { formatClockTime } from '@cinebox/core/utils/media';
 import type { Source } from './catalog';
+import type { PlayerState } from './native';
 
-export function progress(key: string) {
-  return Number(localStorage.getItem('position:' + key)) || 0;
-}
-
+const api = window.cinebox;
 export function Player({ source, close }: { source: Source; close: () => void }) {
-  const ref = useRef<HTMLVideoElement>(null);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const [status, setStatus] = useState<PlayerState>({ state: 'opening', seconds: 0, duration: 0 });
+  const [seek, setSeek] = useState<number>();
+  const [error, setError] = useState('');
   useEffect(() => {
-    const video = ref.current!;
-    let disposed = false;
-    let destroy: (() => void) | undefined;
-    const fail = () => { if (!disposed) setFailed(true); };
-    const save = () => {
-      if (video.currentTime > 0 && Number.isFinite(video.duration)) {
-        localStorage.setItem('position:' + source.key, String(video.ended ? 0 : video.currentTime));
-      }
-    };
-    video.onloadedmetadata = () => {
-      const seconds = progress(source.key);
-      if (seconds && seconds < video.duration - 1) video.currentTime = seconds;
-    };
-    video.onerror = fail;
-    video.onpause = video.onended = save;
-    if (source.hls && !video.canPlayType('application/vnd.apple.mpegurl')) {
-      import('hls.js').then(({ default: Hls }) => {
-        if (disposed) return;
-        const hls = new Hls({ maxBufferLength: 20, maxMaxBufferLength: 40 });
-        destroy = () => hls.destroy();
-        hls.on(Hls.Events.ERROR, (_, error) => { if (error.fatal) fail(); });
-        hls.loadSource(source.url);
-        hls.attachMedia(video);
-      }).catch(fail);
-    } else video.src = source.url;
-    const timer = window.setInterval(save, 5000);
-    let repeat = 0;
-    function keydown(event: KeyboardEvent) {
-      if (event.target instanceof HTMLButtonElement || event.altKey || event.ctrlKey || event.metaKey) return;
-      if (!event.repeat) repeat = 0;
-      switch (event.key.toLowerCase()) {
-        case 'escape': if (!document.fullscreenElement) close(); break;
-        case ' ': if (video.paused) void video.play().catch(fail); else video.pause(); break;
-        case 'arrowleft': case 'arrowright':
-          if (Number.isFinite(video.duration)) video.currentTime = timelineTargetMs(
-            video.currentTime * 1000, video.duration * 1000, event.key === 'ArrowLeft' ? -1 : 1, repeat++
-          ) / 1000;
-          break;
-        case 'f': if (document.fullscreenElement) void document.exitFullscreen(); else void video.requestFullscreen(); break;
-        case 'm': video.muted = !video.muted; break;
-        default: return;
-      }
-      event.preventDefault();
-    }
-    window.addEventListener('keydown', keydown);
-    window.addEventListener('beforeunload', save);
-    return () => {
-      disposed = true;
-      save();
-      clearInterval(timer);
-      window.removeEventListener('keydown', keydown);
-      window.removeEventListener('beforeunload', save);
-      video.onpause = video.onended = video.onerror = video.onloadedmetadata = null;
-      destroy?.();
-      video.removeAttribute('src');
-      video.load();
-    };
-  }, [source, attempt, close]);
-  return <main className="player">
-    <header><button onClick={close}>‹ Back</button><strong>{source.title}</strong></header>
-    <video controls autoPlay ref={ref} crossOrigin={source.subtitles?.length ? 'anonymous' : undefined}>
-      {source.subtitles?.map(track => <track key={track.url} kind="subtitles" src={track.url} label={track.name} />)}
-    </video>
-    {failed && <div className="failure" role="alert">
-      <h2>Playback interrupted</h2><p>Check the connection or choose another source. Some codecs are unsupported.</p>
-      <button onClick={() => { setFailed(false); setAttempt(n => n + 1); }}>Retry</button>
-      <button onClick={close}>Go back</button>
-    </div>}
+    let active = true;
+    const timer = setInterval(async () => {
+      const next = await api.status();
+      if (!active) return;
+      if (next.state === 'closed') close();
+      else setStatus(next);
+    }, 450);
+    return () => { active = false; clearInterval(timer); };
+  }, [close]);
+  async function stop() {
+    await api.control('stop');
+    close();
+  }
+  const ready = status.state === 'playing' || status.state === 'paused';
+  return <main className="transport">
+    <div>
+      <small>Native playback · VLC</small>
+      <h1>{source.title}</h1>
+      {status.state === 'failed' ? <p role="alert">VLC could not play this video. Check the file or try another source.</p> :
+        <p>{ready ? 'Use the VLC window for video, audio tracks and subtitles.' : 'Opening VLC…'}</p>}
+      {ready && <>
+        <input type="range" aria-label="Playback position" min={0} max={status.duration} disabled={!status.duration}
+          value={seek ?? status.seconds} onChange={e => setSeek(+e.target.value)}
+          onPointerUp={e => { void api.control('seek', +e.currentTarget.value).catch(() => setError('Seek failed.')); setSeek(undefined); }}
+          onKeyUp={e => { void api.control('seek', +e.currentTarget.value).catch(() => setError('Seek failed.')); setSeek(undefined); }} />
+        <p>{formatClockTime(seek ?? status.seconds)} / {formatClockTime(status.duration)}</p>
+        <button className="primary" onClick={() => api.control('pause').catch(() => setError('VLC is unavailable.'))}>
+          {status.state === 'paused' ? 'Resume' : 'Pause'}
+        </button>
+      </>}
+      <button data-stop onClick={stop}>{ready ? 'Stop and return' : 'Back'}</button>
+      {error && <p role="alert">{error}</p>}
+    </div>
   </main>;
 }

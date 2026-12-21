@@ -1,92 +1,151 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { app, net } from 'electron';
+import { basename, join } from 'node:path';
+import { app } from 'electron';
 import { aggregator } from '@cinebox/core/providers';
-import type { CatalogItem, Release, PlaybackSource } from '@cinebox/core/types';
-import { isHlsStream } from '@cinebox/core/utils/media';
-import { episodeNumber, targets, type Category, type Card, type Source } from './catalog';
+import { bundledAnime } from '@cinebox/core/anime';
+import { buildHomeSpotlightDeck, fetchFreshHomeFeedsFromNetwork, type HomeCuratedFeeds } from '@cinebox/core/home';
+import { sagas, resolveCollectionPlayability, selectSagaMatches } from '@cinebox/core/collections';
+import type { CatalogItem, Release } from '@cinebox/core/types';
+import { animeFallback, detailTarget, episodeNumber, targets, type Category, type Card, type Home, type Saved } from './catalog';
+import { historyKey, NativePlayer, type Position } from './native';
 
-export function keyFor(value: string) {
-  return createHash('sha256').update(value).digest('hex');
-}
-
+const labels: Record<keyof HomeCuratedFeeds, string> = {
+  trendingMovies: 'Trending cinema', popularSeries: 'Binge-worthy series', latestReleases: 'Latest releases',
+  topRatedImdb: 'Top rated on IMDb', fourKUhd: '4K Ultra HD', animeTrending: 'Trending anime',
+  actionThrillers: 'Action & thrillers', sciFiPicks: 'Sci-fi picks', bollywoodHindi: 'Bollywood & Hindi',
+  gujaratiMovies: 'Gujarati cinema',
+};
+const keyFor = (value: string) => createHash('sha256').update(value).digest('hex');
 function card(item: CatalogItem): Card {
-  const { title, posterUrl, backdropUrl, year, mediaType, description } = item;
-  return { key: keyFor(item.id.provider + ':' + item.id.value), title, posterUrl, backdropUrl, year, mediaType, description };
+  const { title, posterUrl, fallbackPosterUrl, backdropUrl, year, mediaType, description, rating } = item;
+  return { key: keyFor(item.id.provider + ':' + item.id.value), title, posterUrl, fallbackPosterUrl, backdropUrl, year, mediaType, description, rating };
 }
 
-export function library() {
-  const path = join(app.getPath('userData'), 'recent.json');
-  let recent: CatalogItem[] = [];
+type Entry = Saved & { item?: CatalogItem; file?: string; key: string; title: string };
+type History = { recent: Entry[]; positions: Record<string, Position> };
+
+export function library(player: NativePlayer) {
+  const path = join(app.getPath('userData'), 'timeline.json');
+  const history: History = { recent: [], positions: {} };
   try {
     const data = JSON.parse(readFileSync(path, 'utf8'));
-    if (Array.isArray(data)) recent = data.filter(item => item?.id?.value && item.title).slice(0, 30);
+    if (Array.isArray(data.recent) && data.positions) Object.assign(history, data);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('Could not read recent titles');
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('Could not read timeline');
   }
-  const catalog = new Map(recent.map(item => [card(item).key, item]));
-  const choices = new Map<string, { item: CatalogItem; release: Release }>();
-  let current: PlaybackSource | undefined;
+  const catalog = new Map<string, CatalogItem>();
+  function remember(item: CatalogItem) {
+    const result = card(item);
+    catalog.set(result.key, item);
+    return result;
+  }
+  for (const entry of history.recent) if (entry.item) remember(entry.item);
+  const choices = new Map<string, { item: CatalogItem; release: Release; season: number; episode: number }>();
   function lookup(key: string) {
     const item = catalog.get(key);
     if (!item) throw Error('Unknown title');
     return item;
   }
+  function save(entry: Entry, point: Position) {
+    const key = historyKey(entry.key, entry.season, entry.episode);
+    history.positions[key] = point;
+    history.recent = history.recent.filter(row => row.key !== entry.key);
+    if (point.seconds) history.recent.unshift({ ...entry, ...point });
+    history.recent.length = Math.min(30, history.recent.length);
+    writeFileSync(path + '.tmp', JSON.stringify(history), { mode: 0o600 });
+    renameSync(path + '.tmp', path);
+  }
+  async function open(file: string) {
+    const key = keyFor(file);
+    const title = basename(file);
+    const start = history.positions[historyKey(key, 0, 0)]?.seconds ?? 0;
+    await player.start({ url: file }, start, point => save({ key, title, file, season: 0, episode: 0, ...point }, point));
+    return { title, key };
+  }
+  function present(feeds: HomeCuratedFeeds): Home {
+    return {
+      slides: buildHomeSpotlightDeck(feeds).map(({ eyebrow, item }) => ({ eyebrow, item: remember(item) })),
+      rows: (Object.keys(labels) as (keyof HomeCuratedFeeds)[]).map(key => ({
+        title: labels[key], items: feeds[key].map(remember),
+      })).filter(row => row.items.length),
+    };
+  }
+  let home: Promise<Home> | undefined;
   return {
-    recent: () => recent.map(card),
+    open,
+    reopen(key: string) {
+      const file = history.recent.find(entry => entry.key === key)?.file;
+      if (!file) throw Error('File no longer in history');
+      return open(file);
+    },
+    recent: () => history.recent.map(({ item, key, title, seconds, duration, season, episode }) => ({
+      ...(item ? card(item) : { key, title, mediaType: 'movie' as const, local: true }), seconds, duration, season, episode,
+    })),
+    position: (key: string, season: number, episode: number) =>
+      history.positions[historyKey(key, episodeNumber(season), episodeNumber(episode))],
+    home(refresh: boolean) {
+      if (!home || refresh) home = fetchFreshHomeFeedsFromNetwork().then(present);
+      return home;
+    },
+    sagas: () => sagas,
+    async film(imdbId: string) {
+      const film = sagas.flatMap(saga => saga.items).find(row => row.imdbId === imdbId);
+      if (!film) throw Error('Unknown film');
+      const matches = await resolveCollectionPlayability([film]);
+      const ranked = matches[imdbId] ?? [];
+      const results = ranked.length ? ranked : selectSagaMatches(film, await aggregator.searchAll(film.title));
+      return results.map(match => remember({
+        ...film, ...match, title: film.title, posterUrl: film.posterUrl, availableProviders: [match.id.provider],
+      }));
+    },
     async browse(category: Category, query: string) {
-      if (!['all', 'movies', 'series', 'anime'].includes(category) || typeof query !== 'string' || query.length > 150) {
+      if (category === 'sagas' || !['all', 'movies', 'series', 'anime', '4k', 'bollywood', 'gujarati'].includes(category) || typeof query !== 'string' || query.length > 150) {
         throw Error('Invalid search');
       }
-      const items = query.trim() ? await aggregator.searchAll(query.trim()) : await aggregator.browseCategory(category);
-      return items.slice(0, 60).map(item => {
-        const result = card(item);
-        catalog.set(result.key, item);
-        return result;
-      });
+      const q = query.trim();
+      if (category === 'anime') {
+        const provider = aggregator.getProvider('zorotv')!;
+        const remote = await (q ? provider.search(q) : provider.browse!()).catch(() => []);
+        const local = bundledAnime().filter(item => item.title.toLowerCase().includes(q.toLowerCase()));
+        const ids = new Set(remote.map(item => item.id.value));
+        return [...remote, ...local.filter(item => !ids.has(item.id.value))].map(remember);
+      }
+      const items = q ? await aggregator.searchAll(q) : await aggregator.browseCategory(category);
+      return items.slice(0, 60).map(remember);
     },
     async details(key: string) {
-      const { id } = lookup(key);
-      return aggregator.getProvider(id.provider)!.details(id.value);
+      const id = detailTarget(lookup(key));
+      const fallback = id.provider === 'zorotv' ? animeFallback(id.value) : undefined;
+      const details = await aggregator.getProvider(id.provider)!.details(id.value).catch(error => {
+        if (fallback) return fallback;
+        throw error;
+      });
+      return !details.seasons?.length && fallback ? { ...details, seasons: fallback.seasons } : details;
     },
     async releases(key: string, season: number, episode: number) {
       const item = lookup(key);
       const rows = await aggregator.getAllReleases(targets(item), episodeNumber(season), episodeNumber(episode));
       return rows.slice(0, 60).map(release => {
         const id = randomUUID();
-        choices.set(id, { item, release });
+        choices.set(id, { item, release, season, episode });
         if (choices.size > 300) choices.delete(choices.keys().next().value!);
-        const label = [release.quality, release.audioLanguage, release.size, release.releaseName || release.filename]
-          .filter(Boolean).join(' · ');
-        return { id, label };
+        return { id, label: [release.quality, release.audioLanguage, release.size, release.releaseName || release.filename]
+          .filter(Boolean).join(' · ') };
       });
     },
-    async play(id: string): Promise<Source> {
+    async play(id: string, legacyPosition: number) {
       const choice = choices.get(id);
       if (!choice) throw Error('Reload sources');
-      const { item, release } = choice;
+      const { item, release, season, episode } = choice;
       const source = await aggregator.resolveWithFallback([release]);
       if (!/^https?:$/.test(new URL(source.url).protocol)) throw Error('Unsupported stream protocol');
       const key = card(item).key;
-      recent = [item, ...recent.filter(row => card(row).key !== key)].slice(0, 30);
-      writeFileSync(path + '.tmp', JSON.stringify(recent), { mode: 0o600 });
-      renameSync(path + '.tmp', path);
-      current = source;
-      const hls = release.streamType === 'hls' || isHlsStream(source.url);
-      return {
-        key, title: item.title, hls,
-        url: hls ? source.url : 'cinebox://app/stream?v=' + randomUUID(),
-        subtitles: source.subtitles?.filter(track => track.url && /^https:\/\//.test(track.url))
-          .map(track => ({ name: track.name, url: track.url! })),
-      };
-    },
-    async stream(request: Request) {
-      if (!current) return new Response(null, { status: 404 });
-      const headers = new Headers(current.headers);
-      const range = request.headers.get('range');
-      if (range) headers.set('range', range);
-      return net.fetch(current.url, { headers, signal: request.signal, credentials: 'omit' });
+      const title = item.title;
+      const start = history.positions[historyKey(key, season, episode)]?.seconds ??
+        (Number.isFinite(legacyPosition) && legacyPosition >= 0 ? legacyPosition : 0);
+      await player.start(source, start, point => save({ key, title, item, season, episode, ...point }, point));
+      return { key, title: title + (episode ? ` · S${season} E${episode}` : '') };
     },
   };
 }
