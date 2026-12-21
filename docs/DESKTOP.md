@@ -4,23 +4,24 @@ The desktop branch is `codex/desktop`. Phase 1 landed on local `main` at `1ccf77
 
 ## Run from the repository root
 
-Use Bun 1.4.0 and Node 26.12.1. The first Electron launch downloads the binary pinned by the desktop manifest.
+Use Bun 1.4.0 and Node 26.12.1. Install VLC 3 with its HTTP interface. Linux requires the vlc command on PATH. Windows checks the standard VideoLAN folders in Program Files and then PATH. The first Electron launch downloads the binary pinned by the desktop manifest.
 
 ```sh
 bun install --frozen-lockfile
 bun run dev:desktop
 ```
 
-The desktop command builds the app and launches Electron. Restart after code changes. Search the catalog or choose a category, then open a title and select a release. For series, choose season and episode first. Open file plays local MP4, M4V and WebM files. Reopen the same file to resume. Online titles with saved progress appear under Continue watching.
+Restart the desktop command after changing code. Home uses the mobile spotlight and ten curated feeds. Sagas supports release order and chronological order. Series displays seasons and available episodes from the release list. Choose an episode to play it or expand Sources to pick a specific release. Anime groups episodes by arc when the dataset has that title. The second Naruto arc starts at episode 68. Hide filler preserves absolute numbering.
 
-Space toggles play, Left and Right seek, F toggles fullscreen, M toggles mute and Escape returns from playback. Native controls expose volume and available WebVTT tracks. Progress and the last 30 resolved catalog items stay in the local Electron profile. There is no account sync or automatic desktop updater.
+CineBox launches VLC in a separate native window. Use VLC for fullscreen, audio tracks and subtitles. The desktop window offers pause, seek and stop. Open file also supports local videos. Continue watching shows elapsed time and duration for up to 30 recent items. Local files reopen directly. For online titles, open the card and select Resume. Playback data stays in the Electron profile. There is no account sync or automatic desktop updater.
 
 ## Code ownership
 
 - `packages/core` contains the four existing providers, catalog and media types, anime data, parsers and portable playback utilities. Update the anime dataset with `bun run --cwd packages/core scripts/update-anime-arcs.mjs`. The Android player, downloads, state and APK updater stay in `apps/mobile`.
 - `apps/desktop/src/main.ts` serves packaged files through the cinebox scheme and validates IPC senders. The native picker grants access to one file. The sandboxed renderer cannot pass an arbitrary disk path or provider URL to the main process.
-- `library.ts` owns provider lookup and resolution. Source IDs are session-local. Direct streams use the main process with range requests. HLS uses hls.js in the renderer and requires compatible browser access. Some servers require headers or CORS behavior that the renderer cannot provide.
-- `Player.tsx` owns embedded video, saved positions and shortcuts. The first release uses Electron codecs. MKV, surround output, advanced audio track selection and broad codec support remain unverified. Do not promise Android Media3 parity.
+- `library.ts` owns provider lookup, session-local source IDs and atomic timeline.json writes. Each title, season and episode has its own saved position. The file includes local paths and watch history. Never attach a real profile to a bug report.
+- `catalog.ts` groups available releases and selects the anime provider when search merges multiple providers. `Details.tsx` requests anime sources only when selected. Compare with `apps/mobile/app/details.tsx` when changing the guide. Home and saga data live in `packages/core/src/services`.
+- `native.ts` launches VLC with a per-session password on loopback and reads playback status every half second. `Player.tsx` displays that state. No video element or embedded web player is used. Provider support depends on VLC handling the supplied stream, headers and subtitles.
 - `apps/site` selects published desktop prereleases independently from the Android latest-release API.
 
 ## Build and verify
@@ -38,7 +39,7 @@ node ../../node_modules/electron/install.js
 bunx electron --ozone-platform=headless --disable-gpu tests/playback.cjs ../site/public/assets/countdown-leader-technicolor-corporation.mp4
 ```
 
-The fixture is a public-domain countdown leader already credited in the site assets. The smoke harness uses a temporary profile and replaces the native picker. Repeat with `CINEBOX_ASAR=release/linux-unpacked/resources/app.asar` to exercise the packaged application code.
+The fixture is a public-domain countdown leader already credited in the site assets. The smoke harness uses a temporary profile, fixture season data and a stub file picker. It runs real VLC with dummy audio and video outputs. It tests selecting season 2 episode 68, playback, seek, pause, stop, the progress bar and reopening the file. Repeat with `CINEBOX_ASAR=release/linux-unpacked/resources/app.asar` to exercise the packaged application code.
 
 For Linux use a host with rpm, libcrypt.so.1 and the Electron runtime dependencies. Fedora 44 may need libxcrypt-compat. On Windows use the NSIS command. Run these from `apps/desktop` after building.
 
@@ -62,14 +63,14 @@ Before publishing, test clean install, upgrade, saved progress, uninstall, short
 
 ## Handoff on 2026-12-21
 
-The working branch is `codex/desktop`. Local main contains the Phase 1 migration. Desktop work has separate commits for the player, shared core, browsing and resume, packaging, website links, and smoke tests. Neither branch has been pushed. Do not assume the remote repository contains these changes.
+Local main contains Phase 1. Continue desktop work on `codex/desktop`. No branch or installer has been published. Version 0.2.0 replaces the original 0.1.0 browser player. Install VLC separately for Windows and AppImage. DEB and RPM declare VLC as a dependency.
 
-Verified on Fedora x86_64 with sequential, CPU-limited jobs.
+### Live catalog checks
 
-- Frozen install, all four typechecks, desktop and website production builds, and a local Vite preview passed. Bun reported 138 passed, 1 skipped, 0 failed. Phone updater checks separately reported 5 passed, 1 skipped.
-- Android Metro development export passed with one worker and bytecode disabled. The earlier debug APK predates the core extraction. No Gradle release build was attempted in this phase.
-- Mobile lint still fails with 54 existing errors and 15 warnings. Comparing normalized diagnostics found no new issues. Two old warnings left mobile scope when code moved. Expo lint does not cover the new desktop and core packages.
-- Shared provider search returned three matching titles for Nosferatu. Another query returned nine results with no exact title match. Provider availability and relevance vary. End-to-end playback from a live provider remains unverified.
-- The packaged Linux and Windows app archives both passed the Linux Electron smoke harness using mocked episode data and a real MP4. It tested episode selection, play, pause, seek, back and resume. Local WebM playback also passed. The headless host did not provide audio output. Running a Windows archive under Linux Electron does not verify the Windows installer or native Windows runtime.
-- Generated four unsigned 0.1.0 preview artifacts under apps/desktop/release. Verified all four SHA-256 entries, NSIS archive integrity, RPM digests and metadata, DEB contents and the AppImage application archive against the tested Linux archive. Windows packaging used Wine on Fedora. Two Wine setup processes stalled and were stopped before the packager completed. Prefer Windows CI for release candidates.
-- The GitHub workflow has not been run. Native installation, upgrade, removal, signing, device checks and public distribution remain outstanding. Keep downloads hidden until a complete preview is reviewed. Avoid running multiple builds together on the original workstation.
+On Fedora, the headless Electron run loaded ten home shelves and 40 sagas. Open Marvel Cinematic Universe and select Iron Man to check the release list. Open Pride and Prejudice from the series shelf and expand Episode 1 to check 1080p and 720p options. Results change with provider availability.
+
+In Anime, open Naruto. Check four illustrated arcs and 67 episodes in the first arc. Expand Sources on episodes 1 and 68 in their respective arcs. Both returned Japanese subbed and English dubbed options. One earlier lookup returned no results. The app retries an empty anime lookup once and offers manual retry. Listing sources does not verify playback from a live provider.
+
+### Release gates
+
+Run the checks above serially. The original workstation experienced memory pressure when Metro and Gradle ran together. Use one Metro worker and avoid local Gradle release builds. Verify Windows installation on a Windows runner. The Linux Electron smoke test against a Windows archive cannot verify native Windows behavior. Keep previews unsigned and unpublished until the signing and distribution checks above are complete.

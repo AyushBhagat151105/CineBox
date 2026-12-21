@@ -1,6 +1,6 @@
 // Run with Electron and a short video fixture. No remote provider or user library is required.
 const { app, ipcMain, dialog } = require('electron');
-const { mkdtempSync } = require('node:fs');
+const { mkdtempSync, readFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
 
@@ -14,7 +14,13 @@ app.on('browser-window-created', (_, window) => {
     ipcMain.handle('home', () => ({ slides: [], rows: [{ title: 'Series', items: [{ key: 'show', title: 'Test series' }] }] }));
     ipcMain.handle('details', () => ({
       positions: { '2:68': { seconds: 45, duration: 100 } },
-      seasons: [1, 2].map(number => ({ number, episodes: [{ season: number, number: number === 1 ? 1 : 68 }] })),
+      anime: true,
+      seasons: [
+        { number: 1, label: 'First arc', posterUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', episodes: [
+          { season: 1, number: 1 }, { season: 1, number: 2, fillerType: 'filler' },
+        ] },
+        { number: 2, label: 'Second arc', episodes: [{ season: 2, number: 68 }] },
+      ],
     }));
     ipcMain.handle('releases', (_, key, season, episode) => [{ id: 'fixture', label: [key, season, episode].join('/') }]);
   });
@@ -34,7 +40,11 @@ app.on('browser-window-created', (_, window) => {
           }
           const find = selector => wait(() => document.querySelector(selector), selector);
           (await find('section .poster')).click();
-          (await find('.tabs button:nth-child(2)')).click();
+          const arc = await find('.arcs button:nth-child(2)');
+          if (arc.innerText !== 'Second arc') throw Error('Missing arc label');
+          (await find('.guide-head button')).click();
+          await wait(() => document.querySelectorAll('.episode').length === 1, 'hiding filler');
+          arc.click();
           (await find('.episode progress')).closest('article').querySelector('.options').click();
           if ((await find('.source')).innerText.indexOf('show/2/68') < 0) throw Error('Wrong episode');
           (await find('.back')).click();
@@ -59,6 +69,9 @@ app.on('browser-window-created', (_, window) => {
           return saved;
         })()
       `, true);
+      const timeline = JSON.parse(readFileSync(join(app.getPath('userData'), 'timeline.json'), 'utf8'));
+      const [entry] = timeline.recent;
+      if (timeline.positions[entry.key + ':0:0'].seconds < result - 1) throw Error('Timeline was not persisted');
       console.log('Episode selection, native playback, seek, pause and resume passed', result);
       app.quit();
     } catch (error) {

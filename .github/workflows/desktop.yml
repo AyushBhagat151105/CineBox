@@ -38,7 +38,9 @@ jobs:
         shell: bash
         run: |
           node ../../node_modules/electron/install.js
-          bunx electron --ozone-platform=headless --disable-gpu tests/playback.cjs ../site/public/assets/countdown-leader-technicolor-corporation.mp4
+          ELECTRON_FLAGS="--disable-gpu"
+          if [ "$RUNNER_OS" = "Linux" ]; then ELECTRON_FLAGS="--ozone-platform=headless --disable-gpu"; fi
+          bunx electron $ELECTRON_FLAGS tests/playback.cjs ../site/public/assets/countdown-leader-technicolor-corporation.mp4
       - name: Build Linux packages
         if: runner.os == 'Linux'
         working-directory: apps/desktop
@@ -68,7 +70,9 @@ jobs:
         run: |
           export CINEBOX_ASAR=$(echo release/*-unpacked/resources/app.asar)
           test -f "$CINEBOX_ASAR"
-          bunx electron --ozone-platform=headless --disable-gpu tests/playback.cjs ../site/public/assets/countdown-leader-technicolor-corporation.mp4
+          ELECTRON_FLAGS="--disable-gpu"
+          if [ "$RUNNER_OS" = "Linux" ]; then ELECTRON_FLAGS="--ozone-platform=headless --disable-gpu"; fi
+          bunx electron $ELECTRON_FLAGS tests/playback.cjs ../site/public/assets/countdown-leader-technicolor-corporation.mp4
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ runner.os }}
