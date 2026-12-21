@@ -1,8 +1,9 @@
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, session } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, net, protocol, session, shell } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { library } from './library';
 import { NativePlayer } from './native';
+import { createUpdater } from './updater';
 
 const home = 'cinebox://app/index.html';
 protocol.registerSchemesAsPrivileged([{
@@ -24,6 +25,15 @@ app.whenReady().then(async () => {
   const player = new NativePlayer();
   app.on('before-quit', () => player.stop());
   const catalog = library(player);
+  const updater = createUpdater({
+    version: app.getVersion(),
+    downloadsDir: app.getPath('downloads'),
+    openPath: filePath => shell.openPath(filePath),
+    showItemInFolder: filePath => shell.showItemInFolder(filePath),
+    relaunch: execPath => app.relaunch({ execPath }),
+    quit: () => app.quit(),
+    exit: code => app.exit(code),
+  });
   protocol.handle('cinebox', async request => {
     const { hostname, pathname } = new URL(request.url);
     if (hostname !== 'app') return new Response(null, { status: 403 });
@@ -38,6 +48,9 @@ app.whenReady().then(async () => {
   }
   handle('status', () => player.state);
   handle('control', player.control.bind(player));
+  handle('update-status', updater.state);
+  handle('update-check', updater.check);
+  handle('update-install', updater.downloadAndInstall);
   handle('home', catalog.home);
   handle('film', catalog.film);
   handle('sagas', catalog.sagas);

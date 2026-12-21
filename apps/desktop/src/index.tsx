@@ -6,6 +6,7 @@ import { getOrderedCollectionItems } from '@cinebox/core/utils/collections';
 import { formatClockTime } from '@cinebox/core/utils/media';
 import { type Card, type Category, type Home, type Recent, type Source } from './catalog';
 import { Player } from './Player';
+import type { UpdateStatus } from './updater';
 import './style.css';
 
 const api = window.cinebox;
@@ -100,9 +101,29 @@ function App() {
   const [status, setStatus] = useState('');
   const [retry, setRetry] = useState(0);
   const [fileError, setFileError] = useState('');
+  const [update, setUpdate] = useState<UpdateStatus>({ state: 'idle' });
+  const [hideUpdate, setHideUpdate] = useState(false);
   const close = useCallback(() => play(undefined), []);
   const scroll = useRef(0);
   const front = category === 'all' && !search;
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void api.checkUpdate().then(setUpdate).catch(() => {});
+    }, 3500);
+    return () => clearTimeout(timer);
+  }, []);
+  useEffect(() => {
+    if (update.state !== 'downloading') return;
+    const timer = setInterval(() => {
+      void api.updateStatus().then(setUpdate).catch(() => {});
+    }, 400);
+    return () => clearInterval(timer);
+  }, [update.state]);
+  async function startUpdate() {
+    setUpdate(prev => prev.state === 'available' ? { state: 'downloading', version: prev.update.version, progress: 0 } : prev);
+    try { setUpdate(await api.installUpdate()); }
+    catch { setUpdate({ state: 'error', message: 'Update failed. Try again later.' }); }
+  }
   useEffect(() => {
     if (!source) void api.recent().then(setRecent);
   }, [source]);
@@ -154,6 +175,21 @@ function App() {
       <button data-open onClick={() => open()}>Open file</button>
     </header>
     <main>
+      {!hideUpdate && update.state !== 'idle' && update.state !== 'checking' && (
+        <div className="update-bar" role="status">
+          <span>
+            {update.state === 'available' && `CineBox Desktop v${update.update.version} is available`}
+            {update.state === 'downloading' && `Downloading v${update.version}… ${update.progress}%`}
+            {(update.state === 'ready' || update.state === 'error') && update.message}
+          </span>
+          <div>
+            {update.state === 'available' && <button className="primary" onClick={startUpdate}>
+              {update.update.installMode === 'package' ? 'Download update' : 'Download & install'}
+            </button>}
+            {update.state !== 'downloading' && <button onClick={() => setHideUpdate(true)}>Dismiss</button>}
+          </div>
+        </div>
+      )}
       {fileError && <p role="alert">{fileError}</p>}
       {front && home && <Spotlight slides={home.slides} select={choose} />}
       {front && <nav className="filters">{Object.entries(filters).map(([key, label]) =>

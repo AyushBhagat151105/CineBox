@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { Card, Guide, Category, Source, Home, Recent } from './catalog';
 import type { PlayerState, Transport } from './native';
+import type { UpdateStatus } from './updater';
 import type { MovieCollection } from '@cinebox/core/types/collections';
 
 const bridge = {
@@ -17,6 +18,9 @@ const bridge = {
   play: (id: string, start: number): Promise<Source> => ipcRenderer.invoke('play', id, start),
   status: (): Promise<PlayerState> => ipcRenderer.invoke('status'),
   control: (action: Transport, seconds?: number): Promise<void> => ipcRenderer.invoke('control', action, seconds),
+  updateStatus: (): Promise<UpdateStatus> => ipcRenderer.invoke('update-status'),
+  checkUpdate: (): Promise<UpdateStatus> => ipcRenderer.invoke('update-check'),
+  installUpdate: (): Promise<UpdateStatus> => ipcRenderer.invoke('update-install'),
 };
 contextBridge.exposeInMainWorld('cinebox', bridge);
 declare global {
