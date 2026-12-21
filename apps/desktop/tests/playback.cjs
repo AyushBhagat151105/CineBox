@@ -9,15 +9,33 @@ dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [resolve(proc
 app.on('browser-window-created', (_, window) => {
   window.hide();
   window.webContents.once('did-start-navigation', () => {
-    ipcMain.removeHandler('browse');
-    ipcMain.handle('browse', () => []);
+    for (const name of ['browse', 'details', 'releases']) ipcMain.removeHandler(name);
+    ipcMain.handle('browse', () => [{ key: 'series', mediaType: 'series', title: 'Test series' }]);
+    ipcMain.handle('details', () => ({ seasons: [{ number: 1, episodes: [{ number: 1 }, { number: 2 }] }] }));
+    ipcMain.handle('releases', (_, key, season, episode) =>
+      [{ id: 'fixture', label: [key, season, episode].join('/') }]);
   });
   window.webContents.once('did-finish-load', async () => {
     try {
       const result = await window.webContents.executeJavaScript(`
         (async () => {
           if (window.require || !window.cinebox) throw Error('Invalid sandbox bridge');
-          document.querySelector('button[data-open]').click();
+          async function waitFor(selector, text = '') {
+            for (let n = 0; n < 80; n++) {
+              const node = document.querySelector(selector);
+              if (node && node.textContent.includes(text)) return node;
+              await new Promise(r => setTimeout(r, 50));
+            }
+            throw Error('Missing ' + selector + ' ' + text);
+          }
+          (await waitFor('.poster')).click();
+          await waitFor('.source', 'series/1/1');
+          const episodes = await waitFor('select');
+          episodes.value = '2';
+          episodes.dispatchEvent(new Event('change', { bubbles: true }));
+          await waitFor('.source', 'series/1/2');
+          document.querySelector('main > button').click();
+          (await waitFor('button[data-open]')).click();
           for (let i = 0; i < 100; i++) {
             await new Promise(r => setTimeout(r, 100));
             const video = document.querySelector('video');
@@ -32,10 +50,11 @@ app.on('browser-window-created', (_, window) => {
               document.querySelector('.player button').click();
               await new Promise(r => setTimeout(r, 100));
               document.querySelector('button[data-open]').click();
-              for (let j = 0; j < 50; j++) {
+              for (let j = 0; j < 20; j++) {
                 await new Promise(r => setTimeout(r, 50));
                 const reopened = document.querySelector('video');
-                if (reopened?.currentTime >= 1.5) return dimensions;
+                if (reopened?.currentTime > 0 && reopened.currentTime < 1.4) throw Error('Restarted from zero');
+                if (reopened?.currentTime >= 1.4) return dimensions;
               }
               throw Error('Resume failed');
             }
@@ -43,7 +62,7 @@ app.on('browser-window-created', (_, window) => {
           throw Error('Playback timed out');
         })()
       `, true);
-      console.log('Playback and seek passed', result);
+      console.log('Episode selection, playback, seek and resume passed', result);
       app.exit(0);
     } catch (error) {
       console.error(error);
