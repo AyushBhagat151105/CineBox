@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, net, protocol, session } from 'electron';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { library, keyFor } from './library';
 import { localVideo } from './media';
 
 const home = 'cinebox://app/index.html';
@@ -19,22 +20,34 @@ app.whenReady().then(async () => {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', event => event.preventDefault());
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  const catalog = library();
   let file = '';
   protocol.handle('cinebox', async request => {
     const { hostname, pathname } = new URL(request.url);
     if (hostname !== 'app') return new Response(null, { status: 403 });
+    if (pathname === '/stream') return catalog.stream(request);
     if (pathname === '/video' && file) return localVideo(file, request);
     if (!/^\/(index\.html|assets\/[\w.-]+)$/.test(pathname)) return new Response(null, { status: 404 });
     return net.fetch(pathToFileURL(join(__dirname, pathname)).href);
   });
-  ipcMain.handle('open', async event => {
-    if (event.senderFrame !== win.webContents.mainFrame || event.senderFrame.url !== home) throw Error('Invalid origin');
+  function handle<Args extends unknown[]>(name: string, fn: (...args: Args) => unknown) {
+    ipcMain.handle(name, (event, ...args) => {
+      if (event.senderFrame !== win.webContents.mainFrame || event.senderFrame.url !== home) throw Error('Invalid origin');
+      return fn(...args as Args);
+    });
+  }
+  handle('recent', catalog.recent);
+  handle('browse', catalog.browse);
+  handle('details', catalog.details);
+  handle('releases', catalog.releases);
+  handle('play', catalog.play);
+  handle('open', async () => {
     const result = await dialog.showOpenDialog(win, {
       properties: ['openFile'], filters: [{ name: 'Video', extensions: ['mp4', 'webm', 'm4v'] }],
     });
     if (result.canceled) return null;
     file = result.filePaths[0];
-    return { title: basename(file), url: 'cinebox://app/video?v=' + Date.now() };
+    return { key: keyFor(file), title: basename(file), url: 'cinebox://app/video?v=' + Date.now() };
   });
   await win.loadURL(home);
 });
