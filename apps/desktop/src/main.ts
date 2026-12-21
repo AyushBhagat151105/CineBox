@@ -13,6 +13,7 @@ app.whenReady().then(async () => {
   const win = new BrowserWindow({
     width: 1220, height: 800, minWidth: 740, minHeight: 520,
     backgroundColor: '#101111', autoHideMenuBar: true,
+    icon: join(__dirname, 'icon.png'),
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false,
     },

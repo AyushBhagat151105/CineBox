@@ -14,7 +14,7 @@ linux:
   target: [AppImage, deb, rpm]
   executableName: cinebox
   category: AudioVideo
-  icon: ../../apps/mobile/assets/images/icon.png
+  icon: build/icons
   maintainer: CineBox contributors <AyushBhagat151105@users.noreply.github.com>
 appImage:
   compression: gzip
@@ -27,9 +27,15 @@ rpm:
   fpm: ["--depends", "vlc"]
   compression: gzip
 win:
-  icon: ../../apps/mobile/assets/images/icon.png
+  icon: build/icon.ico
   target: nsis
 nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: CineBox
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
