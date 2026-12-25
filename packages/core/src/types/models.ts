@@ -15,6 +15,7 @@ export interface ProviderMediaId {
 export type MediaType = 'movie' | 'series';
 
 export interface CatalogItem {
+  searchAliases?: string[];
   id: ProviderMediaId;
   providerIds?: Partial<Record<ProviderId, string>>;
   title: string;
@@ -88,6 +89,7 @@ export interface Season {
 }
 
 export interface MediaDetails {
+  sequel?: CatalogItem;
   id: ProviderMediaId;
   imdbId?: string;
   malId?: number;

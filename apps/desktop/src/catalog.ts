@@ -1,8 +1,9 @@
+import type { SharedTarget } from '@cinebox/core/utils/sharing';
 import { buildAnimeSeasons, getAnimeArcsEntry } from '@cinebox/core/anime';
-import type { CatalogItem, MediaDetails, ProviderId, Season } from '@cinebox/core/types';
+import type { CatalogItem, MediaDetails, ProviderId, Release, Season } from '@cinebox/core/types';
 
 export type Category = 'all' | 'movies' | 'series' | 'anime' | '4k' | 'bollywood' | 'gujarati' | 'sagas';
-export type Card = Pick<CatalogItem, 'title' | 'posterUrl' | 'backdropUrl' | 'year' | 'mediaType' | 'description' | 'rating' | 'fallbackPosterUrl'> & { key: string };
+export type Card = Pick<CatalogItem, 'title' | 'posterUrl' | 'backdropUrl' | 'year' | 'mediaType' | 'description' | 'rating' | 'fallbackPosterUrl'> & { key: string; shared?: SharedTarget };
 export type Source = { key: string; title: string };
 export type Saved = { season: number; episode: number; seconds: number; duration: number };
 export type Recent = Card & Saved & { local?: boolean };
@@ -39,6 +40,7 @@ export type Guide = Omit<MediaDetails, 'seasons'> & {
   seasons?: GuideSeason[];
   last?: Saved;
   positions: Record<string, { seconds: number; duration: number }>;
+  nextSeries?: Card;
   anime: boolean;
   packs: boolean;
 };
@@ -58,4 +60,10 @@ export function releaseSeasons(rows: { season?: number; episode?: number; qualit
   return [...seasons].sort(([a], [b]) => a - b).map(([number, episodes]) => ({
     number, episodes: [...episodes.values()].sort((a, b) => a.number - b.number),
   }));
+}
+
+export function episodeChoices<T extends Pick<Release, 'season' | 'episode' | 'audioLanguage' | 'audioType'>>(selected: T, rows: T[]) {
+  if (!selected.episode) return [selected];
+  return [selected, ...rows.filter(row => row !== selected && row.episode === selected.episode &&
+    row.season === selected.season && row.audioLanguage === selected.audioLanguage && row.audioType === selected.audioType)];
 }

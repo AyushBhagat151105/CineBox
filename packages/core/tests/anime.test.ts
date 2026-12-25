@@ -121,3 +121,66 @@ describe('Anime arcs and HLS download guard', () => {
     expect(isValidVideoDownload(200, { 'content-type': 'application/vnd.apple.mpegurl' }, 500_000)).toBe(false);
   });
 });
+
+test('Captain Tsubasa variants cannot replace each other', () => {
+  expect(scoreZoroSearchCandidate('Shin Captain Tsubasa', 'shin-captain-tsubasa', ['Captain Tsubasa J'], 'TV')).toBeLessThan(40);
+  expect(scoreZoroSearchCandidate('Captain Tsubasa (2001)', 'captain-tsubasa-2001', ['Captain Tsubasa (2018)'], 'TV')).toBeLessThan(40);
+  expect(scoreZoroSearchCandidate('Captain Tsubasa (2018) Special', 'captain-tsubasa-2018-special', ['Captain Tsubasa (2018)'], 'TV')).toBeLessThan(40);
+});
+
+test('finished AniList episode lists survive partial provider availability', async () => {
+  const { ZorotvProvider } = await import('@cinebox/core/providers/zorotv/client');
+  const original = globalThis.fetch;
+  let searches = 0;
+  globalThis.fetch = (async (input: string) => {
+    if (input.includes('anilist.co')) return Response.json({ data: { Media: {
+      relations: { edges: [{ relationType: 'SEQUEL', node: {
+        id: 9999992, format: 'TV', title: { english: 'Fixture sequel' },
+      } }] },
+      id: 9999991, title: { english: 'Fixture', romaji: 'Fixture' }, episodes: 52, status: 'FINISHED', format: 'TV',
+    } } });
+    if (input.includes('?s=')) searches++;
+    return new Response(input.includes('?s=') ? '<a href="/anime/fixture-abc/">Fixture ABC</a>' :
+      '<a href="https://zorotv.com.in/fixture-abc-episode-1/">1</a>');
+  }) as typeof fetch;
+  try {
+    const details = await new ZorotvProvider().details('al:9999991');
+    expect(details.seasons?.flatMap(s => s.episodes)).toHaveLength(52);
+    expect(details.sequel?.id.value).toBe('al:9999992');
+    expect(searches).toBeLessThanOrEqual(1);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test('Captain Tsubasa bilingual episodes separate Junior Youth from the 2018 series', async () => {
+  const { ZorotvProvider } = await import('@cinebox/core/providers/zorotv/client');
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (input: string, options: RequestInit) => {
+    if (!input.includes('anilist.co')) return new Response('');
+    const id = JSON.parse(String(options.body)).variables.id;
+    return Response.json({ data: { Media: { id, format: 'TV', seasonYear: id === 100745 ? 2018 : 2023,
+      title: { english: id === 100745 ? 'Captain Tsubasa (2018)' : 'Captain Tsubasa: Junior Youth Arc' } } } });
+  }) as typeof fetch;
+  const files = ['Captain.Tsubasa.', 'Captain.Tsubasa.Season.2.Jr.Youth.Arc.'];
+  const source = Object.assign(new ZorotvProvider(), {
+    id: 'fourkhdhub' as const,
+    search: async (query: string) => query === 'Captain Tsubasa' ?
+      [{ title: query, year: '2018', id: { value: 'tsubasa' } }] : [],
+    releases: async (_id: string, season: number, episode: number) => season === 1 ? files.map(prefix => ({
+      filename: prefix + 'S01E' + episode + '.Hindi.DDP2.0-Japanese.DDP2.0.mkv', season, episode,
+    })) : [],
+  });
+  try {
+    const anime = new ZorotvProvider(() => [source]);
+    const first = await anime.releases('al:100745', 2, 52);
+    expect(first).toHaveLength(1);
+    expect(first[0]).toMatchObject({ season: 2, episode: 52, audioLanguage: 'Hindi + Japanese' });
+    expect(first[0].filename).toStartWith('Captain.Tsubasa.S01E52');
+    const sequel = await anime.releases('al:163024', 1, 1);
+    expect(sequel).toHaveLength(1);
+    expect(sequel[0].filename).toContain('Jr.Youth.Arc');
+  } finally {
+    globalThis.fetch = original;
+  }
+});

@@ -7,9 +7,21 @@ const valid = Buffer.from('signed release fixture');
 const sha256 = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 let response = valid;
 let status = 200;
+let hangFallback = false;
+let reportedTotal = -1;
 const launch = mock(async () => ({}));
+const nativeDownload = mock(async () => null);
+const nativeStop = mock(async () => {});
 
 mock.module('react-native', () => ({ Platform: { OS: 'android', isTV }, Alert: {} }));
+mock.module('expo-modules-core', () => ({
+  requireOptionalNativeModule: () => ({
+    downloadVideo: nativeDownload,
+    stopVideoDownload: nativeStop,
+    addListener: () => ({ remove() {} }),
+  }),
+  requireNativeViewManager: () => null,
+}));
 mock.module('expo-constants', () => ({ default: { expoConfig: { version: '1.0.0' } } }));
 mock.module('@react-native-async-storage/async-storage', () => ({ default: {} }));
 mock.module('expo-intent-launcher', () => ({ startActivityAsync: launch }));
@@ -22,7 +34,7 @@ mock.module('expo-file-system', () => ({
   },
 }));
 mock.module('expo-file-system/legacy', () => ({
-  cacheDirectory: 'cache/',
+  cacheDirectory: 'file:///cache/',
   readDirectoryAsync: async () => [],
   deleteAsync: async (uri: string) => files.delete(uri),
   moveAsync: async ({ from, to }: { from: string; to: string }) => {
@@ -30,12 +42,33 @@ mock.module('expo-file-system/legacy', () => ({
     files.delete(from);
   },
   getContentUriAsync: async (uri: string) => uri,
-  createDownloadResumable: (_url: string, uri: string) => ({
-    downloadAsync: async () => {
-      files.set(uri, response);
-      return { uri, status };
-    },
-  }),
+  createDownloadResumable: (
+    _url: string,
+    uri: string,
+    _opts: unknown,
+    onProgress?: (p: { totalBytesWritten: number; totalBytesExpectedToWrite: number }) => void
+  ) => {
+    let cancelFn: (() => void) | undefined;
+    return {
+      downloadAsync: () =>
+        hangFallback
+          ? new Promise((_resolve, reject) => {
+              cancelFn = () => reject(new Error('cancelled'));
+            })
+          : (async () => {
+              onProgress?.({ totalBytesWritten: response.length, totalBytesExpectedToWrite: reportedTotal });
+              files.set(uri, response);
+              return { uri, status };
+            })(),
+      pauseAsync: async () => {
+        cancelFn?.();
+        return {};
+      },
+      cancelAsync: async () => {
+        cancelFn?.();
+      },
+    };
+  },
 }));
 
 const previousAds = process.env.EXPO_PUBLIC_ENABLE_ADS;
@@ -48,7 +81,17 @@ const update = {
 };
 if (previousAds === undefined) delete process.env.EXPO_PUBLIC_ENABLE_ADS;
 else process.env.EXPO_PUBLIC_ENABLE_ADS = previousAds;
-afterEach(() => { files.clear(); launch.mockClear(); response = valid; status = 200; });
+afterEach(() => {
+  files.clear();
+  launch.mockClear();
+  nativeDownload.mockClear();
+  nativeStop.mockClear();
+  response = valid;
+  status = 200;
+  hangFallback = false;
+  reportedTotal = -1;
+  updaterService.stallTimeoutMs = 45_000;
+});
 
 it.skipIf(!isTV)('plays on TV without emitting a sponsor prompt', async () => {
   const prompt = mock();
@@ -90,4 +133,27 @@ it('replaces a corrupted cache entry and verifies the file again before installa
   files.set(uri, Buffer.alloc(valid.length));
   await expect(updaterService.launchInstaller(update)).rejects.toThrow('integrity');
   expect(launch).toHaveBeenCalledTimes(1);
+});
+
+it('tries native parallel range download first and falls back using known APK size when total is unknown', async () => {
+  const seen: number[] = [];
+  await updaterService.downloadApk(update, (ratio) => seen.push(ratio));
+  expect(nativeDownload).toHaveBeenCalledTimes(1);
+  expect(seen.at(-1)).toBe(1);
+});
+
+it('aborts a stalled download instead of hanging and removes temporary files', async () => {
+  hangFallback = true;
+  updaterService.stallTimeoutMs = 40;
+  await expect(updaterService.downloadApk(update)).rejects.toThrow('stalled');
+  expect(files.size).toBe(0);
+});
+
+it('cancels an active download cleanly', async () => {
+  hangFallback = true;
+  const pending = updaterService.downloadApk(update);
+  await new Promise((r) => setTimeout(r, 15));
+  await updaterService.cancelDownload(update.version);
+  await expect(pending).rejects.toThrow('cancelled');
+  expect(files.size).toBe(0);
 });

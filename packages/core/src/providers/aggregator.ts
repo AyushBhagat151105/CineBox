@@ -1,3 +1,4 @@
+import { rankSearch, searchTerms } from '../utils/search';
 import { MediaProvider } from './base';
 import { HDHub4uProvider } from './hdhub4u/client';
 import { FourKHdHubProvider } from './fourkhdhub/client';
@@ -137,10 +138,10 @@ export class AggregatorService {
 
   // 1. Federated Search across all providers concurrently
   async searchAll(query: string): Promise<CatalogItem[]> {
-    const results = await Promise.allSettled(Array.from(this.providers.values(), provider => provider.search(query)));
+    const results = await Promise.allSettled(Array.from(this.providers.values(), provider => provider.search(searchTerms(query))));
     const available = results.filter(result => result.status === 'fulfilled');
     if (!available.length) throw new Error('Search providers unavailable');
-    return this.deduplicateCatalog(available.flatMap(result => result.value));
+    return this.deduplicateCatalog(rankSearch(available.flatMap(result => result.value), query));
   }
 
   // 2. Fetch all releases across providers for a given title
@@ -376,7 +377,7 @@ export class AggregatorService {
     const map = new Map<string, CatalogItem>();
 
     for (const item of items) {
-      const normalizedKey = this.normalizeTitleKey(item.title, item.year);
+      const normalizedKey = item.mediaType + ':' + this.normalizeTitleKey(item.title, item.year);
       const existing = map.get(normalizedKey);
 
       if (existing) {
@@ -446,7 +447,7 @@ export class AggregatorService {
       .trim();
     const clean = stripped
       .toLowerCase()
-      .replace(/[^a-z0-9]/g, '')
+      .replace(/[^\p{L}\p{N}\p{M}]/gu, '')
       .trim();
     return year ? `${clean}_${year}` : clean;
   }

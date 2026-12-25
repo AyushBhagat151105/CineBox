@@ -1,3 +1,4 @@
+import { appPrefix, sharePrefix } from '@cinebox/core/utils/shareRef';
 import { createRoot } from 'react-dom/client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Details } from './Details';
@@ -145,6 +146,15 @@ function App() {
     load().catch(() => { if (active) setStatus('Catalog unavailable. You can still open a local video.'); });
     return () => { active = false; };
   }, [category, search, retry]);
+  const openLink = useCallback((link: string) => {
+    setFileError('');
+    api.fromLink(link).then(item => {
+      select(item);
+      window.scrollTo(0, 0);
+    }).catch(() => setFileError('Cannot open this CineBox link. Check the link or try again.'));
+  }, []);
+  useEffect(() => api.onLink(openLink), [openLink]);
+
   function choose(item: Card) {
     scroll.current = window.scrollY;
     select(item); window.scrollTo(0, 0);
@@ -155,7 +165,7 @@ function App() {
     catch { setFileError('Could not start VLC. Install VLC media player and check your file.'); }
   }
   if (source) return <Player source={source} close={close} />;
-  if (detail) return <Details item={detail} play={play} back={() => {
+  if (detail) return <Details key={detail.key + JSON.stringify(detail.shared)} choose={choose} item={detail} play={play} back={() => {
     select(undefined); requestAnimationFrame(() => window.scrollTo(0, scroll.current));
   }} />;
   if (saga) return <Saga saga={saga} select={choose} back={() => showSaga(undefined)} />;
@@ -168,9 +178,10 @@ function App() {
     <header><strong className="brand">CineBox</strong>
       <nav>{Object.entries(sections).map(([tab, label]) =>
         <button aria-pressed={category === tab} key={tab} onClick={() => navigate(tab as Category)}>{label}</button>)}</nav>
-      <form onSubmit={e => { e.preventDefault(); setSearch(query.trim()); }}>
-        <input type="search" aria-label="Search titles" placeholder={category === 'anime' ? 'Search anime' : category === 'sagas' ? 'Search sagas' : 'Search titles'}
-          maxLength={150} value={query} onChange={e => { setQuery(e.target.value); if (!e.target.value) setSearch(''); }} />
+      <form onSubmit={e => { e.preventDefault(); if ([appPrefix, sharePrefix].some(p => query.trim().startsWith(p))) openLink(query.trim());
+        else setSearch(query.trim().slice(0, 150)); }}>
+        <input type="search" aria-label="Search titles" placeholder={category === 'anime' ? 'Search anime' : category === 'sagas' ? 'Search sagas' : 'Search or paste CineBox link'}
+          maxLength={2048} value={query} onChange={e => { setQuery(e.target.value); if (!e.target.value) setSearch(''); }} />
       </form>
       <button data-open onClick={() => open()}>Open file</button>
     </header>

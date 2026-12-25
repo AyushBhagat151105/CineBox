@@ -1,6 +1,19 @@
+import { mountShareView, parseShareRefDetails } from "./shareView";
 import { desktopDownloads, type GithubRelease } from "./releases";
 import "./style.css";
 import { PRINTS, RELEASE_FALLBACK, type Print } from "./content";
+
+const shareDetails = parseShareRefDetails(new URLSearchParams(location.search).get("share") ?? "");
+if (shareDetails) {
+  const fallbackApk =
+    document.querySelector<HTMLAnchorElement>("[data-download]")?.href ??
+    `https://github.com/AyushBhagat151105/CineBox/releases/download/${RELEASE_FALLBACK.version}/CineBox-${RELEASE_FALLBACK.version}.apk`;
+  mountShareView(shareDetails, fallbackApk);
+} else {
+  initLandingPage();
+}
+
+function initLandingPage() {
 
 const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -428,3 +441,4 @@ async function syncDesktop() {
 void syncDesktop().catch(() => {
   // Keep the Android links available when GitHub is offline.
 });
+}

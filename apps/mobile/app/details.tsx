@@ -7,6 +7,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -15,6 +16,11 @@ import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AniDiskPlayer } from '@/components/player/AniDiskPlayer';
+import { aniDiskServers, type AniDiskServer } from '@cinebox/core/providers/deadtoons/anidisk';
+import * as Linking from 'expo-linking';
+import { deadToonsWatchUrl } from '@cinebox/core/providers/deadtoons/client';
+import { makeLink, sourceKey } from '@cinebox/core/utils/sharing';
 import { aggregator } from '@cinebox/core/providers';
 import { DownloadItem, MediaDetails, ProviderId, Release } from '@/types';
 import {
@@ -359,7 +365,13 @@ const EpisodeRow = React.memo(function EpisodeRow({
   );
 });
 
+function shareLink(message: string) {
+  void Share.share({ message }).catch(() => Alert.alert('Could not share this link'));
+}
+
 interface ReleasePrintCardProps {
+  onShare: () => void;
+  shared: boolean;
   rel: Release;
   isCurrentPick: boolean;
   isResolving: boolean;
@@ -372,6 +384,7 @@ interface ReleasePrintCardProps {
 }
 
 const ReleasePrintCard = React.memo(function ReleasePrintCard({
+  onShare, shared,
   rel,
   isCurrentPick,
   isResolving,
@@ -417,9 +430,9 @@ const ReleasePrintCard = React.memo(function ReleasePrintCard({
       ]}>
       <View style={styles.releaseTop}>
         <View style={styles.releaseBadges}>
-          {isCurrentPick ? (
+          {shared || isCurrentPick ? (
             <View style={styles.preferredTag}>
-              <Text style={styles.preferredTagText}>Recommended</Text>
+              <Text style={styles.preferredTagText}>{shared ? 'Shared source' : 'Recommended'}</Text>
             </View>
           ) : null}
           <QualityBadge quality={rel.quality} isDualAudio={isDual} />
@@ -451,6 +464,9 @@ const ReleasePrintCard = React.memo(function ReleasePrintCard({
         </Text>
 
         <View style={styles.releaseActionsRow}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Share this source" hitSlop={8} onPress={onShare}>
+            <Ionicons name="share-social-outline" size={21} color={THEME.colors.text} />
+          </Pressable>
           {existingDownload ? (
             existingDownload.status === 'completed' ? (
               <Pressable
@@ -542,6 +558,49 @@ const ReleasePrintCard = React.memo(function ReleasePrintCard({
   );
 });
 
+function DeadToonsOption({ mediaId, episode, season, shared }: { mediaId: string; episode: number; season: number; shared?: string }) {
+  const [servers, setServers] = useState<AniDiskServer[]>();
+  const [playing, setPlaying] = useState<AniDiskServer>();
+  const [url, setUrl] = useState<string | null>();
+  useEffect(() => {
+    let active = true;
+    deadToonsWatchUrl(mediaId, episode).then(link => {
+      if (!active) return;
+      setUrl(link ?? null);
+      if (link) aniDiskServers(link).then(rows => {
+        if (active) setServers(rows);
+      }).catch(() => { if (active) setServers([]); });
+    }).catch(() => { if (active) setUrl(null); });
+    return () => { active = false; };
+  }, [mediaId, episode]);
+  if (url === undefined) return <Text style={styles.sheetSub}>Checking DeadToons…</Text>;
+  if (!url) return null;
+  return (
+    <>
+      <ScrollView horizontal style={{ flexGrow: 0 }} contentContainerStyle={styles.pillsRow}>
+        {!servers && <Text style={styles.sheetSub}>Checking AniDisk servers…</Text>}
+        {servers?.map(server => (
+          <View key={server.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <GlowingCapsule size="sm" disabled={!server.url} active={shared === server.name.toLowerCase()}
+              label={`${shared === server.name.toLowerCase() ? 'Shared' : 'AniDisk'} · ${server.name}${server.url ? '' : ' · Unavailable'}`}
+              onPress={() => setPlaying(server)} />
+            {server.url && <Pressable accessibilityRole="button" accessibilityLabel={`Share ${server.name}`} hitSlop={6}
+              onPress={() => shareLink(makeLink({ provider: 'zorotv', value: mediaId }, undefined,
+                { season, episode, source: server.name.toLowerCase() }))}>
+              <Ionicons name="share-social-outline" size={20} color={THEME.colors.text} />
+            </Pressable>}
+          </View>
+        ))}
+        <GlowingCapsule size="sm" icon="open-outline" label="DeadToons · Open in browser"
+          onPress={() => void Linking.openURL(url).catch(() => Alert.alert('Could not open browser'))} />
+      </ScrollView>
+      {playing?.url && (
+        <AniDiskPlayer url={playing.url} name={playing.name} episode={episode} onClose={() => setPlaying(undefined)} />
+      )}
+    </>
+  );
+}
+
 export default function DetailsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -556,6 +615,7 @@ export default function DetailsScreen() {
     posterUrl: paramPosterUrl,
     mediaType: paramMediaType,
     resumeSeconds: paramResumeSeconds,
+    sharedSource, sharedSeason, sharedEpisode,
     providerIds: paramProviderIds,
   } = useLocalSearchParams<{
     provider: ProviderId;
@@ -565,6 +625,7 @@ export default function DetailsScreen() {
     posterUrl?: string;
     mediaType?: 'movie' | 'series';
     resumeSeconds?: string;
+    sharedSource?: string; sharedSeason?: string; sharedEpisode?: string;
     providerIds?: string;
   }>();
 
@@ -707,6 +768,21 @@ export default function DetailsScreen() {
                 });
 
         await Promise.allSettled([detailsTask, releasesTask]);
+        if (active && sharedSource) {
+          const season = Number(sharedSeason) || 0;
+          const episode = Number(sharedEpisode) || 0;
+          setSelectedSeason(season || 'all');
+          setSelectedEpisode(episode || 'all');
+          setOptionsModalVisible(true);
+          if (provider === 'zorotv') {
+            setLoadingReleases(true);
+            const rows = await aggregator.getAllReleases(releaseTargets, season, episode);
+            if (active) {
+              setReleases(rows);
+              setLoadingReleases(false);
+            }
+          }
+        }
       } catch (err) {
         console.warn('Failed loading releases:', err);
         if (active) setLoadingReleases(false);
@@ -717,7 +793,7 @@ export default function DetailsScreen() {
       active = false;
       resolveAbortRef.current?.abort();
     };
-  }, [provider, mediaId, releaseAttempt]);
+  }, [provider, mediaId, releaseAttempt, sharedSource, sharedSeason, sharedEpisode]);
 
   const hasEpisodeReleases = useMemo(
     () => releases.some((r) => r.season !== undefined || r.episode !== undefined),
@@ -1007,7 +1083,7 @@ export default function DetailsScreen() {
     ];
     if (hasSub) opts.push({ id: 'sub', label: 'Sub' });
     if (hasDub) opts.push({ id: 'dub', label: 'Eng Dub' });
-    if (hasHindi) opts.push({ id: 'hindi', label: 'Hindi' });
+    if (hasHindi) opts.push({ id: 'hindi', label: scope.some(r => r.audioLanguage === 'Hindi + Japanese') ? 'Hindi + Japanese' : 'Hindi' });
     return opts;
   }, [releases, selectedEpisode]);
 
@@ -1045,8 +1121,12 @@ export default function DetailsScreen() {
   }, [releases, filteredReleases, currentActiveProgress, preferredQuality, preferredLanguage]);
 
   const sortedFilteredReleases = useMemo(
-    () => sortReleasesByPreference(filteredReleases, preferredQuality, preferredLanguage),
-    [filteredReleases, preferredQuality, preferredLanguage]
+    () => {
+      const rows = sortReleasesByPreference(filteredReleases, preferredQuality, preferredLanguage);
+      if (!sharedSource) return rows;
+      return rows.sort((a, b) => Number(sourceKey(b) === sharedSource) - Number(sourceKey(a) === sharedSource));
+    },
+    [filteredReleases, preferredQuality, preferredLanguage, sharedSource]
   );
 
   const initialCredits = useMemo<CreditPerson[]>(() => {
@@ -1165,7 +1245,7 @@ export default function DetailsScreen() {
           if (launched) return;
         }
 
-        const candidates = [
+        const candidates = sharedSource && sourceKey(release) === sharedSource ? [release] : [
           release,
           ...sortReleasesByPreference(
             releases.filter(
@@ -1230,6 +1310,7 @@ export default function DetailsScreen() {
       }
     },
     [
+      sharedSource,
       getProgress,
       mediaId,
       currentActiveProgress,
@@ -1300,6 +1381,9 @@ export default function DetailsScreen() {
       }
       if (sorted.length > 0) {
         await handlePlayRelease(sorted[0]);
+      } else if (isAnime) {
+        setSelectedEpisode(epNum);
+        setOptionsModalVisible(true);
       }
     },
     [fetchZoroEpisodeReleases, getSortedReleasesForEpisode, handlePlayRelease, isAnime, preferredLanguage, preferredQuality]
@@ -1319,6 +1403,10 @@ export default function DetailsScreen() {
           : currentActiveProgress?.season ?? 1;
       const fetched = await fetchZoroEpisodeReleases(epNum, sNum);
       targetPool = sortReleasesByPreference(fetched, preferredQuality, preferredLanguage);
+      if (!targetPool.length && isSeries) {
+        setSelectedEpisode(epNum);
+        setOptionsModalVisible(true);
+      }
     }
     if (targetPool.length === 0 && !isContentOffline) return;
 
@@ -1731,6 +1819,13 @@ export default function DetailsScreen() {
         <ReleasePrintCard
           key={`${rel.provider}_${rel.season ?? 'm'}_${rel.episode ?? 'm'}_${rel.filename}_${idx}`}
           rel={rel}
+          shared={!!sharedSource && sourceKey(rel) === sharedSource}
+          onShare={() => {
+            const target = provider === 'zorotv' ? provider : rel.provider;
+            const value = parseProviderTargets(provider, mediaId, paramProviderIds).find(t => t.provider === target)?.id;
+            if (value) shareLink(makeLink({ provider: target, value }, rel));
+            else Alert.alert('Source page unavailable');
+          }}
           isCurrentPick={isCurrentPick}
           isResolving={isResolving}
           disabled={resolvingRelease !== null}
@@ -1743,6 +1838,7 @@ export default function DetailsScreen() {
       );
     },
     [
+      provider, mediaId, paramProviderIds, sharedSource,
       resolvingRelease,
       getExistingDownloadForRelease,
       currentSelection,
@@ -2302,6 +2398,15 @@ export default function DetailsScreen() {
 
           {showEpisodeSection ? (
             <View style={styles.releasesSection}>
+              {details?.sequel && (
+                <GlowingCapsule
+                  label={`Next series · ${details.sequel.title}`}
+                  trailingIcon="chevron-forward"
+                  onPress={() => router.push({ pathname: '/details', params: {
+                    id: details.sequel!.id.value, provider: 'zorotv', title: details.sequel!.title, mediaType: 'series',
+                  } })}
+                />
+              )}
               <View style={styles.seriesTop}>
                 <RuledEyebrow label={hasArcPosters ? 'Arcs & Episodes' : 'Seasons & Episodes'} style={{ flex: 1 }} />
                 {activeSeasonHasFiller ? (
@@ -2469,6 +2574,7 @@ export default function DetailsScreen() {
       moviePreviewReleases,
       sortedFilteredReleases.length,
       renderReleaseItem,
+      router,
       showEpisodeSection,
       availableSeasons.seasons,
       selectedSeason,
@@ -2529,6 +2635,10 @@ export default function DetailsScreen() {
           </Pressable>
 
           <View style={styles.floatingRightGroup}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Share page" style={styles.floatingCircleBtn}
+              onPress={() => shareLink(makeLink({ provider, value: mediaId }))}>
+              <Ionicons name="share-social-outline" size={19} color={THEME.colors.text} />
+            </Pressable>
             <Pressable
               hitSlop={6}
               accessibilityRole="button"
@@ -2586,6 +2696,7 @@ export default function DetailsScreen() {
             onPress={() => router.back()}
             accessibilityLabel="Back"
           />
+          <GlowingCapsule icon="share-social-outline" label="Share" onPress={() => shareLink(makeLink({ provider, value: mediaId }))} />
           <GlowingCapsule
             size="md"
             variant={isFav ? 'active' : 'default'}
@@ -2663,6 +2774,23 @@ export default function DetailsScreen() {
 
         {resolvingBanner}
 
+        {sharedSource && !loadingReleases && /^[a-f0-9]{24}$/.test(sharedSource) &&
+          (Number(sharedEpisode) || 0) === (typeof selectedEpisode === 'number' ? selectedEpisode : 0) &&
+          (Number(sharedSeason) || 0) === (typeof selectedSeason === 'number' ? selectedSeason : 0) &&
+          !releases.some(r => sourceKey(r) === sharedSource) && (
+            <Text style={styles.sheetSub}>Shared source unavailable. Other sources are listed below.</Text>
+          )}
+        {optionsModalVisible && isAnime && typeof selectedEpisode === 'number' ? (
+          <DeadToonsOption key={mediaId + ':' + selectedEpisode} mediaId={mediaId} episode={selectedEpisode}
+            season={typeof selectedSeason === 'number' ? selectedSeason : 1}
+            shared={
+              selectedEpisode === Number(sharedEpisode) &&
+              (!Number(sharedSeason) || Number(sharedSeason) === (typeof selectedSeason === 'number' ? selectedSeason : 1))
+                ? sharedSource
+                : undefined
+            } />
+        ) : null}
+
         {audioOptions.length > 0 ? (
           <FlatList
             horizontal
@@ -2722,7 +2850,7 @@ export default function DetailsScreen() {
               ) : (
                 <>
                   <Text style={styles.noReleasesText}>
-                    No releases match this quality/season filter.
+                    {isAnime ? 'No native streams match this selection.' : 'No releases match this quality/season filter.'}
                   </Text>
                   <GlowingCapsule
                     size="sm"

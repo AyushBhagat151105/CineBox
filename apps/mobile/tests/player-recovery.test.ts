@@ -30,3 +30,16 @@ test('repeated buffering events keep the original deadline', async () => {
   expect(events).toEqual(['buffering']);
   deadline.finish();
 });
+
+test('AniDisk fit preserves the viewport and fill covers wide and tall screens', async () => {
+  const { embedSize } = await import('../src/utils/embedSize');
+  expect(embedSize(2340, 1080, false)).toEqual({ width: 2340, height: 1080 });
+  expect(embedSize(2340, 1080, true)).toEqual({ width: 2340, height: 1317 });
+  expect(embedSize(1600, 1200, true)).toEqual({ width: 2134, height: 1200 });
+  expect(embedSize(1920, 1080, true)).toEqual({ width: 1920, height: 1080 });
+});
+
+test('AniDisk reveals the entire seek bar when controls appear in fill mode', async () => {
+  const { embedSize } = await import('../src/utils/embedSize');
+  expect(embedSize(2340, 1080, true, true)).toEqual({ width: 2340, height: 1080 });
+});

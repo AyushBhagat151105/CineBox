@@ -118,6 +118,7 @@ export function aniListMediaToCatalogItem(media: AniListMedia): CatalogItem {
     backdropUrl: media.bannerImage || undefined,
     rating: score,
     description: stripAniListHtml(media.description),
+    searchAliases: [media.title.romaji, media.title.native, ...(media.synonyms ?? [])].filter((t): t is string => !!t),
     availableProviders: ['zorotv'],
   };
 }

@@ -5,6 +5,22 @@ import { library } from './library';
 import { NativePlayer } from './native';
 import { createUpdater } from './updater';
 
+const findLink = (args: string[]) => args.find(arg => arg.startsWith('cinebox://share?ref='));
+let pending = findLink(process.argv);
+let receiver: BrowserWindow | undefined;
+function deliver(link?: string) {
+  if (!link) return;
+  if (!receiver || receiver.isDestroyed()) pending = link;
+  else receiver.webContents.send('shared-link', link);
+}
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', (_event, args) => {
+  deliver(findLink(args));
+  receiver?.restore();
+  receiver?.focus();
+});
+app.on('open-url', (event, url) => { event.preventDefault(); deliver(findLink([url])); });
+
 const home = 'cinebox://app/index.html';
 protocol.registerSchemesAsPrivileged([{
   scheme: 'cinebox', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
@@ -56,8 +72,18 @@ app.whenReady().then(async () => {
   handle('sagas', catalog.sagas);
   handle('reopen', catalog.reopen);
   handle('recent', catalog.recent);
+  handle('from-link', catalog.fromLink);
+  handle('copy-link', catalog.copyLink);
+  handle('pending-link', () => {
+    receiver = win;
+    const link = pending;
+    pending = undefined;
+    return link;
+  });
   handle('browse', catalog.browse);
   handle('details', catalog.details);
+  handle('anidisk', catalog.aniDisk);
+  handle('deadtoons', catalog.deadToons);
   handle('releases', catalog.releases);
   handle('play', catalog.play);
   handle('open', async () => {

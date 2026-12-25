@@ -14,6 +14,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v2.8.0] - 2026-12-25
+
+### Added
+- **DeadToons & AniDisk Integration (Mobile & Desktop)**: Added independent DeadToons lookup and AniDisk embedded server selection (**EarnVids** and **Hydrax**) alongside ZoroTV, with server availability checks and browser fallback. Added landscape-ready `AniDiskPlayer` with Fit/Fill toggle on mobile.
+- **Exact Page & Source Sharing**: Added share buttons on title pages, release rows, and AniDisk servers for both mobile and desktop (`cinebox://share?ref=` deep links + desktop single-instance protocol handler), plus pasting CineBox share URLs directly into Search.
+- **Dedicated Share Landing Page (`apps/site`)**: Updated `cine-box-aggregator.vercel.app/?share=` to replace the marketing hero with a dedicated share card showing real poster, title, year, episode/source badges, `Open in CineBox`, `Copy link`, and Android/desktop install links (AniList lookup for anime; exact-match Cinemeta lookup for movies/series).
+- **Sequel Navigation**: Added direct `Next series` links for multi-season AniList entries (for example, Captain Tsubasa 2018 -> Junior Youth Arc).
+
+### Fixed
+- **Panchayat Season 4 Playback**: Updated the HDHub4u/HubCloud resolver to handle the new file-search redirect page and fixed desktop episode fallback, restoring S4E7 and S4E8 1080p playback.
+- **Captain Tsubasa (2018) Matching & Audio**: Prevented ZoroTV search from matching wrong remakes/specials, deduplicated repeated queries, preserved AniList's full 52-episode and 39-episode lists when Zoro has no match, and fixed 4KHDHub bilingual (Hindi + Japanese) lookup for both Captain Tsubasa (2018) arcs.
+- **Search Ranking & Intent Filters**: Added shared `rankSearch`, `searchTerms`, and title-based `matchesIntent` so exact matches rank first, unrelated titles are excluded, and language/4K filters no longer infer metadata from provider names. Added an `Anime` search filter pill.
+- **Shared Source Scoping**: Scoped the mobile `Shared source unavailable` notice and both mobile/desktop `Shared` AniDisk badges to the matching `season` and `episode`.
+- **Faster, Stall-Safe Mobile OTA Updates**: Switched the Android APK updater to reuse CineBox's IPv4-first parallel HTTP 206 downloader (`createVideoDownload`) with `Accept-Encoding: identity`, `updateInfo.apkSizeBytes` fallback progress, 250ms–450ms throttling, MB/s speed display, a 45s zero-byte stall watchdog, `Cancel`, and `Retry` / `Open in Browser` error recovery while preserving SHA-256 and exact-size verification.
+
+---
+
 ## [v2.7.0] - 2026-12-21
 
 ### Added

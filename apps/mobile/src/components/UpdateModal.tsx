@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '@/constants/theme';
 import { updaterService, UpdateInfo } from '@/services/updater';
@@ -17,9 +17,15 @@ interface UpdateModalProps {
   onClose: () => void;
 }
 
+function formatMb(bytes: number): string {
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export const UpdateModal: React.FC<UpdateModalProps> = ({ updateInfo, visible, onClose }) => {
   const [status, setStatus] = useState<'idle' | 'downloading' | 'ready'>('idle');
   const [progress, setProgress] = useState(0);
+  const [receivedBytes, setReceivedBytes] = useState(0);
+  const [speedBytesPerSec, setSpeedBytesPerSec] = useState(0);
   const [isLaunching, setIsLaunching] = useState(false);
 
   useEffect(() => {
@@ -31,6 +37,8 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ updateInfo, visible, o
         if (!isMounted) return;
         setStatus(downloaded ? 'ready' : 'idle');
         setProgress(downloaded ? 1 : 0);
+        setReceivedBytes(downloaded ? updateInfo.apkSizeBytes : 0);
+        setSpeedBytesPerSec(0);
       })
       .catch(() => {
         if (isMounted) setStatus('idle');
@@ -45,10 +53,18 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ updateInfo, visible, o
   const handleStartDownload = async () => {
     setStatus('downloading');
     setProgress(0);
+    setReceivedBytes(0);
+    setSpeedBytesPerSec(0);
     try {
-      await updaterService.downloadApk(updateInfo, (p) => setProgress(p));
+      await updaterService.downloadApk(updateInfo, (p, received = 0, _total, speed = 0) => {
+        setProgress(p);
+        setReceivedBytes(received);
+        setSpeedBytesPerSec(speed);
+      });
       setStatus('ready');
       setProgress(1);
+      setReceivedBytes(updateInfo.apkSizeBytes);
+      setSpeedBytesPerSec(0);
       try {
         await updaterService.launchInstaller(updateInfo);
       } catch {
@@ -56,8 +72,24 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ updateInfo, visible, o
       }
     } catch (err: any) {
       setStatus('idle');
-      Alert.alert('Download Failed', err?.message || 'Check your connection and retry.');
+      setSpeedBytesPerSec(0);
+      const message = err?.message || 'Check your connection and retry.';
+      if (message === 'Download cancelled.') return;
+      Alert.alert('Download Failed', message, [
+        { text: 'Retry', onPress: () => void handleStartDownload() },
+        {
+          text: 'Open in Browser',
+          onPress: () => void Linking.openURL(updateInfo.downloadUrl),
+        },
+        { text: 'Close', style: 'cancel' },
+      ]);
     }
+  };
+
+  const handleCancelDownload = () => {
+    void updaterService.cancelDownload(updateInfo.version);
+    setStatus('idle');
+    setSpeedBytesPerSec(0);
   };
 
   const handleLaunchInstaller = async () => {
@@ -126,7 +158,12 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ updateInfo, visible, o
             height={4}
             fillColor={THEME.colors.buttonGlow}
           />
-          <Text style={styles.progressText}>Downloading APK... {progressPercent}%</Text>
+          <Text style={styles.progressText}>
+            {receivedBytes > 0
+              ? `Downloading ${formatMb(receivedBytes)} / ${formatMb(updateInfo.apkSizeBytes)} · ${progressPercent}%${speedBytesPerSec > 0 ? ` · ${formatMb(speedBytesPerSec)}/s` : ''}`
+              : 'Connecting to GitHub…'}
+          </Text>
+          <GlowingCapsule variant="ghost" size="md" label="Cancel" onPress={handleCancelDownload} />
         </View>
       ) : status === 'ready' ? (
         <View style={styles.actionsCol}>

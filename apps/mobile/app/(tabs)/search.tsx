@@ -19,34 +19,14 @@ import { THEME } from '@/constants/theme';
 import { useAppStore } from '@/store';
 import { getFloatingDockClearance, useResponsiveLayout } from '@/utils/responsive';
 
-type IntentFilter = 'all' | '4k' | 'gujarati' | 'hindi';
+import { useRouter } from 'expo-router';
+import { matchesIntent, type IntentFilter } from '@cinebox/core/utils/search';
+import { sharePrefix, appPrefix } from '@cinebox/core/utils/shareRef';
+
 const DISPLAY_FONT = Platform.OS === 'ios' ? 'Georgia' : 'serif';
 
-function matchesIntentFilter(item: CatalogItem, filter: IntentFilter): boolean {
-  if (filter === 'all') return true;
-  const text = `${item.title} ${item.description || ''}`;
-  if (filter === '4k') {
-    return (
-      /\b(?:4k|2160p|uhd)\b/i.test(text) ||
-      item.id.provider === 'fourkhdhub' ||
-      Boolean(item.availableProviders?.includes('fourkhdhub'))
-    );
-  }
-  if (filter === 'gujarati') {
-    return (
-      /\bgujarati\b/i.test(text) ||
-      item.id.provider === 'dudefilms' ||
-      Boolean(item.availableProviders?.includes('dudefilms'))
-    );
-  }
-  return (
-    /\b(?:hindi|bollywood)\b/i.test(text) ||
-    item.id.provider === 'hdhub4u' ||
-    Boolean(item.availableProviders?.includes('hdhub4u'))
-  );
-}
-
 export default function SearchScreen() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const { isTV, isWide, numColumns, cardSpacing, horizontalPadding, cardWidth, cardHeight } =
     useResponsiveLayout(16);
@@ -92,6 +72,14 @@ export default function SearchScreen() {
         return;
       }
 
+      const prefix = [sharePrefix, appPrefix].find(p => trimmed.startsWith(p));
+      if (prefix) {
+        setLoading(false);
+        setQuery('');
+        setResults([]);
+        router.push({ pathname: '/share', params: { ref: trimmed.slice(prefix.length) } });
+        return;
+      }
       if (recordHistory) {
         addSearchQuery(trimmed);
       }
@@ -109,12 +97,13 @@ export default function SearchScreen() {
         if (id === requestId.current) setLoading(false);
       }
     },
-    [addSearchQuery]
+    [addSearchQuery, router]
   );
 
   const handleQueryChange = (text: string) => {
     requestId.current++;
     setQuery(text);
+    setResults([]);
     setFailed(false);
     if (debounceTimer.current) {
       clearTimeout(debounceTimer.current);
@@ -140,7 +129,7 @@ export default function SearchScreen() {
   const filteredResults = useMemo(
     () =>
       results.filter((item) => {
-        const intentMatches = matchesIntentFilter(item, selectedIntent);
+        const intentMatches = matchesIntent(item, selectedIntent);
         const typeMatches = selectedType === 'all' || item.mediaType === selectedType;
         return intentMatches && typeMatches;
       }),
@@ -188,7 +177,7 @@ export default function SearchScreen() {
             onFocus={() => setInputFocused(true)}
             onBlur={() => setInputFocused(false)}
             accessibilityLabel="Search movies and series"
-            placeholder="Search titles, directors, dubs..."
+            placeholder="Search titles or paste a CineBox link"
             placeholderTextColor={THEME.colors.textMuted}
             style={styles.input}
             autoCorrect={false}
@@ -249,9 +238,10 @@ export default function SearchScreen() {
           {(
             [
               { id: 'all', label: 'All catalog' },
+              { id: 'anime', label: 'Anime' },
               { id: '4k', label: '4K UHD' },
               { id: 'gujarati', label: 'Gujarati' },
-              { id: 'hindi', label: 'Hindi / Dubs' },
+              { id: 'hindi', label: 'Hindi' },
             ] as const
           ).map((f) => (
             <GlowingCapsule

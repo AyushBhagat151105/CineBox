@@ -1,3 +1,4 @@
+import { parseSeasonEpisode } from '../../utils/seasonEpisode';
 import { parse } from 'node-html-parser';
 import type { NativeProbeResult } from '../../types/models';
 import type { SourceMirror } from '../../types/models';
@@ -825,12 +826,49 @@ async function unpackGreenMotors(url: string, parentSignal?: AbortSignal): Promi
   }
 }
 
+export function matchesHubEpisode(query: string, name: string): boolean {
+  const title = query.match(/^(.+?)\s+S\d+\s+Episode\s+\d+/i)?.[1];
+  const quality = query.match(/\b\d{3,4}p\b/i)?.[0];
+  if (!title || !quality || !/\.(mkv|mp4)$/i.test(name)) return false;
+  const expected = parseSeasonEpisode(query);
+  const actual = parseSeasonEpisode(name);
+  const normalize = (text: string) => text.toLowerCase().replace(/[\s._-]+/g, ' ').trim();
+  return expected.season === actual.season && expected.episode === actual.episode &&
+    normalize(name.split(/\bS\d+/i)[0]) === normalize(title) &&
+    name.match(/\b\d{3,4}p\b/i)?.[0].toLowerCase() === quality.toLowerCase();
+}
+
+async function findHubEpisode(url: string, html: string, signal?: AbortSignal) {
+  const target = new URL(url);
+  const query = html.match(/const Q_INITIAL\s*=\s*"([^"]+)"/)?.[1];
+  const token = target.searchParams.get('from_ac');
+  if (!query || !token || !/\bS\d+ Episode \d+/i.test(query)) return;
+  // The first page often contains whole-season archives before individual files.
+  for (let page = 1; page <= 7; page++) {
+    target.search = new URLSearchParams({ api: 'search', q: query, page: String(page), from_ac: token }).toString();
+    const data = JSON.parse(await fetchHtmlText(target.href, { headers: { Accept: 'application/json' }, signal }));
+    if (!Array.isArray(data.hits) || !data.hits.length) break;
+    for (const hit of data.hits) {
+      if (!matchesHubEpisode(query, hit.file_name || '')) continue;
+      const link = new URL(hit.url, target);
+      if (link.origin === target.origin && /^\/drive\/[\w-]+$/.test(link.pathname) && !link.search &&
+          link.pathname !== target.pathname) return link.href;
+    }
+    if (page * 20 >= data.found) break;
+  }
+}
+
 async function unpackHubCloudCandidates(
   hubcloudUrl: string,
   parentSignal?: AbortSignal
 ): Promise<MirrorCandidate[]> {
   console.log(`[HubCloud] 🌐 Step 1: Requesting HubCloud drive link: ${hubcloudUrl}`);
-  const step1Html = await fetchHtmlText(hubcloudUrl, HOP_FETCH_TIMEOUT_MS, parentSignal);
+  let step1Html = await fetchHtmlText(hubcloudUrl, HOP_FETCH_TIMEOUT_MS, parentSignal);
+  if (step1Html.includes('HubCloud - File Search')) {
+    const episodeUrl = await findHubEpisode(hubcloudUrl, step1Html, parentSignal);
+    if (!episodeUrl) throw new Error('No matching episode on HubCloud');
+    step1Html = await fetchHtmlText(episodeUrl, HOP_FETCH_TIMEOUT_MS, parentSignal);
+  }
   const root1 = parse(step1Html);
 
   let redirectUrl = root1

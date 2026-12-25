@@ -178,6 +178,9 @@ export function scoreZoroSearchCandidate(
   expectedTitles: string[],
   format?: string | null
 ): number {
+  const edition = candidateTitle.match(/\b(?:19|20)\d{2}\b/)?.[0];
+  const years = expectedTitles.join(' ').match(/\b(?:19|20)\d{2}\b/g);
+  if (edition && years && !years.includes(edition)) return 0;
   const candNorm = normalizeMatchText(candidateTitle);
   const slugNorm = normalizeMatchText(candidateSlug.replace(/-/g, ' '));
   let best = 0;
@@ -191,7 +194,7 @@ export function scoreZoroSearchCandidate(
       const ew = expNorm.split(/\s+/).filter(Boolean);
       const cw = new Set(candNorm.split(/\s+/).filter(Boolean));
       const hits = ew.filter((w) => cw.has(w)).length;
-      if (ew.length > 0 && hits > 0) score = Math.round((hits / ew.length) * 60);
+      if (ew.length > 0 && hits > 0) score = Math.round((hits / new Set([...ew, ...cw]).size) * 60);
     }
     if (score > best) best = score;
   }
@@ -199,7 +202,7 @@ export function scoreZoroSearchCandidate(
 
   const isTv = format !== 'MOVIE' && format !== 'OVA' && format !== 'SPECIAL';
   if (isTv && /\b(?:movie|film|ova|special|recap|spin off|chronicle)\b/i.test(candidateTitle)) {
-    best -= 45;
+    return 0;
   }
   if (best > 0 && /\b(?:season 2|2nd season|part 2|cour 2)\b/i.test(candidateTitle)) {
     const expectsS2 = expectedTitles.some((t) => /\b(?:season 2|2nd season|2|part 2|ii)\b/i.test(t));
@@ -375,7 +378,7 @@ export class ZorotvProvider implements MediaProvider {
 
     let bestSlug: string | null = null;
     let bestScore = 0;
-    for (const q of candidates.slice(0, 2)) {
+    for (const q of [...new Set(candidates.slice(0, 2))]) {
       try {
         const html = await fetchText(`${ZOROTV_BASE}/?s=${encodeURIComponent(q)}`);
         for (const hit of parseZoroSearchResults(html)) {
@@ -420,7 +423,11 @@ export class ZorotvProvider implements MediaProvider {
     const backdropUrl = media.bannerImage || undefined;
     const isMovie = media.format === 'MOVIE';
 
+    const sequel = media.relations?.edges?.find(
+      edge => edge.relationType === 'SEQUEL' && edge.node?.format === 'TV'
+    )?.node;
     const base: MediaDetails = {
+      sequel: sequel?.title ? aniListMediaToCatalogItem({ id: sequel.id, title: sequel.title }) : undefined,
       id: { provider: 'zorotv', value: id },
       anilistId,
       malId: media.idMal ?? arcsEntry?.malId,
@@ -445,6 +452,7 @@ export class ZorotvProvider implements MediaProvider {
           ),
     };
     onBaseDetails?.(base);
+    if (isMovie || (media.status === 'FINISHED' && media.episodes)) return base;
 
     const slug = await this.resolveSlug(media);
     if (!slug) return base;
@@ -483,9 +491,12 @@ export class ZorotvProvider implements MediaProvider {
     const expectedYear = media.seasonYear || media.startDate?.year || null;
     const results = await Promise.allSettled(
       providers.map(async (provider) => {
-        const hits = await provider.search(query, 1);
+        // Both Tsubasa editions share one 2018 post and both use S01 file numbering.
+        const tsubasa = provider.id === 'fourkhdhub' && (media.id === 100745 || media.id === 163024);
+        const hits = await provider.search(tsubasa ? 'Captain Tsubasa' : query, 1);
         const matching = hits
           .filter((item) =>
+            tsubasa ? item.title === 'Captain Tsubasa' && item.year === '2018' :
             matchHindiAnimePost(item.title, expectedTitles, {
               expectedYear,
               candidateYear: item.year,
@@ -494,14 +505,20 @@ export class ZorotvProvider implements MediaProvider {
           .slice(0, 2);
         const rels: Release[] = [];
         for (const item of matching) {
-          const found = await provider.releases(item.id.value, season, episode).catch(() => []);
+          const found = await provider.releases(item.id.value, tsubasa ? 1 : season, episode).catch(() => []);
           for (const rel of found) {
+            if (tsubasa) {
+              const prefix = media.id === 163024 ? 'Captain.Tsubasa.Season.2.Jr.Youth.Arc.' : 'Captain.Tsubasa.';
+              if (!rel.filename.startsWith(prefix + 'S01E') || rel.episode !== episode) continue;
+            }
             const haystack = `${rel.audioLanguage || ''} ${rel.releaseName || ''} ${rel.filename}`;
             if (!/\bhindi\b/i.test(haystack)) continue;
             if (LIVE_ACTION_MARKER_RE.test(haystack)) continue;
             const isDual = /\b(?:dual|multi|english|eng|japanese|jap)\b/i.test(haystack);
             rels.push({
               ...rel,
+              season: tsubasa ? season : rel.season,
+              audioLanguage: tsubasa && /\bJapanese\b/i.test(rel.filename) ? 'Hindi + Japanese' : rel.audioLanguage,
               audioType: isDual ? 'dual' : 'hindi',
               streamType: 'file',
               malId: media.idMal ?? undefined,

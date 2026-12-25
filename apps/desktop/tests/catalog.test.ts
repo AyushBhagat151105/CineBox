@@ -1,6 +1,6 @@
 import { getOrderedCollectionItems, sagas } from '@cinebox/core/collections';
 import { expect, test } from 'bun:test';
-import { animeFallback, detailTarget, releaseSeasons, targets, episodeNumber } from '../src/catalog';
+import { episodeChoices, animeFallback, detailTarget, releaseSeasons, targets, episodeNumber } from '../src/catalog';
 
 test('keeps the primary ID and all available providers for a title', () => {
   expect(targets({ id: { provider: 'hdhub4u', value: 'a' }, providerIds: { dudefilms: 'b' } }))
@@ -38,4 +38,11 @@ test('builds a sorted series guide from releases without inventing missing episo
   expect(seasons[0].episodes.map(ep => ep.number)).toEqual([3, 8]);
   expect(seasons[0].episodes[0].qualities).toEqual(['720p', '1080p']);
   expect(seasons[0].episodes[0].streams).toBe(2);
+});
+
+test('desktop retries only compatible alternatives for the selected episode', () => {
+  const selected = { season: 4, episode: 7, audioLanguage: 'Hindi' };
+  const backup = { ...selected };
+  expect(episodeChoices(selected, [backup, selected, { ...selected, episode: 8 },
+    { ...selected, audioLanguage: 'English' }, { ...selected, season: 3 }])).toEqual([selected, backup]);
 });

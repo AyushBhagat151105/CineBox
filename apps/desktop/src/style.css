@@ -100,3 +100,11 @@ progress { width:100%; height:6px; display:block; accent-color:var(--gold) }
 .update-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; background:#23211a; border:1px solid #d4af3755; border-radius:10px; padding:10px 16px; margin:12px 0 }
 .update-bar>div { display:flex; gap:8px }
 .update-bar button { padding:6px 14px; font-size:14px }
+
+.anidisk { width:min(94vw, 150vh); padding:0; background:#101111; color:inherit; border:1px solid #ffffff25 }
+.anidisk::backdrop { background:#000d }
+.anidisk form { padding:10px 16px }
+.anidisk iframe { display:block; width:100%; aspect-ratio:16/9; border:0; background:black }
+
+.source-row { display:flex; gap:8px; align-items:baseline; margin-bottom:8px }
+.source-row .source { flex:1; min-width:0; margin:0 }

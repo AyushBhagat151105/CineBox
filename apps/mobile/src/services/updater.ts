@@ -4,9 +4,17 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as IntentLauncher from 'expo-intent-launcher';
 import Constants from 'expo-constants';
 import axios from 'axios';
+import { CineBoxPlayerNative } from '../../modules/cinebox-player/src';
 import { ADS_ENABLED } from './ads';
+import { createVideoDownload, type VideoDownloadTask } from './videoDownload';
 
 export const GITHUB_REPO = 'AyushBhagat151105/CineBox';
+const UPDATE_HEADERS = {
+  'Accept-Encoding': 'identity',
+  'User-Agent': 'CineBox-App',
+};
+const PROGRESS_THROTTLE_MS = 250;
+const STALL_TIMEOUT_MS = 45_000;
 
 export interface UpdateInfo {
   version: string;
@@ -18,11 +26,19 @@ export interface UpdateInfo {
   digest: string;
 }
 
-export type UpdateProgressListener = (progress: number) => void;
+export type UpdateProgressListener = (
+  progress: number,
+  receivedBytes?: number,
+  totalBytes?: number,
+  speedBytesPerSec?: number
+) => void;
 
 class UpdaterService {
   private downloads = new Map<string, Promise<string>>();
+  private activeTasks = new Map<string, VideoDownloadTask>();
+  private cancelled = new Set<string>();
   private currentVersion: string = Constants.expoConfig?.version || '2.3.0';
+  stallTimeoutMs = STALL_TIMEOUT_MS;
 
   /**
    * Compares two semantic version strings (e.g. "1.0.1" > "1.0.0")
@@ -156,7 +172,16 @@ class UpdaterService {
     return download;
   }
 
+  async cancelDownload(version: string): Promise<void> {
+    this.cancelled.add(version);
+    const task = this.activeTasks.get(version);
+    if (task) {
+      await task.cancelAsync().catch(() => {});
+    }
+  }
+
   private async fetchApk(updateInfo: UpdateInfo, onProgress?: UpdateProgressListener): Promise<string> {
+    this.cancelled.delete(updateInfo.version);
     // Purge old APKs from previous updates
     await this.cleanOldApks(updateInfo.version);
 
@@ -165,34 +190,122 @@ class UpdaterService {
     const alreadyDownloaded = await this.isApkAlreadyDownloaded(updateInfo);
     if (alreadyDownloaded) {
       console.log(`[Updater] ⚡ Cached APK found at ${destinationUri}, skipping re-download!`);
-      onProgress?.(1);
+      onProgress?.(1, updateInfo.apkSizeBytes, updateInfo.apkSizeBytes);
       return destinationUri;
     }
 
     console.log(`[Updater] 📥 Downloading APK from: ${updateInfo.downloadUrl}`);
     const temporaryUri = destinationUri + '.part';
-    const downloadResumable = FileSystem.createDownloadResumable(
+    const expectedTotal = updateInfo.apkSizeBytes > 0 ? updateInfo.apkSizeBytes : 0;
+    let lastEmitAt = 0;
+    let lastReceived = 0;
+    let lastSpeedAt = Date.now();
+    let lastSpeedBytes = 0;
+    let speedBytesPerSec = 0;
+    let stalled = false;
+    let stallTimer: ReturnType<typeof setTimeout> | undefined;
+    let task: VideoDownloadTask | undefined;
+    let rejectStall: ((err: Error) => void) | undefined;
+
+    const resetStallTimer = () => {
+      if (stallTimer) clearTimeout(stallTimer);
+      stallTimer = setTimeout(() => {
+        stalled = true;
+        void task?.cancelAsync().catch(() => {});
+        rejectStall?.(new Error('Download stalled. Retry or download from GitHub.'));
+      }, this.stallTimeoutMs);
+    };
+
+    const emitProgress = (written: number, total: number, force = false) => {
+      const denom = total > 0 ? total : expectedTotal;
+      if (written > lastReceived) {
+        lastReceived = written;
+        resetStallTimer();
+      }
+      if (!onProgress) return;
+      const now = Date.now();
+      if (!force && now - lastEmitAt < PROGRESS_THROTTLE_MS && (denom <= 0 || written < denom)) return;
+      const dt = (now - lastSpeedAt) / 1000;
+      if (dt >= 0.4 && written >= lastSpeedBytes) {
+        speedBytesPerSec = (written - lastSpeedBytes) / dt;
+        lastSpeedAt = now;
+        lastSpeedBytes = written;
+      }
+      lastEmitAt = now;
+      const ratio = denom > 0 ? Math.min(1, written / denom) : 0;
+      onProgress(ratio, written, denom, speedBytesPerSec);
+    };
+
+    // Reuse CineBox's IPv4-first parallel HTTP 206 reader (GitHub release assets support byte ranges & strong ETags),
+    // falling back automatically to expo-file-system/legacy if native download is unavailable.
+    task = createVideoDownload(
+      CineBoxPlayerNative,
+      `ota-${updateInfo.version}`,
       updateInfo.downloadUrl,
       temporaryUri,
-      {},
-      (downloadProgress) => {
-        const total = downloadProgress.totalBytesExpectedToWrite;
-        const written = downloadProgress.totalBytesWritten;
-        if (total > 0 && onProgress) {
-          onProgress(Math.min(1, written / total));
-        }
-      }
+      UPDATE_HEADERS,
+      undefined,
+      (_bytes, total, received) => emitProgress(received, total),
+      () => {
+        const resumable = FileSystem.createDownloadResumable(
+          updateInfo.downloadUrl,
+          temporaryUri,
+          { headers: UPDATE_HEADERS },
+          (downloadProgress) => {
+            emitProgress(downloadProgress.totalBytesWritten, downloadProgress.totalBytesExpectedToWrite);
+          }
+        );
+        return {
+          async downloadAsync() {
+            const res = await resumable.downloadAsync();
+            if (!res) return undefined;
+            return { uri: res.uri, status: res.status, headers: res.headers ?? {} };
+          },
+          async pauseAsync() {
+            const res = await resumable.pauseAsync();
+            return { resumeData: res?.resumeData };
+          },
+          async cancelAsync() {
+            if (typeof resumable.cancelAsync === 'function') {
+              await resumable.cancelAsync();
+            } else {
+              await resumable.pauseAsync();
+            }
+          },
+        };
+      },
+      () => {}
     );
+    this.activeTasks.set(updateInfo.version, task);
 
     try {
-      const result = await downloadResumable.downloadAsync();
+      const stallPromise = new Promise<never>((_resolve, reject) => {
+        rejectStall = reject;
+      });
+      resetStallTimer();
+      const result = await Promise.race([task.downloadAsync(), stallPromise]);
+      if (this.cancelled.has(updateInfo.version)) {
+        throw new Error('Download cancelled.');
+      }
+      if (stalled) {
+        throw new Error('Download stalled. Retry or download from GitHub.');
+      }
       if (result?.status !== 200 || !(await this.isApkAlreadyDownloaded(updateInfo, temporaryUri))) {
         throw new Error('APK integrity check failed. Please retry the download.');
       }
+      emitProgress(updateInfo.apkSizeBytes, updateInfo.apkSizeBytes, true);
       await FileSystem.deleteAsync(destinationUri, { idempotent: true });
       await FileSystem.moveAsync({ from: temporaryUri, to: destinationUri });
       return destinationUri;
+    } catch (err) {
+      if (this.cancelled.has(updateInfo.version)) {
+        throw new Error('Download cancelled.');
+      }
+      throw err;
     } finally {
+      if (stallTimer) clearTimeout(stallTimer);
+      this.activeTasks.delete(updateInfo.version);
+      this.cancelled.delete(updateInfo.version);
       await FileSystem.deleteAsync(temporaryUri, { idempotent: true });
     }
   }

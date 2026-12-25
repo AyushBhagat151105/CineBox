@@ -1,7 +1,11 @@
+import { makeLink, readLink, sourceKey } from '@cinebox/core/utils/sharing';
+import { rankSearch, searchTerms, matchesIntent } from '@cinebox/core/utils/search';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { app } from 'electron';
+import { aniDiskServers } from '@cinebox/core/providers/deadtoons/anidisk';
+import { deadToonsWatchUrl } from '@cinebox/core/providers/deadtoons/client';
+import { app, clipboard, shell } from 'electron';
 import { aggregator } from '@cinebox/core/providers';
 import { sortReleasesByPreference } from '@cinebox/core/utils/media';
 import { cleanDisplayTitle } from '@cinebox/core/utils/title';
@@ -9,7 +13,7 @@ import { bundledAnime } from '@cinebox/core/anime';
 import { buildHomeSpotlightDeck, fetchFreshHomeFeedsFromNetwork, type HomeCuratedFeeds } from '@cinebox/core/home';
 import { sagas, resolveCollectionPlayability, selectSagaMatches } from '@cinebox/core/collections';
 import type { CatalogItem, Release } from '@cinebox/core/types';
-import { animeFallback, detailTarget, releaseSeasons, episodeNumber, targets, type Category, type Card, type Home, type Saved } from './catalog';
+import { episodeChoices, animeFallback, detailTarget, releaseSeasons, episodeNumber, targets, type Category, type Card, type Home, type Saved } from './catalog';
 import { historyKey, NativePlayer, type Position } from './native';
 
 const labels: Record<keyof HomeCuratedFeeds, string> = {
@@ -43,7 +47,7 @@ export function library(player: NativePlayer) {
     return result;
   }
   for (const entry of history.recent) if (entry.item) remember(entry.item);
-  const choices = new Map<string, { item: CatalogItem; release: Release; season: number; episode: number }>();
+  const choices = new Map<string, { item: CatalogItem; release: Release; rows: Release[]; season: number; episode: number }>();
   function lookup(key: string) {
     const item = catalog.get(key);
     if (!item) throw Error('Unknown title');
@@ -100,6 +104,27 @@ export function library(player: NativePlayer) {
         ...film, ...match, title: film.title, posterUrl: film.posterUrl, availableProviders: [match.id.provider],
       }));
     },
+    async fromLink(link: string) {
+      const shared = await readLink(link);
+      if (!shared) throw Error('Invalid CineBox link');
+      const { id } = shared;
+      const details = await aggregator.getProvider(id.provider)!.details(id.value);
+      return { ...remember({ ...details, id, availableProviders: [id.provider] }), shared };
+    },
+    copyLink(key: string, choiceId?: string, server?: string, season = 0, episode = 0) {
+      const item = lookup(key);
+      const target = detailTarget(item);
+      const choice = choiceId && choices.get(choiceId);
+      if (choiceId && (!choice || choice.item !== item)) throw Error('Reload sources');
+      if (server && (!['earnvids', 'hydrax'].includes(server) || target.provider !== 'zorotv')) throw Error('Invalid server');
+      const release = choice ? choice.release : undefined;
+      const provider = target.provider === 'zorotv' ? target.provider : release?.provider ?? target.provider;
+      const value = targets(item).find(row => row.provider === provider)?.id;
+      if (!value) throw Error('Missing page');
+      clipboard.writeText(makeLink({ provider, value }, release, server ? {
+        source: server, season: episodeNumber(season), episode: episodeNumber(episode),
+      } : undefined));
+    },
     async browse(category: Category, query: string) {
       if (category === 'sagas' || !['all', 'movies', 'series', 'anime', '4k', 'bollywood', 'gujarati'].includes(category) || typeof query !== 'string' || query.length > 150) {
         throw Error('Invalid search');
@@ -107,13 +132,18 @@ export function library(player: NativePlayer) {
       const q = query.trim();
       if (category === 'anime') {
         const provider = aggregator.getProvider('zorotv')!;
-        const remote = await (q ? provider.search(q) : provider.browse!()).catch(() => []);
+        const remote = await (q ? provider.search(searchTerms(q)) : provider.browse!()).catch(() => []);
         const local = bundledAnime().filter(item => item.title.toLowerCase().includes(q.toLowerCase()));
         const ids = new Set(remote.map(item => item.id.value));
-        return [...remote, ...local.filter(item => !ids.has(item.id.value))].map(remember);
+        const anime = [...remote, ...local.filter(item => !ids.has(item.id.value))];
+        return (q ? rankSearch(anime, q) : anime).map(remember);
       }
       const items = q ? await aggregator.searchAll(q) : await aggregator.browseCategory(category);
-      return items.slice(0, 60).map(remember);
+      return items.filter(item => {
+        if (!q || category === 'all') return true;
+        if (category === 'movies' || category === 'series') return item.mediaType === (category === 'movies' ? 'movie' : 'series');
+        return matchesIntent(item, category === 'bollywood' ? 'hindi' : category);
+      }).slice(0, 60).map(remember);
     },
     async details(key: string) {
       const item = lookup(key);
@@ -136,9 +166,23 @@ export function library(player: NativePlayer) {
         .filter(([id]) => id.startsWith(key + ':')).map(([id, value]) => [id.slice(key.length + 1), value]));
       return {
         ...details, title: cleanDisplayTitle(details.title), anime, seasons, positions,
+        nextSeries: metadata?.sequel && remember(metadata.sequel),
         last: history.recent.find(entry => entry.key === key),
         packs: releases.some(row => row.episode === undefined && /pack|complete/i.test(row.filename)),
       };
+    },
+    async aniDisk(key: string, episode: number) {
+      const target = detailTarget(lookup(key));
+      if (target.provider !== 'zorotv') return [];
+      const url = await deadToonsWatchUrl(target.value, episodeNumber(episode));
+      return url ? aniDiskServers(url) : [];
+    },
+    async deadToons(key: string, episode: number, open: boolean) {
+      const target = detailTarget(lookup(key));
+      if (target.provider !== 'zorotv') return false;
+      const url = await deadToonsWatchUrl(target.value, episodeNumber(episode));
+      if (url && open === true) await shell.openExternal(url);
+      return Boolean(url);
     },
     async releases(key: string, season: number, episode: number) {
       const item = lookup(key);
@@ -156,11 +200,12 @@ export function library(player: NativePlayer) {
           ? row.episode === episode && (row.season ?? 1) === season
           : row.episode === undefined);
       }
-      return sortReleasesByPreference(rows).slice(0, 60).map(release => {
+      rows = sortReleasesByPreference(rows).slice(0, 60);
+      return rows.map(release => {
         const id = randomUUID();
-        choices.set(id, { item, release, season, episode });
+        choices.set(id, { item, release, rows, season, episode });
         if (choices.size > 300) choices.delete(choices.keys().next().value!);
-        return { id, label: [release.quality, release.audioLanguage, release.size, release.releaseName || release.filename]
+        return { id, source: sourceKey(release), label: [release.quality, release.audioLanguage, release.size, release.releaseName || release.filename]
           .filter(Boolean).join(' · ') };
       });
     },
@@ -168,7 +213,7 @@ export function library(player: NativePlayer) {
       const choice = choices.get(id);
       if (!choice) throw Error('Reload sources');
       const { item, release, season, episode } = choice;
-      const source = await aggregator.resolveWithFallback([release]);
+      const source = await aggregator.resolveWithFallback(episodeChoices(release, choice.rows));
       if (!/^https?:$/.test(new URL(source.url).protocol)) throw Error('Unsupported stream protocol');
       const key = card(item).key;
       const title = cleanDisplayTitle(item.title);
