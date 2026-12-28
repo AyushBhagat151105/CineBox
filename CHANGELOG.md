@@ -14,6 +14,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v2.8.1] - 2026-12-28
+
+### Fixed
+- **Android TV navigation** — Sagas and Saga details now show a visible focus outline on cards, filters, search and actions. Returning from a title restores focus to the previous selection.
+- **Android audio selection** — The player lets Media3 choose among tracks in the preferred language based on the current audio output. Manual track selection remains available.
+- **Audio track labels** — The player shows the reported channel count and marks missing channel information as unknown instead of assuming stereo.
+
+### Release notes
+- This release includes Desktop Beta v0.5.1. Music remains disabled on mobile, TV and desktop.
+
+---
+
 ## [v2.8.0] - 2026-12-25
 
 ### Added

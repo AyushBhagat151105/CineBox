@@ -4,7 +4,10 @@ import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioManager
+import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
 import android.util.Rational
 import android.view.WindowManager
 import expo.modules.kotlin.Promise
@@ -51,6 +54,27 @@ class CineBoxPlayerModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("CineBoxPlayer")
+
+    AsyncFunction("musicMetadata") Coroutine { source: String ->
+      val context = requireNotNull(appContext.reactContext)
+      val uri = Uri.parse(source)
+      require(uri.scheme == "content")
+      withContext(Dispatchers.IO) {
+        val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+          ?.use { if (it.moveToFirst()) it.getString(0) else null }
+        val reader = MediaMetadataRetriever()
+        try {
+          reader.setDataSource(context, uri)
+          mapOf(
+            "name" to name,
+            "title" to reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE),
+            "artist" to reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+          )
+        } finally {
+          reader.release()
+        }
+      }
+    }
 
     Events("onPipModeChanged", "onPipAction", "onMediaKey", "onVideoDownloadProgress")
 

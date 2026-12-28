@@ -1,3 +1,5 @@
+import { MUSIC_ENABLED } from '@cinebox/core/utils/music';
+import { ModeSwitch } from '@/components/ModeSwitch';
 import React, {
   ComponentRef,
   forwardRef,
@@ -1415,9 +1417,10 @@ export default function HomeScreen() {
                 <View style={styles.brandLogoBadge}>
                   <CineBoxMark size={19} />
                 </View>
-                <Text style={styles.brandTitle}>CineBox</Text>
+                {(!MUSIC_ENABLED || width >= 410) && <Text style={styles.brandTitle}>CineBox</Text>}
               </View>
 
+              {MUSIC_ENABLED && <ModeSwitch />}
               <View style={styles.topActionsRow}>
                 <Pressable
                   hitSlop={4}

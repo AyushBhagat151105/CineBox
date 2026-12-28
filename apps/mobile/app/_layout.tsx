@@ -1,3 +1,6 @@
+import { MUSIC_ENABLED } from '@cinebox/core/utils/music';
+import { ModeSwitch } from '@/components/ModeSwitch';
+import { MusicBar } from '@/components/MusicBar';
 import { SHOW_SPONSOR_OFFERS } from '@/services/ads';
 import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -96,7 +99,11 @@ export default function RootLayout() {
             animation: 'slide_from_right',
           }}
         />
+        <Stack.Protected guard={MUSIC_ENABLED}>
+          <Stack.Screen name="music" options={{ headerTitle: () => <ModeSwitch music />, headerTitleAlign: 'center' }} />
+        </Stack.Protected>
       </Stack>
+      {MUSIC_ENABLED && <MusicBar />}
       {SHOW_SPONSOR_OFFERS && <RewardedAdModal />}
       <UpdateModal
         updateInfo={updateInfo}

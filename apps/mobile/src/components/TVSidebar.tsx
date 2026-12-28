@@ -1,3 +1,4 @@
+import { MUSIC_ENABLED } from '@cinebox/core/utils/music';
 import React, { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
@@ -10,11 +11,12 @@ const DISPLAY_FONT = Platform.OS === 'ios' ? 'Georgia' : 'serif';
 
 const DESTINATIONS: {
   label: string;
-  path: '/' | '/discover' | '/collections' | '/search' | '/downloads' | '/settings';
+  path: '/' | '/discover' | '/collections' | '/search' | '/downloads' | '/settings' | '/music';
   icon: keyof typeof Ionicons.glyphMap;
 }[] = [
   { label: 'Home', path: '/', icon: 'home-outline' },
   { label: 'Discover', path: '/discover', icon: 'compass-outline' },
+  { label: 'Music', path: '/music', icon: 'musical-notes-outline' },
   { label: 'Sagas', path: '/collections', icon: 'albums-outline' },
   { label: 'Search', path: '/search', icon: 'search-outline' },
   { label: 'Library', path: '/downloads', icon: 'download-outline' },
@@ -36,6 +38,7 @@ export function TVSidebar() {
 
       <View style={styles.pillRail}>
         {DESTINATIONS.map(({ label, path, icon }) => {
+          if (!MUSIC_ENABLED && path === '/music') return null;
           const active = pathname === path || (path === '/downloads' && pathname === '/favorites');
           const focused = focus === path;
           return (
@@ -48,7 +51,8 @@ export function TVSidebar() {
               onFocus={() => setFocus(path)}
               onBlur={() => setFocus((prev) => (prev === path ? '' : prev))}
               onPress={() => {
-                if (!active) router.replace(path as any);
+                if (path === '/music') router.push(path);
+                else if (!active) router.replace(path as any);
               }}
               style={[styles.tab, active && styles.active, focused && styles.focus]}>
               <Ionicons

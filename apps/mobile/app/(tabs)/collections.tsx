@@ -1,10 +1,10 @@
+import { useRestoreActionFocus, FocusPressable, focusOutline } from '@/components/ui/FocusPressable';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   Image,
   Platform,
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -46,6 +46,7 @@ const FILTERS: { id: FilterId; label: string }[] = [
 
 export default function CollectionsScreen() {
   const router = useRouter();
+  const rememberFocus = useRestoreActionFocus();
   const insets = useSafeAreaInsets();
   const { width, isTV, isWide } = useResponsiveLayout();
   const watchHistory = useAppStore((s) => s.watchHistory);
@@ -53,6 +54,7 @@ export default function CollectionsScreen() {
   const [dataset, setDataset] = useState<CollectionsDataset>(() => getBundledCollections());
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<FilterId>('all');
+  const [searchFocused, setSearchFocused] = useState(false);
   const [query, setQuery] = useState('');
   const [liveResults, setLiveResults] = useState<LiveSeriesSearchResult[]>([]);
   const [searchingLive, setSearchingLive] = useState(false);
@@ -157,7 +159,8 @@ export default function CollectionsScreen() {
         seriesCount > 0 ? `${movieCount} films · ${seriesCount} series` : `${movieCount} films`;
 
       return (
-        <Pressable
+        <FocusPressable
+          onFocus={rememberFocus}
           accessibilityRole="button"
           accessibilityLabel={`${item.title}, ${countLabel}`}
           onPress={() => openCollection(item)}
@@ -227,10 +230,10 @@ export default function CollectionsScreen() {
               />
             </View>
           </View>
-        </Pressable>
+        </FocusPressable>
       );
     },
-    [cardWidth, failedBackdrops, openCollection, watchHistory]
+    [rememberFocus, cardWidth, failedBackdrops, openCollection, watchHistory]
   );
 
   const listHeader = (
@@ -242,7 +245,8 @@ export default function CollectionsScreen() {
             {dataset.collections.length} universes · {lastUpdatedLabel}
           </Text>
         </View>
-        <Pressable
+        <FocusPressable
+          onFocus={rememberFocus}
           accessibilityRole="button"
           accessibilityLabel="Refresh universes"
           onPress={handleRefresh}
@@ -252,7 +256,7 @@ export default function CollectionsScreen() {
           ) : (
             <Ionicons name="refresh-outline" size={19} color={THEME.colors.text} />
           )}
-        </Pressable>
+        </FocusPressable>
       </View>
 
       <View style={[styles.searchRow, { marginHorizontal: horizontalPadding }]}>
@@ -270,10 +274,13 @@ export default function CollectionsScreen() {
           returnKeyType="search"
           placeholder="Filter universes or search Wikidata..."
           placeholderTextColor={THEME.colors.textMuted}
-          style={styles.searchInput}
+          onFocus={() => setSearchFocused(true)}
+          onBlur={() => setSearchFocused(false)}
+          style={[styles.searchInput, searchFocused && focusOutline]}
         />
         {query.length > 0 ? (
-          <Pressable
+          <FocusPressable
+            onFocus={rememberFocus}
             accessibilityRole="button"
             accessibilityLabel="Clear search"
             hitSlop={8}
@@ -283,7 +290,7 @@ export default function CollectionsScreen() {
               setLiveSearchedFor('');
             }}>
             <Ionicons name="close-circle" size={18} color={THEME.colors.textMuted} />
-          </Pressable>
+          </FocusPressable>
         ) : null}
       </View>
 
@@ -294,7 +301,8 @@ export default function CollectionsScreen() {
         {FILTERS.map((f) => {
           const active = filter === f.id;
           return (
-            <Pressable
+            <FocusPressable
+              onFocus={rememberFocus}
               key={f.id}
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
@@ -307,14 +315,15 @@ export default function CollectionsScreen() {
               <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>
                 {f.label}
               </Text>
-            </Pressable>
+            </FocusPressable>
           );
         })}
       </ScrollView>
 
       {query.trim().length >= 2 ? (
         <View style={[styles.liveBox, { marginHorizontal: horizontalPadding }]}>
-          <Pressable
+          <FocusPressable
+            onFocus={rememberFocus}
             accessibilityRole="button"
             onPress={handleSearchLive}
             style={({ pressed }) => [styles.liveSearchBtn, pressed && { opacity: 0.8 }]}>
@@ -326,12 +335,13 @@ export default function CollectionsScreen() {
             <Text style={styles.liveSearchText}>
               Find &ldquo;{query.trim()}&rdquo; franchise live on Wikidata
             </Text>
-          </Pressable>
+          </FocusPressable>
 
           {liveResults.length > 0 ? (
             <View style={styles.liveList}>
               {liveResults.map((res) => (
-                <Pressable
+                <FocusPressable
+                  onFocus={rememberFocus}
                   key={res.qid}
                   accessibilityRole="button"
                   onPress={() => openLiveSeries(res)}
@@ -347,7 +357,7 @@ export default function CollectionsScreen() {
                     ) : null}
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={THEME.colors.textMuted} />
-                </Pressable>
+                </FocusPressable>
               ))}
             </View>
           ) : liveSearchedFor === query.trim() && !searchingLive ? (

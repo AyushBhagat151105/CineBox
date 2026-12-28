@@ -1,3 +1,4 @@
+import { useRestoreActionFocus, FocusPressable } from '@/components/ui/FocusPressable';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -5,7 +6,6 @@ import {
   FlatList,
   Image,
   Platform,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -33,6 +33,7 @@ const DISPLAY_FONT = Platform.OS === 'ios' ? 'Georgia' : 'serif';
 
 export default function CollectionDetailScreen() {
   const router = useRouter();
+  const rememberFocus = useRestoreActionFocus();
   const insets = useSafeAreaInsets();
   const { isWide, isTV } = useResponsiveLayout();
   const params = useLocalSearchParams<{ slug?: string; title?: string; description?: string }>();
@@ -186,7 +187,8 @@ export default function CollectionDetailScreen() {
 
       return (
         <View style={[styles.row, { marginHorizontal: horizontalPadding }, isNextUp && styles.rowNextUp]}>
-          <Pressable
+          <FocusPressable
+            onFocus={rememberFocus}
             accessibilityRole="button"
             accessibilityLabel={`${index + 1}. ${item.title}${first?.season ? `, Season ${first.season}` : ''}`}
             onPress={() => openFilm(item)}
@@ -245,25 +247,26 @@ export default function CollectionDetailScreen() {
             ) : (
               <Ionicons name="chevron-forward" size={18} color={THEME.colors.textMuted} />
             )}
-          </Pressable>
+          </FocusPressable>
           {matches.length > 1 ? (
             <View style={styles.seasonRow}>
               {matches.map(match => (
-                <Pressable
+                <FocusPressable
+                  onFocus={rememberFocus}
                   key={match.season}
                   accessibilityRole="button"
                   accessibilityLabel={`${item.title}, Season ${match.season}`}
                   onPress={() => openFilm(item, match)}
                   style={({ pressed }) => [styles.orderPill, styles.seasonButton, pressed && { opacity: 0.7 }]}>
                   <Text style={styles.orderPillText}>S{match.season}</Text>
-                </Pressable>
+                </FocusPressable>
               ))}
             </View>
           ) : null}
         </View>
       );
     },
-    [checkingPlayable, horizontalPadding, openFilm, playableMap, progress, resolvingImdbId]
+    [rememberFocus, checkingPlayable, horizontalPadding, openFilm, playableMap, progress, resolvingImdbId]
   );
 
   if (loading) {
@@ -320,13 +323,14 @@ export default function CollectionDetailScreen() {
         </Svg>
 
         <View style={[styles.topBar, { paddingTop: insets.top + 8, paddingHorizontal: horizontalPadding }]}>
-          <Pressable
+          <FocusPressable
+            onFocus={rememberFocus}
             accessibilityRole="button"
             accessibilityLabel="Back"
             onPress={() => router.back()}
             style={({ pressed }) => [styles.backBtn, pressed && { opacity: 0.72 }]}>
             <Ionicons name="arrow-back" size={20} color={THEME.colors.text} />
-          </Pressable>
+          </FocusPressable>
         </View>
 
         <View style={[styles.heroCopy, { paddingHorizontal: horizontalPadding }]}>
@@ -366,7 +370,8 @@ export default function CollectionDetailScreen() {
             {(['release', 'chronological'] as const).map((mode) => {
               const active = orderMode === mode;
               return (
-                <Pressable
+                <FocusPressable
+                  onFocus={rememberFocus}
                   key={mode}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: active }}
@@ -375,7 +380,7 @@ export default function CollectionDetailScreen() {
                   <Text style={[styles.orderPillText, active && styles.orderPillTextActive]}>
                     {mode === 'release' ? 'Release order' : 'Timeline order'}
                   </Text>
-                </Pressable>
+                </FocusPressable>
               );
             })}
           </View>
@@ -391,7 +396,8 @@ export default function CollectionDetailScreen() {
             ).map((chip) => {
               const active = typeFilter === chip.id;
               return (
-                <Pressable
+                <FocusPressable
+                  onFocus={rememberFocus}
                   key={chip.id}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: active }}
@@ -400,7 +406,7 @@ export default function CollectionDetailScreen() {
                   <Text style={[styles.orderPillText, active && styles.orderPillTextActive]}>
                     {chip.label}
                   </Text>
-                </Pressable>
+                </FocusPressable>
               );
             })}
           </View>
