@@ -1,3 +1,4 @@
+import { onlineSongs } from '@cinebox/core/utils/onlineMusic';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import { File } from 'expo-file-system';
@@ -52,8 +53,9 @@ function finish(skipped: boolean) {
   player = undefined;
   if (!old || !current) return;
   const credit = pausedHistory ? 0 : listenCredit(heard, old.duration, skipped);
+  old.pause();
   old.clearLockScreenControls();
-  old.remove();
+  old.release();
   useMusic.setState({ current: undefined, playing: false,
     taste: recordListen(taste, current.id, automatic && credit > 0 ? credit / 2 : credit) });
 }
@@ -66,14 +68,16 @@ export function stopMusic() {
 export function advanceMusic(skipped = true) {
   finish(skipped);
   const { songs, taste, recent, mode, next } = useMusic.getState();
-  const queued = songs.find(song => song.id === next[0]);
-  const song = queued ?? musicQueue(songs, taste, mode, recent)[0];
+  const catalog = [...songs, ...onlineSongs];
+  const queued = catalog.find(song => song.id === next[0]);
+  const song = queued ?? musicQueue(catalog, taste, mode, recent)[0];
   if (song) playSong(song, !queued);
 }
 
 export function playSong(song: Song, autoplay = false) {
   finish(true);
-  const active = createAudioPlayer({ uri: song.id }, { updateInterval: 500 });
+  const headers = song.provider ? { 'User-Agent': 'CineBox/2.8 (https://github.com/AyushBhagat151105/CineBox)' } : undefined;
+  const active = createAudioPlayer({ uri: song.id, headers }, { updateInterval: 500 });
   player = active;
   heard = lastPosition = 0;
   automatic = autoplay;
@@ -85,7 +89,7 @@ export function playSong(song: Song, autoplay = false) {
     if (active !== player) return;
     heard = 0;
     stopMusic();
-    Alert.alert('Cannot play this song', 'Check file access or choose a different audio file.');
+    Alert.alert('Cannot play this song', song.provider ? 'Check your connection or try another recording.' : 'Check file access or choose a different audio file.');
   }
   active.addListener('playbackStatusUpdate', status => {
     if (active !== player) return;

@@ -1,3 +1,4 @@
+import { onlineSongs, searchSongs, songLength } from '@cinebox/core/utils/onlineMusic';
 import { useMemo, useState } from 'react';
 import { Alert, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -14,12 +15,14 @@ export default function MusicScreen() {
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState('My mix');
   const [busy, setBusy] = useState(false);
+  const catalog = useMemo(() => [...songs, ...onlineSongs], [songs]);
   const queue = useMemo(() => {
-    const manual = next.map(id => songs.find(s => s.id === id)).filter((s): s is Song => !!s);
-    return [...manual, ...musicQueue(songs, taste, mode, recent).filter(s => !next.includes(s.id))];
-  }, [mode, songs, taste, recent, next]);
-  const list = query.trim() ? songs.filter(s => (s.artist + ' ' + s.title).toLowerCase().includes(query.trim().toLowerCase()))
-    : tab === 'My mix' ? queue : tab === 'Liked' ? songs.filter(s => taste[s.id]?.liked) : songs;
+    const manual = next.map(id => catalog.find(s => s.id === id)).filter((s): s is Song => !!s);
+    return [...manual, ...musicQueue(catalog, taste, mode, recent).filter(s => !next.includes(s.id))];
+  }, [mode, catalog, taste, recent, next]);
+  const source = tab === 'Liked' ? catalog.filter(s => taste[s.id]?.liked)
+    : tab === 'Library' ? songs : tab === 'Online' ? onlineSongs : queue;
+  const list = query.trim() ? searchSongs(tab === 'My mix' ? catalog : source, query) : source;
 
   async function add() {
     setBusy(true);
@@ -35,9 +38,9 @@ export default function MusicScreen() {
   }
 
   function options(song: Song) {
-    Alert.alert(song.title, song.artist, [
+    Alert.alert(song.title, [song.artist, song.album, song.provider && song.provider + ' · CC0'].filter(Boolean).join('\n'), [
       { text: 'Play next', onPress: () => useMusic.setState({ next: [song.id, ...next.filter(id => id !== song.id)] }) },
-      { text: 'Remove from library', onPress: () => {
+      song.provider ? { text: 'More by artist', onPress: () => { setTab('Online'); setQuery(song.artist); } } : { text: 'Remove from library', onPress: () => {
         if (current?.id === song.id) stopMusic();
         const updated = { ...taste };
         delete updated[song.id];
@@ -55,13 +58,13 @@ export default function MusicScreen() {
   return (
     <View style={styles.screen}>
       <View style={styles.row}>
-        <Text style={styles.heading}>{songs.length ? 'On this device' : 'Your music'}</Text>
-        <GlowingCapsule label={busy ? 'Adding…' : 'Add songs'} icon="add" variant="primary" disabled={busy} onPress={add} />
+        <Text style={styles.heading}>{tab === 'Library' ? 'On this device' : 'Free streaming'}</Text>
+        <GlowingCapsule label={busy ? 'Adding…' : 'Add files'} icon="add" variant="default" disabled={busy} onPress={add} />
       </View>
-      <TextInput style={styles.search} value={query} onChangeText={setQuery} placeholder="Search songs and artists" placeholderTextColor={colors.textMuted} />
+      <TextInput style={styles.search} value={query} onChangeText={setQuery} accessibilityLabel="Search music" placeholder="Search songs, artists or genres" placeholderTextColor={colors.textMuted} />
       <View style={styles.row}>
-        {['My mix', 'Library', 'Liked'].map(name => (
-          <GlowingCapsule key={name} label={name} size="sm" active={tab === name && !query} onPress={() => { setQuery(''); setTab(name); }} />
+        {['My mix', 'Online', 'Liked', 'Library'].map(name => (
+          <GlowingCapsule key={name} label={name} size="sm" active={tab === name} onPress={() => { setQuery(''); setTab(name); }} />
         ))}
       </View>
       {tab === 'My mix' && !query && (
@@ -72,9 +75,13 @@ export default function MusicScreen() {
           ))}
         </View>
       )}
-      <FlatList data={list} keyExtractor={item => item.id} keyboardShouldPersistTaps="handled"
+      <View style={styles.row}>
+        <Text style={styles.caption}>{query.trim() ? `${list.length} results` : tab === 'My mix' ? 'Picked for you' : `${list.length} songs`}</Text>
+        {list.length > 0 && <GlowingCapsule label="Play" icon="play" size="sm" variant="primary" onPress={() => playSong(list[0])} />}
+      </View>
+      <FlatList key={tab + query} data={list} keyExtractor={item => item.id} keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: current ? 140 : 48 }}
-        ListEmptyComponent={<Text style={styles.empty}>{!songs.length ? 'Add audio files from your device. Likes and listening history shape your mix here.' : query ? 'No matches' : tab === 'Liked' ? 'Tap a heart to save a song here.' : 'Add more songs for autoplay.'}</Text>}
+        ListEmptyComponent={<Text style={styles.empty}>{query ? 'No matches in this catalog. Try another title, artist or genre.' : tab === 'Library' ? 'Add audio files from your device.' : tab === 'Liked' ? 'Tap a heart to save a song here.' : 'Add more songs for autoplay.'}</Text>}
         renderItem={({ item }) => (
           <View style={styles.row}>
             <FocusPressable accessibilityRole="button" onPress={() => playSong(item)} style={styles.song}>
@@ -82,6 +89,7 @@ export default function MusicScreen() {
               <View style={styles.info}>
                 <Text numberOfLines={1} style={styles.title}>{item.title}</Text>
                 <Text numberOfLines={1} style={styles.subtitle}>{next.includes(item.id) ? 'Queued · ' : ''}{item.artist || 'Local audio'}</Text>
+                {item.provider && <Text numberOfLines={1} style={styles.meta}>{item.provider} · {songLength(item.duration ?? 0)}</Text>}
               </View>
             </FocusPressable>
             <GlowingCapsule size="sm" variant="ghost" icon={taste[item.id]?.liked ? 'heart' : 'heart-outline'}
@@ -89,22 +97,24 @@ export default function MusicScreen() {
             <GlowingCapsule size="sm" variant="ghost" icon="ellipsis-horizontal" accessibilityLabel="Song options" onPress={() => options(item)} />
           </View>
         )}
-        ListFooterComponent={<View style={styles.row}>
+        ListFooterComponent={tab === 'Library' ? <View style={styles.row}>
           <GlowingCapsule size="sm" label={pausedHistory ? 'Resume history' : 'Pause history'} onPress={() => useMusic.setState({ pausedHistory: !pausedHistory })} />
           <GlowingCapsule size="sm" label="Clear history" onPress={() => Alert.alert('Clear playback history?', 'Liked songs will stay in your library.', [
             { text: 'Cancel', style: 'cancel' },
             { text: 'Clear', onPress: () => useMusic.setState({
-              taste: Object.fromEntries(songs.filter(s => taste[s.id]?.liked).map(s => [s.id, { liked: true }])),
+              taste: Object.fromEntries(catalog.filter(s => taste[s.id]?.liked).map(s => [s.id, { liked: true }])),
               recent: current ? [current.id] : [],
             }) },
           ])} />
-        </View>} />
+        </View> : undefined} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, paddingHorizontal: 16, paddingTop: 18, gap: 12 },
+  caption: { flex: 1, fontWeight: '700', fontSize: 17, color: colors.text },
+  meta: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
   heading: { flex: 1, color: colors.text, fontWeight: '700', fontSize: 20 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   search: { backgroundColor: colors.surface, paddingHorizontal: 16, borderRadius: 22, height: 46, color: colors.text },

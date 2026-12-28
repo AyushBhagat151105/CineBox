@@ -1,3 +1,4 @@
+import { ModeSwitch } from '@/components/ModeSwitch';
 import { MusicBar } from '@/components/MusicBar';
 import { SHOW_SPONSOR_OFFERS } from '@/services/ads';
 import { Stack, useRouter } from 'expo-router';
@@ -97,7 +98,7 @@ export default function RootLayout() {
             animation: 'slide_from_right',
           }}
         />
-        <Stack.Screen name="music" options={{ title: 'Music' }} />
+        <Stack.Screen name="music" options={{ headerTitle: () => <ModeSwitch music />, headerTitleAlign: 'center' }} />
       </Stack>
       <MusicBar />
       {SHOW_SPONSOR_OFFERS && <RewardedAdModal />}

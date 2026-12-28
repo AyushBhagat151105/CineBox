@@ -1,6 +1,14 @@
 export const radioModes = ['Balanced', 'Familiar', 'Discover'] as const;
 export type RadioMode = typeof radioModes[number];
-export type Song = { id: string; title: string; artist: string };
+export type Song = {
+  id: string;
+  title: string;
+  artist: string;
+  provider?: string;
+  album?: string;
+  tags?: string;
+  duration?: number;
+};
 export type Taste = Record<string, { liked?: boolean; credit?: number; at?: number }>;
 
 export function songFromName(id: string): Song {
@@ -34,11 +42,15 @@ export function recordListen(taste: Taste, id: string, credit: number, now = Dat
 
 // The first recent ID is the current song. A small library may repeat after one full pass.
 export function musicQueue(songs: Song[], taste: Taste, mode: RadioMode, recent: string[], now = Date.now()) {
+  const albums = new Map<string, number>();
   const artists = new Map<string, number>();
   const weights = new Map<string, number>();
-  for (const { id, artist } of songs) {
+  for (const song of songs) {
+    const { id, artist } = song;
     const weight = decayed(taste, id, now) + (taste[id]?.liked ? 5 : 0);
     weights.set(id, weight);
+    const album = song.album;
+    if (album) albums.set(album, (albums.get(album) ?? 0) + weight);
     if (artist) artists.set(artist, (artists.get(artist) ?? 0) + (weight < 0 ? weight / 8 : weight));
   }
   const excluded = new Set(recent.slice(0, Math.min(20, Math.max(1, songs.length - 1))));
@@ -50,7 +62,17 @@ export function musicQueue(songs: Song[], taste: Taste, mode: RadioMode, recent:
     const novelty = mode === 'Discover' ? 8 : mode === 'Familiar' ? -2 : 0.4;
     const affinity = Math.min(3, (artists.get(song.artist) ?? 0) / 2);
     const session = song.artist && seed?.artist === song.artist && (weights.get(seed.id) ?? 0) >= 0 ? 1 : 0;
-    return { song, score: weight + affinity + session + (known ? 0 : novelty) };
+    const albumFit = song.album ? Math.max(-2, Math.min(2, (albums.get(song.album) ?? 0) / 3)) : 0;
+    return { song, score: weight + affinity + albumFit + session + (known ? 0 : novelty) };
   });
-  return ranked.sort((a, b) => b.score - a.score).map(row => row.song);
+  const result = ranked.sort((a, b) => b.score - a.score).map(row => row.song);
+  // Keep one artist from taking over the first page when a whole album has equal scores.
+  for (let i = 1; i < Math.min(20, result.length); i++) {
+    const previous = new Set(result.slice(Math.max(0, i - 3), i).map(song => song.artist));
+    if (!result[i].artist || !previous.has(result[i].artist)) continue;
+    const next = result.findIndex((song, j) => j > i && !previous.has(song.artist));
+    if (next < 0) break;
+    result.splice(i, 0, ...result.splice(next, 1));
+  }
+  return result;
 }

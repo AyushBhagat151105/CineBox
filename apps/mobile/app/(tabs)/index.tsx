@@ -1,3 +1,4 @@
+import { ModeSwitch } from '@/components/ModeSwitch';
 import React, {
   ComponentRef,
   forwardRef,
@@ -1415,9 +1416,10 @@ export default function HomeScreen() {
                 <View style={styles.brandLogoBadge}>
                   <CineBoxMark size={19} />
                 </View>
-                <Text style={styles.brandTitle}>CineBox</Text>
+                {width >= 410 && <Text style={styles.brandTitle}>CineBox</Text>}
               </View>
 
+              <ModeSwitch />
               <View style={styles.topActionsRow}>
                 <Pressable
                   hitSlop={4}
@@ -1455,14 +1457,6 @@ export default function HomeScreen() {
                   pressed && { opacity: 0.8 },
                 ]}>
                 <Text style={[styles.quickChipText, styles.quickChipTextActive]}>All</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Music"
-                onPress={() => router.push('/music')}
-                style={({ pressed }) => [styles.quickChip, pressed && { opacity: 0.8 }]}>
-                <Ionicons name="musical-notes" size={14} color={THEME.colors.primary} />
-                <Text style={styles.quickChipText}>Music</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -1533,7 +1527,6 @@ export default function HomeScreen() {
       </View>
     ),
     [
-      router,
       spotlightTargets,
       isLoading,
       isRefreshing,

@@ -1,10 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { onlineSongs, searchSongs, songLength } from '@cinebox/core/utils/onlineMusic';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { listenCredit, musicQueue, radioModes, recordListen, songFromName, type RadioMode, type Song, type Taste } from '@cinebox/core/utils/music';
 
 const tasteKey = 'cinebox.music.taste';
 function readTaste(): Taste {
   try { return JSON.parse(localStorage.getItem(tasteKey) || '{}') ?? {}; }
   catch { return {}; }
+}
+
+export function ModeSwitch({ music, onChange }: { music: boolean; onChange: () => void }) {
+  return <nav className="mode-switch" aria-label="Media">
+    <button aria-pressed={!music} onClick={() => music && onChange()}>OTT</button>
+    <button aria-pressed={music} onClick={() => !music && onChange()}>Music</button>
+  </nav>;
 }
 
 export function Music({ back }: { back: () => void }) {
@@ -14,14 +22,16 @@ export function Music({ back }: { back: () => void }) {
   const [recent, setRecent] = useState<string[]>([]);
   const [query, setQuery] = useState('');
   const [privateMode, setPrivateMode] = useState(false);
-  const [likedOnly, setLikedOnly] = useState(false);
+  const [tab, setTab] = useState('My mix');
   const [error, setError] = useState('');
   const [db, setDb] = useState<IDBDatabase>();
   const audio = useRef<HTMLAudioElement>(null);
-  const active = songs.find(s => s.id === recent[0]);
-  const queue = musicQueue(songs, taste, mode, recent);
-  const filtered = songs.filter(s => (!likedOnly || taste[s.id]?.liked) &&
-    (s.artist + ' ' + s.title).toLowerCase().includes(query.toLowerCase()));
+  const catalog = useMemo(() => [...songs, ...onlineSongs], [songs]);
+  const active = catalog.find(s => s.id === recent[0]);
+  const queue = useMemo(() => musicQueue(catalog, taste, mode, recent), [catalog, taste, mode, recent]);
+  const source = tab === 'Library' ? songs : tab === 'Liked' ? catalog.filter(song => taste[song.id]?.liked)
+    : tab === 'Online' ? onlineSongs : query.trim() ? catalog : queue;
+  const filtered = query.trim() ? searchSongs(source, query) : source;
 
   useEffect(() => {
     const request = indexedDB.open('cinebox-music', 1);
@@ -43,17 +53,23 @@ export function Music({ back }: { back: () => void }) {
   }, []);
 
   useEffect(() => {
-    if (!active || !db) return;
+    if (!active) return;
     const element = audio.current!;
     let url = '';
     let disposed = false;
-    const read = db.transaction('songs').objectStore('songs').get(active.id);
-    read.onsuccess = () => {
-      if (disposed || !read.result) return;
-      url = URL.createObjectURL(read.result);
-      element.src = url;
-      void element.play().catch(() => { if (!disposed) setError('Could not start playback. Try another audio file.'); });
-    };
+    function start(src: string) {
+      element.src = src;
+      void element.play().catch(() => { if (!disposed) setError('Playback failed. Check your connection or try another song.'); });
+    }
+    if (active.provider) start(active.id);
+    else if (db) {
+      const read = db.transaction('songs').objectStore('songs').get(active.id);
+      read.onsuccess = () => {
+        if (disposed || !read.result) return;
+        url = URL.createObjectURL(read.result);
+        start(url);
+      };
+    }
     return () => {
       disposed = true;
       element.pause();
@@ -98,21 +114,26 @@ export function Music({ back }: { back: () => void }) {
     }
     transaction.oncomplete = () => {
       setSongs(existing => [...existing, ...added]);
+      setTab('Library');
+      setQuery('');
       setError(added.length ? '' : 'No new audio files. Files with matching names are skipped.');
     };
     transaction.onabort = () => setError('Could not save the files. Check available storage.');
   }
 
-  return <main className="music">
-    <button onClick={back}>Back to CineBox</button>
+  return <>
+    <header><strong className="brand">CineBox</strong><ModeSwitch music onChange={back} /></header>
+    <main className="music">
     <h1>Music</h1>
-    <p>Choose local audio to copy into your library. Use Artist - Title filenames for artist recommendations.</p>
-    <input type="file" accept="audio/*" multiple disabled={!db} aria-label="Add songs"
-      onChange={event => { importFiles(Array.from(event.target.files ?? [])); event.target.value = ''; }} />
-    <input type="search" placeholder="Search songs and artists" value={query} onChange={e => setQuery(e.target.value)} />
+    <p>Stream {onlineSongs.length} free recordings from Internet Archive and Wikimedia Commons.</p>
+    <input type="search" aria-label="Search music" placeholder="Songs, artists or genres" value={query} onChange={e => setQuery(e.target.value)} />
+    <nav>{['My mix', 'Online', 'Liked', 'Library'].map(name =>
+      <button key={name} aria-pressed={tab === name} onClick={() => { setTab(name); setQuery(''); }}>{name}</button>)}</nav>
+    {tab === 'Library' && <input type="file" accept="audio/*" multiple disabled={!db} aria-label="Add songs"
+      onChange={event => { importFiles(Array.from(event.target.files ?? [])); event.target.value = ''; }} />}
     {error && <p role="alert">{error}</p>}
     <nav>{radioModes.map(value => <button key={value} aria-pressed={mode === value} onClick={() => setMode(value)}>{value}</button>)}
-      <button aria-pressed={likedOnly} onClick={() => setLikedOnly(!likedOnly)}>Liked songs</button>
+
       <button aria-pressed={privateMode} onClick={() => setPrivateMode(!privateMode)}>{privateMode ? 'Resume history' : 'Pause history'}</button>
       <button onClick={() => {
         if (window.confirm('Clear listening history and keep likes?')) {
@@ -124,13 +145,16 @@ export function Music({ back }: { back: () => void }) {
     <div className="music-controls">
       <strong>{active?.title ?? 'My mix'}</strong>
       <audio controls ref={audio} onEnded={() => play(queue[0], false)} />
-      {queue.length > 0 && <button className="primary" onClick={() => play(queue[0])}>{active ? 'Next' : 'Play mix'} · {queue[0].title}</button>}
+      {active && queue.length > 0 && <button className="primary" onClick={() => play(queue[0])}>Next · {queue[0].title}</button>}
+      {!active && filtered.length > 0 && <button className="primary" onClick={() => play(filtered[0])}>Play · {filtered[0].title}</button>}
     </div>
+    {!filtered.length && <p>{query ? 'No matches in this catalog.' : tab === 'Liked' ? 'Like a song to save it here.' : 'Add audio files from your device.'}</p>}
     {filtered.map(song => <div key={song.id} className="music-row">
       <button aria-pressed={song === active} onClick={() => play(song)}>{song.title} {song.artist && ' · ' + song.artist}</button>
+      {song.provider && <small>{song.provider} · CC0 · {songLength(song.duration ?? 0)}</small>}
       <button aria-pressed={!!taste[song.id]?.liked} onClick={() => save({ ...taste, [song.id]: { ...taste[song.id], liked: !taste[song.id]?.liked } })}>
         {taste[song.id]?.liked ? 'Liked' : 'Like'}</button>
-      <button onClick={() => {
+      {!song.provider && <button onClick={() => {
         if (!db) return;
         const remove = db.transaction('songs', 'readwrite').objectStore('songs').delete(song.id);
         remove.transaction!.oncomplete = () => {
@@ -140,7 +164,7 @@ export function Music({ back }: { back: () => void }) {
           delete updated[song.id];
           save(updated);
         };
-      }}>Remove</button>
+      }}>Remove</button>}
     </div>)}
-  </main>;
+  </main></>;
 }

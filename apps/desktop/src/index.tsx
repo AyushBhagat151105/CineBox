@@ -1,4 +1,4 @@
-import { Music } from './Music';
+import { Music, ModeSwitch } from './Music';
 import { appPrefix, sharePrefix } from '@cinebox/core/utils/shareRef';
 import { createRoot } from 'react-dom/client';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -179,8 +179,9 @@ function App() {
     row.items.some(film => film.title.toLowerCase().includes(search.toLowerCase())));
   return <>
     <header><strong className="brand">CineBox</strong>
+      <ModeSwitch music={false} onChange={() => showMusic(true)} />
       <nav>{Object.entries(sections).map(([tab, label]) =>
-        <button aria-pressed={category === tab} key={tab} onClick={() => navigate(tab as Category)}>{label}</button>)}<button onClick={() => showMusic(true)}>Music</button></nav>
+        <button aria-pressed={category === tab} key={tab} onClick={() => navigate(tab as Category)}>{label}</button>)}</nav>
       <form onSubmit={e => { e.preventDefault(); if ([appPrefix, sharePrefix].some(p => query.trim().startsWith(p))) openLink(query.trim());
         else setSearch(query.trim().slice(0, 150)); }}>
         <input type="search" aria-label="Search titles" placeholder={category === 'anime' ? 'Search anime' : category === 'sagas' ? 'Search sagas' : 'Search or paste CineBox link'}
