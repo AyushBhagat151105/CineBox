@@ -1,3 +1,4 @@
+import { MusicBar } from '@/components/MusicBar';
 import { SHOW_SPONSOR_OFFERS } from '@/services/ads';
 import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -96,7 +97,9 @@ export default function RootLayout() {
             animation: 'slide_from_right',
           }}
         />
+        <Stack.Screen name="music" options={{ title: 'Music' }} />
       </Stack>
+      <MusicBar />
       {SHOW_SPONSOR_OFFERS && <RewardedAdModal />}
       <UpdateModal
         updateInfo={updateInfo}

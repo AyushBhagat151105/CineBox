@@ -120,6 +120,7 @@ export interface NativeVideoDownload {
 }
 
 interface CineBoxNativeModuleShape extends NativeVideoDownload {
+  musicMetadata(uri: string): Promise<{ name: string | null; title: string | null; artist: string | null }>;
   setPlayerActiveForPip(
     active: boolean,
     width?: number | null,

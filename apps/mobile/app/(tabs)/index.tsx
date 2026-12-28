@@ -1458,6 +1458,14 @@ export default function HomeScreen() {
               </Pressable>
               <Pressable
                 accessibilityRole="button"
+                accessibilityLabel="Music"
+                onPress={() => router.push('/music')}
+                style={({ pressed }) => [styles.quickChip, pressed && { opacity: 0.8 }]}>
+                <Ionicons name="musical-notes" size={14} color={THEME.colors.primary} />
+                <Text style={styles.quickChipText}>Music</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
                 accessibilityLabel="Pick for me"
                 disabled={pickPool.length === 0}
                 onPress={handlePickForMe}
@@ -1525,6 +1533,7 @@ export default function HomeScreen() {
       </View>
     ),
     [
+      router,
       spotlightTargets,
       isLoading,
       isRefreshing,
