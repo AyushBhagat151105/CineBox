@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-21T08:47:34.418Z",
+  "updatedAt": "2026-12-28T09:06:28.752Z",
   "source": "wikidata-sparql+cinemeta",
   "collections": [
     {
@@ -3566,30 +3566,8 @@
         "Q1990792"
       ],
       "backdropUrl": "https://image.tmdb.org/t/p/w1280/gZbcm1ADEXuxs1TsBVOBdk4heGI.jpg",
-      "posterUrl": "https://imgshare.info/images/2025/02/09/8a8e91c0d6990a7f00e9e04c0edc44af.jpg",
+      "posterUrl": "https://live.metahub.space/poster/medium/tt0103644/img",
       "items": [
-        {
-          "imdbId": "tt0078748",
-          "title": "Alien",
-          "year": "1979",
-          "releaseDate": "1979-05-25",
-          "posterUrl": "https://imgshare.info/images/2025/02/09/8a8e91c0d6990a7f00e9e04c0edc44af.jpg",
-          "backdropUrl": "https://image.tmdb.org/t/p/w1280/gZbcm1ADEXuxs1TsBVOBdk4heGI.jpg",
-          "rating": "8.4",
-          "runtime": "117 min",
-          "description": "After investigating a mysterious transmission of unknown origin, the crew of a commercial spacecraft encounters a deadly lifeform."
-        },
-        {
-          "imdbId": "tt0090605",
-          "title": "Aliens",
-          "year": "1986",
-          "releaseDate": "1986-07-18",
-          "posterUrl": "https://live.metahub.space/poster/medium/tt0090605/img",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt0090605/img",
-          "rating": "8.4",
-          "runtime": "137 min",
-          "description": "Decades after surviving the Nostromo incident, Ellen Ripley is sent out to re-establish contact with a terraforming colony but finds herself battling the Alien Queen and her offspring."
-        },
         {
           "imdbId": "tt0103644",
           "title": "Alien³",
@@ -3611,39 +3589,6 @@
           "rating": "6.2",
           "runtime": "109 min",
           "description": "Two centuries after her death, a powerful human/alien hybrid clone of Ellen Ripley aids a crew of space pirates in stopping the aliens from reaching Earth."
-        },
-        {
-          "imdbId": "tt1446714",
-          "title": "Prometheus",
-          "year": "2012",
-          "releaseDate": "2012-05-30",
-          "posterUrl": "https://imgshare.info/images/2026/02/07/Prometheus.2012.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt1446714/img",
-          "rating": "7.0",
-          "runtime": "124 min",
-          "description": "Following clues to the origin of mankind, a team finds a structure on a distant moon, but they soon realize they are not alone."
-        },
-        {
-          "imdbId": "tt2316204",
-          "title": "Alien: Covenant",
-          "year": "2017",
-          "releaseDate": "2017-05-12",
-          "posterUrl": "https://imgshare.info/images/2025/05/14/Alien.Covenant.2017..jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt2316204/img",
-          "rating": "6.4",
-          "runtime": "122 min",
-          "description": "The crew of a colony ship, bound for a remote planet, discover an uncharted paradise with a threat beyond their imagination, and must attempt a harrowing escape."
-        },
-        {
-          "imdbId": "tt18412256",
-          "title": "Alien: Romulus",
-          "year": "2024",
-          "releaseDate": "2024-08-15",
-          "posterUrl": "https://image.tmdb.org/t/p/w500/b33nnKl1GSFbao4l3fZDDqsMx0F.jpg",
-          "backdropUrl": "https://live.metahub.space/background/medium/tt18412256/img",
-          "rating": "7.1",
-          "runtime": "119 min",
-          "description": "While scavenging the deep ends of a derelict space station, a group of young space colonists come face to face with the most terrifying life form in the universe."
         }
       ]
     },
