@@ -1,3 +1,5 @@
+export const MUSIC_ENABLED = false;
+
 export const radioModes = ['Balanced', 'Familiar', 'Discover'] as const;
 export type RadioMode = typeof radioModes[number];
 export type Song = {

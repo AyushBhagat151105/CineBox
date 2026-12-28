@@ -1,3 +1,4 @@
+import { MUSIC_ENABLED } from '@cinebox/core/utils/music';
 import { Music, ModeSwitch } from './Music';
 import { appPrefix, sharePrefix } from '@cinebox/core/utils/shareRef';
 import { createRoot } from 'react-dom/client';
@@ -170,7 +171,7 @@ function App() {
   if (detail) return <Details key={detail.key + JSON.stringify(detail.shared)} choose={choose} item={detail} play={play} back={() => {
     select(undefined); requestAnimationFrame(() => window.scrollTo(0, scroll.current));
   }} />;
-  if (music) return <Music back={() => showMusic(false)} />;
+  if (MUSIC_ENABLED && music) return <Music back={() => showMusic(false)} />;
   if (saga) return <Saga saga={saga} select={choose} back={() => showSaga(undefined)} />;
   function navigate(tab: Category) {
     setCategory(tab); setQuery(''); setSearch(''); setRetry(0); window.scrollTo(0, 0);
@@ -179,7 +180,7 @@ function App() {
     row.items.some(film => film.title.toLowerCase().includes(search.toLowerCase())));
   return <>
     <header><strong className="brand">CineBox</strong>
-      <ModeSwitch music={false} onChange={() => showMusic(true)} />
+      {MUSIC_ENABLED && <ModeSwitch music={false} onChange={() => showMusic(true)} />}
       <nav>{Object.entries(sections).map(([tab, label]) =>
         <button aria-pressed={category === tab} key={tab} onClick={() => navigate(tab as Category)}>{label}</button>)}</nav>
       <form onSubmit={e => { e.preventDefault(); if ([appPrefix, sharePrefix].some(p => query.trim().startsWith(p))) openLink(query.trim());

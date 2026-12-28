@@ -1,3 +1,4 @@
+import { MUSIC_ENABLED } from '@cinebox/core/utils/music';
 import React, { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
@@ -37,6 +38,7 @@ export function TVSidebar() {
 
       <View style={styles.pillRail}>
         {DESTINATIONS.map(({ label, path, icon }) => {
+          if (!MUSIC_ENABLED && path === '/music') return null;
           const active = pathname === path || (path === '/downloads' && pathname === '/favorites');
           const focused = focus === path;
           return (
