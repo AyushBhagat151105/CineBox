@@ -78,9 +78,7 @@ class CineBoxPlayerView(
   private var currentUrl: String? = null
   private var currentHeaders: Map<String, String> = emptyMap()
   private var currentSubtitles: MutableList<ExternalSubtitleSpec> = mutableListOf()
-  private var preferredLanguage: String? = null
   private var didRetryWithoutCues: Boolean = false
-  private var hasAppliedPreferredAudio: Boolean = false
   private var pendingSelectLastExternalSub: Boolean = false
   private var lastStatus: String = "idle"
   private var lastTracksSignature: String = ""
@@ -161,10 +159,6 @@ class CineBoxPlayerView(
 
     override fun onTracksChanged(tracks: Tracks) {
       val player = exoPlayer ?: return
-      if (!hasAppliedPreferredAudio) {
-        hasAppliedPreferredAudio = true
-        applyPreferredAudioIfMatched(player, tracks)
-      }
       if (pendingSelectLastExternalSub) {
         pendingSelectLastExternalSub = false
         selectLastSubtitleTrack(player, tracks)
@@ -406,34 +400,6 @@ class CineBoxPlayerView(
     }
   }
 
-  private fun applyPreferredAudioIfMatched(player: ExoPlayer, tracks: Tracks) {
-    val pref = preferredLanguage?.takeIf { it.isNotBlank() } ?: return
-    val variants = buildLanguageVariants(pref)
-
-    for (group in tracks.groups) {
-      if (group.type != C.TRACK_TYPE_AUDIO) continue
-      for (i in 0 until group.length) {
-        if (!group.isTrackSupported(i)) continue
-        val format = group.getTrackFormat(i)
-        val lang = format.language?.lowercase(Locale.ROOT) ?: ""
-        val label = format.label?.lowercase(Locale.ROOT) ?: ""
-        val matches = variants.any { v ->
-          lang == v || lang.startsWith("$v-") || label.contains(v)
-        }
-        if (matches) {
-          if (!group.isTrackSelected(i)) {
-            val override = TrackSelectionOverride(group.mediaTrackGroup, listOf(i))
-            player.trackSelectionParameters = player.trackSelectionParameters
-              .buildUpon()
-              .setOverrideForType(override)
-              .build()
-          }
-          return
-        }
-      }
-    }
-  }
-
   private fun selectLastSubtitleTrack(player: ExoPlayer, tracks: Tracks) {
     var targetGroup: Tracks.Group? = null
     var targetIndex = -1
@@ -488,11 +454,11 @@ class CineBoxPlayerView(
             val selected = group.isTrackSelected(trackIndex)
             val supported = group.isTrackSupported(trackIndex)
             val label = formatDisplayLanguage(fmt, audioIdx, "Audio Track")
-            val ch = fmt.channelCount.takeIf { it > 0 } ?: 2
+            val ch = fmt.channelCount.coerceAtLeast(0)
             val codec = fmt.sampleMimeType?.substringAfter("/")?.uppercase(Locale.ROOT)
               ?: fmt.codecs?.uppercase(Locale.ROOT) ?: ""
 
-            sigBuilder.append("A:$groupIndex:$trackIndex:$selected;")
+            sigBuilder.append("A:$groupIndex:$trackIndex:$selected:$ch:$codec;")
             audioList.add(
               mapOf(
                 "id" to "$groupIndex:$trackIndex",
@@ -623,15 +589,16 @@ class CineBoxPlayerView(
 
     currentUrl = url
     currentHeaders = headers ?: emptyMap()
-    preferredLanguage = preferredLang
     didRetryWithoutCues = false
-    hasAppliedPreferredAudio = false
     lastTracksSignature = ""
 
-    // Reset previous track overrides when loading a new source
+    // Let Media3 rank all matching tracks against the active audio route.
+    val languages = preferredLang?.takeIf { it.isNotBlank() }
+      ?.let { buildLanguageVariants(it) }.orEmpty().toTypedArray()
     player.trackSelectionParameters = player.trackSelectionParameters
       .buildUpon()
       .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+      .setPreferredAudioLanguages(*languages)
       .clearOverridesOfType(C.TRACK_TYPE_TEXT)
       .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
       .build()

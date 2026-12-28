@@ -206,14 +206,8 @@ export const TrackSelectorModal: React.FC<TrackSelectorModalProps> = ({
                 ) : (
                   audioTracks.map((track) => {
                     const focused = focusedKey === `aud_${track.id}`;
-                    const channelLabel =
-                      track.channels >= 8
-                        ? '7.1'
-                        : track.channels >= 6
-                          ? '5.1'
-                          : track.channels === 2
-                            ? 'Stereo'
-                            : `${track.channels}ch`;
+                    const channelLabel = track.channels === 2 ? 'Stereo'
+                      : track.channels > 0 ? `${track.channels}ch` : 'Channels unknown';
                     return (
                       <Pressable
                         key={track.id}
