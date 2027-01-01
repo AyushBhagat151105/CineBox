@@ -5,7 +5,7 @@ import {
   PlaybackSource,
   Release,
 } from '../../types/models';
-import { cleanMovieTitle, isSeriesTitle, parseSizeBytes } from '../../utils';
+import { cleanMovieTitle, isSampleReleaseText, isSeriesTitle, parseSizeBytes } from '../../utils';
 import { MediaProvider } from '../base';
 import { fetchHtmlText, resolveMirrorsInParallel } from '../hdhub4u/resolver';
 import { PageHtmlCache } from '../../utils/pageCache';
@@ -235,6 +235,7 @@ export function parseDudeFilmsReleasesHtml(html: string, postUrl: string): Relea
   const blocks = entry.querySelectorAll('h2, h3, h4, h5, p');
 
   let activeContext = '';
+  let inSampleSection = false;
   const releases: Release[] = [];
   const seenMirrorUrls = new Set<string>();
 
@@ -249,13 +250,33 @@ export function parseDudeFilmsReleasesHtml(html: string, postUrl: string): Relea
     });
 
     if (mirrorLinks.length === 0) {
+      if (/\[\s*(?:coming\s+)?soon\s*\]|\bcoming\s+soon\b/i.test(text)) {
+        activeContext = '';
+        continue;
+      }
+      if (isSampleReleaseText([text], rawTitle)) {
+        activeContext = '';
+        inSampleSection = true;
+        continue;
+      }
       const isBoilerplateSummary =
         /available in\s+480p|qualities for your|download hd 720p|super quality/i.test(text);
       if (!isBoilerplateSummary && parseQualityInfo(text) && text.length < 180) {
+        inSampleSection = false;
         activeContext = text;
       }
       continue;
     }
+
+    const isSampleBlock = isSampleReleaseText(
+      [text, ...mirrorLinks.map((l) => `${l.text} ${l.getAttribute('href') || ''}`)],
+      rawTitle
+    );
+    if (isSampleBlock || (inSampleSection && !parseQualityInfo(text))) {
+      activeContext = '';
+      continue;
+    }
+    inSampleSection = false;
 
     const mirrors = mirrorLinks
       .map((link) => ({
@@ -307,6 +328,7 @@ export function parseDudeFilmsReleasesHtml(html: string, postUrl: string): Relea
     for (const link of entry.querySelectorAll('a[href]')) {
       const resolverUrl = (link.getAttribute('href') || '').trim();
       if (!isSupportedMirrorHref(resolverUrl) || seenMirrorUrls.has(resolverUrl)) continue;
+      if (isSampleReleaseText([link.text, resolverUrl], rawTitle)) continue;
       seenMirrorUrls.add(resolverUrl);
       const linkContext = `${link.text} ${resolverUrl} ${rawTitle}`;
       const parsedQuality = parseQualityInfo(linkContext) || {

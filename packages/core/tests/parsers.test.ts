@@ -14,6 +14,10 @@ import {
   parseDudeFilmsDetailsHtml,
   parseDudeFilmsReleasesHtml,
 } from '@cinebox/core/providers/dudefilms/client';
+import { FourKHdHubProvider } from '@cinebox/core/providers/fourkhdhub/client';
+import { HDHub4uProvider } from '@cinebox/core/providers/hdhub4u/client';
+import { sortReleasesByPreference } from '@cinebox/core/utils/media';
+import type { Release } from '@cinebox/core/types';
 import { extractDudeFilmsOriginFromGateway } from '@cinebox/core/providers/dudefilms/domain';
 
 describe('Season & Episode Parsing', () => {
@@ -400,6 +404,174 @@ Plot: Arjun sets out to uncover a scam.</p>
     const parsed = parseReleaseTags('Scene.2026.DS4K.HEVC.2.1GB.mkv');
     expect(parsed.resolution).toBe('4K UHD');
     expect(parsed.edition).toBe('DS4K');
+  });
+});
+
+describe('Sample Clip Exclusion, Soon Context Isolation & Release Ranking', () => {
+  it('excludes [SAMPLE] clips and stops [Soon] heading bleed in HDHub4u releases', async () => {
+    const g = globalThis as Record<string, unknown>;
+    const origNative = g.__cineBoxNativePlayer;
+    try {
+      g.__cineBoxNativePlayer = {
+        fetchText: async (url: string) => {
+          if (url.includes('/host')) {
+            return JSON.stringify({ c: Buffer.from('https://hdhub4u.eco/').toString('base64') });
+          }
+          return `<html><body>
+            <h1 class="entry-title">Avengers: Doomsday (2026) 4K WEBRip [Hindi-English 5.1] | Full Movie</h1>
+            <div class="entry-content">
+              <h4><a href="https://hubdrive.blog/file/sample1">[SAMPLE]</a></h4>
+              <h3><a href="https://hubdrive.blog/file/480">480p [700MB]</a></h3>
+              <h4><a href="https://hubdrive.blog/file/hevc24">1080p HEVC [2.4GB]</a></h4>
+              <h4>1080p 10Bit HEVC [Soon]</h4>
+              <h3><a href="https://hubdrive.blog/file/x264">1080p x264 [3.6GB]</a></h3>
+              <h4><a href="https://hubdrive.blog/file/hq138">HQ 1080p [13.8GB]</a></h4>
+            </div>
+          </body></html>`;
+        },
+      };
+
+      const rels = await new HDHub4uProvider().releases('https://hdhub4u.eco/avengers-doomsday-2026/');
+      expect(rels.map((r) => r.size)).toEqual(['2.4GB', '3.6GB', '13.8GB', '700MB']);
+      expect(rels.some((r) => /sample/i.test(`${r.releaseName || ''} ${r.filename}`))).toBe(false);
+      expect(rels[1].releaseName).toBe('1080p x264 [3.6GB]');
+      expect(rels[1].releaseName).not.toContain('Soon');
+      expect(rels[1].releaseName).not.toContain('HEVC');
+      expect(rels[2].releaseName).toBe('HQ 1080p [13.8GB]');
+    } finally {
+      g.__cineBoxNativePlayer = origNative;
+    }
+  });
+
+  it('keeps real HDHub4u movie prints when the movie title itself contains Sample', async () => {
+    const g = globalThis as Record<string, unknown>;
+    const origNative = g.__cineBoxNativePlayer;
+    try {
+      g.__cineBoxNativePlayer = {
+        fetchText: async (url: string) => {
+          if (url.includes('/host')) {
+            return JSON.stringify({ c: Buffer.from('https://hdhub4u.eco/').toString('base64') });
+          }
+          return `<html><body>
+            <h1 class="entry-title">The Sample (2026) WEB-DL [Hindi] | Full Movie</h1>
+            <div class="entry-content">
+              <h4><a href="https://hubdrive.blog/file/clip1">[SAMPLE]</a></h4>
+              <h4>1080p HEVC [2.1GB] <a href="https://hubdrive.blog/file/full1">HubDrive</a></h4>
+            </div>
+          </body></html>`;
+        },
+      };
+
+      const rels = await new HDHub4uProvider().releases('https://hdhub4u.eco/the-sample-2026/');
+      expect(rels).toHaveLength(1);
+      expect(rels[0].size).toBe('2.1GB');
+    } finally {
+      g.__cineBoxNativePlayer = origNative;
+    }
+  });
+
+  it('excludes sample clips in 4KHDHub and DudeFilms releases while keeping movie prints', async () => {
+    const g = globalThis as Record<string, unknown>;
+    const origNative = g.__cineBoxNativePlayer;
+    try {
+      g.__cineBoxNativePlayer = {
+        fetchText: async () => `<html><body>
+          <h1>Avengers Doomsday (2026)</h1>
+          <div class="download-item">
+            <div class="file-title">Avengers.Doomsday.2026.SAMPLE.1080p.WEB-DL.mkv</div>
+            <span class="badge-size">95 MB</span>
+            <a href="https://hubcloud.one/drive/sample95">HubCloud</a>
+          </div>
+          <div class="download-item">
+            <div class="file-title">Avengers.Doomsday.2026.1080p.WEB-DL.HEVC.mkv</div>
+            <span class="badge-size">2.4 GB</span>
+            <a href="https://hubcloud.one/drive/full24">HubCloud</a>
+          </div>
+        </body></html>`,
+      };
+      const fourkRels = await new FourKHdHubProvider().releases('https://4khdhub.one/avengers-2026/');
+      expect(fourkRels).toHaveLength(1);
+      expect(fourkRels[0].filename).toContain('HEVC');
+
+      g.__cineBoxNativePlayer = {
+        fetchText: async () => `<html><body>
+          <h1>The Sample (2026)</h1>
+          <div class="download-item">
+            <div class="file-title">The.Sample.2026.SAMPLE.1080p.WEB-DL.mkv</div>
+            <span class="badge-size">95 MB</span>
+            <a href="https://hubcloud.one/drive/s95">HubCloud</a>
+          </div>
+          <div class="download-item">
+            <div class="file-title">The.Sample.2026.1080p.WEB-DL.mkv</div>
+            <span class="badge-size">2.1 GB</span>
+            <a href="https://hubcloud.one/drive/f21">HubCloud</a>
+          </div>
+        </body></html>`,
+      };
+      const sampleTitleRels = await new FourKHdHubProvider().releases('https://4khdhub.one/the-sample/');
+      expect(sampleTitleRels).toHaveLength(1);
+      expect(sampleTitleRels[0].filename).toBe('The.Sample.2026.1080p.WEB-DL.mkv');
+    } finally {
+      g.__cineBoxNativePlayer = origNative;
+    }
+
+    const dudeHtml = `
+      <h1 class="entry-title">Paatki (2026) Gujarati WEB-DL</h1>
+      <div class="entry-content">
+        <h4>[SAMPLE]</h4>
+        <p><a href="https://dflinks.cc/archives/999">Sample Video</a></p>
+        <h4>1080p [2.7GB]</h4>
+        <p><a href="https://dflinks.cc/archives/34162">Download Link</a></p>
+      </div>
+    `;
+    const dudeRels = parseDudeFilmsReleasesHtml(dudeHtml, 'https://dudefilms.tours/paatki/');
+    expect(dudeRels).toHaveLength(1);
+    expect(dudeRels[0].size).toBe('2.7GB');
+  });
+
+  it('demotes sample releases and sizeless entries below sized full prints in sortReleasesByPreference', () => {
+    const sample: Release = {
+      provider: 'hdhub4u',
+      filename: 'Avengers Doomsday · Hindi · Eng (1080p FHD)',
+      releaseName: '[SAMPLE]',
+      quality: '1080p FHD',
+      resolution: 1080,
+      audioLanguage: 'Hindi · Eng',
+      mirrors: [{ label: '[SAMPLE]', resolverUrl: 'https://hubdrive.blog/file/sample1' }],
+    };
+    const sizeless: Release = {
+      provider: 'hdhub4u',
+      filename: 'Avengers Doomsday · 1080p Web Stream',
+      releaseName: '1080p Web Stream',
+      quality: '1080p FHD',
+      resolution: 1080,
+      audioLanguage: 'Hindi · Eng',
+      mirrors: [
+        { label: 'M1', resolverUrl: 'https://hubdrive.blog/file/m1' },
+        { label: 'M2', resolverUrl: 'https://hubdrive.blog/file/m2' },
+      ],
+    };
+    const fullMovie: Release = {
+      provider: 'hdhub4u',
+      filename: 'Avengers Doomsday · HEVC · 2.4GB (1080p FHD)',
+      releaseName: '1080p HEVC [2.4GB]',
+      quality: '1080p FHD',
+      resolution: 1080,
+      audioLanguage: 'Hindi · Eng',
+      size: '2.4GB',
+      sizeBytes: 2.4 * 1024 ** 3,
+      mirrors: [{ label: 'HubDrive', resolverUrl: 'https://hubdrive.blog/file/full24' }],
+    };
+
+    const sortedAuto = sortReleasesByPreference([sample, sizeless, fullMovie], 'Auto', 'English');
+    expect(sortedAuto.map((r) => r.filename)).toEqual([
+      fullMovie.filename,
+      sizeless.filename,
+      sample.filename,
+    ]);
+
+    const sorted1080 = sortReleasesByPreference([sample, fullMovie], '1080p', 'English');
+    expect(sorted1080[0].filename).toBe(fullMovie.filename);
   });
 });
 
