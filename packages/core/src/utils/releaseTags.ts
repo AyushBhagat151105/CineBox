@@ -1,3 +1,5 @@
+import { cleanMovieTitle } from './title';
+
 export type ReleaseTagType =
   | 'imax'
   | 'remux'
@@ -30,6 +32,42 @@ export interface ParsedReleaseTags {
     label: string;
     type: ReleaseTagType;
   }[];
+}
+
+const EXPLICIT_SAMPLE_RE = /\[\s*sample\s*\]|\(\s*sample\s*\)|\bsample[\s._-]*(?:clip|video|file)\b/i;
+const STANDALONE_SAMPLE_RE = /(?:^|[\s._\-\[\(/])sample(?:[\s._\-\]\)/]|$)/i;
+
+/**
+ * Detects sample, clip, or preview entries from release labels/URLs without false-positives on titles containing "Sample".
+ */
+export function isSampleReleaseText(
+  parts: readonly (string | undefined)[],
+  mediaTitle?: string
+): boolean {
+  const titleHasSample = Boolean(mediaTitle && STANDALONE_SAMPLE_RE.test(mediaTitle));
+  const titleStem = titleHasSample
+    ? cleanMovieTitle(mediaTitle!)
+        .replace(/\(\s*(?:19\d\d|20\d\d)\s*\)/g, ' ')
+        .replace(/\b(?:season|s)\s*\d+\b/gi, ' ')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim()
+    : '';
+
+  for (const raw of parts) {
+    if (!raw) continue;
+    if (EXPLICIT_SAMPLE_RE.test(raw)) return true;
+    if (!titleHasSample) {
+      if (STANDALONE_SAMPLE_RE.test(raw)) return true;
+      continue;
+    }
+    const scrubbed = raw
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .replace(titleStem, ' ');
+    if (/\bsample\b/.test(scrubbed)) return true;
+  }
+  return false;
 }
 
 export interface ReleaseTagExtras {

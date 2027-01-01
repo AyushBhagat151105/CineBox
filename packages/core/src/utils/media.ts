@@ -1,4 +1,5 @@
 import { PreferredQuality, ProviderId, Release } from '../types/models';
+import { isSampleReleaseText } from './releaseTags';
 
 const PROVIDER_LABELS: Record<ProviderId, string> = {
   hdhub4u: 'HDHub4u',
@@ -105,6 +106,10 @@ export function sortReleasesByPreference(
   const langNeedle = (preferredLanguage || '').trim().toLowerCase();
 
   return [...releases].sort((a, b) => {
+    const aSample = isSampleReleaseText([a.releaseName, a.filename]) ? 1 : 0;
+    const bSample = isSampleReleaseText([b.releaseName, b.filename]) ? 1 : 0;
+    if (aSample !== bSample) return aSample - bSample;
+
     const aRes = a.resolution || 0;
     const bRes = b.resolution || 0;
 
@@ -135,6 +140,10 @@ export function sortReleasesByPreference(
       const bRemux = /remux/i.test(`${b.filename} ${b.releaseName || ''}`) ? 1 : 0;
       if (aRemux !== bRemux) return aRemux - bRemux;
     }
+
+    const aHasSize = (a.sizeBytes && a.sizeBytes > 0) || Boolean(a.size) ? 1 : 0;
+    const bHasSize = (b.sizeBytes && b.sizeBytes > 0) || Boolean(b.size) ? 1 : 0;
+    if (bHasSize !== aHasSize) return bHasSize - aHasSize;
 
     return (b.mirrors?.length || 0) - (a.mirrors?.length || 0);
   });

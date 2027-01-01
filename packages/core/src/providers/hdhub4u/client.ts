@@ -6,7 +6,7 @@ import {
   PlaybackSource,
   Release
 } from '../../types/models';
-import { cleanDisplayTitle, cleanMovieTitle, isSeriesTitle, normalizeArtworkUrl, parseReleaseTags, parseSizeBytes } from '../../utils';
+import { cleanDisplayTitle, cleanMovieTitle, isSampleReleaseText, isSeriesTitle, normalizeArtworkUrl, parseReleaseTags, parseSizeBytes } from '../../utils';
 import { MediaProvider } from '../base';
 import { getActiveHDHub4uDomain } from './domain';
 import { fetchHtmlText, hasNativeFetchText, resolveMirrorsInParallel } from './resolver';
@@ -358,10 +358,20 @@ export class HDHub4uProvider implements MediaProvider {
     let activeQuality = '1080p FHD';
     let activeResolution = 1080;
     let activeReleaseContext = '';
+    let inSampleSection = false;
 
     for (const el of blocks) {
       const text = el.text.replace(/\s+/g, ' ').trim();
       if (!text) continue;
+
+      const hasLinksInBlock = Boolean(el.querySelector('a[href]'));
+      const isSoonHeading = /\[\s*(?:coming\s+)?soon\s*\]|\bcoming\s+soon\b/i.test(text);
+      const isSampleHeading = !hasLinksInBlock && isSampleReleaseText([text], rawTitle);
+      if (!hasLinksInBlock && (isSoonHeading || isSampleHeading)) {
+        activeReleaseContext = '';
+        if (isSampleHeading) inSampleSection = true;
+        continue;
+      }
 
       // Check if this block defines a Season
       const seasonHeadingMatch = text.match(/\b(?:Season|S)[\s.:_-]*(\d+)\b/i);
@@ -375,8 +385,8 @@ export class HDHub4uProvider implements MediaProvider {
 
       // Track technical print headings (e.g. "1080p 10Bit HEVC", "DS4K WEB-DL", "1080p 60FPS")
       const qualityHeadingMatch = text.match(/\b(480p|360p|720p|1080p|2160p|4k|ds4k)\b/i);
-      const hasLinksInBlock = Boolean(el.querySelector('a[href]'));
       if (qualityHeadingMatch && text.length < 120 && !hasLinksInBlock) {
+        inSampleSection = false;
         const q = qualityHeadingMatch[1].toLowerCase();
         if (q.includes('480') || q.includes('360')) { activeQuality = '480p'; activeResolution = 480; }
         else if (q.includes('720')) { activeQuality = '720p HD'; activeResolution = 720; }
@@ -386,6 +396,7 @@ export class HDHub4uProvider implements MediaProvider {
           activeReleaseContext = text;
         }
       } else if (!hasLinksInBlock && /\b(?:hevc|x265|x264|10bit|60fps|web-dl|bluray|imax|remux|dual audio|ds4k)\b/i.test(text) && text.length < 120) {
+        inSampleSection = false;
         activeReleaseContext = text;
       }
 
@@ -425,6 +436,18 @@ export class HDHub4uProvider implements MediaProvider {
         continue;
       }
 
+      const blockResRe = /\b(?:360p|480p|720p|1080p|2160p|4k|ds4k)\b/i;
+      const textRes = text.match(blockResRe)?.[0]?.toLowerCase();
+      const isSampleBlock = isSampleReleaseText(
+        [text, ...dlLinks.map((l) => `${l.text} ${l.getAttribute('href') || ''}`)],
+        rawTitle
+      );
+      if (isSampleBlock || (inSampleSection && !textRes)) {
+        activeReleaseContext = '';
+        continue;
+      }
+      if (textRes) inSampleSection = false;
+
       // Check if block or links specify an episode (e.g. "E01 - Drive", "EPiSODE 1 | WATCH", "Ep 02")
       const canScanLooseEp =
         isSeriesPost ||
@@ -462,11 +485,13 @@ export class HDHub4uProvider implements MediaProvider {
       const sizeInMB = sizeBytes ? sizeBytes / (1024 * 1024) : undefined;
 
       const linkLabelJoined = dlLinks.map((l) => l.text.trim()).join(' ');
-      const blockResRe = /\b(?:360p|480p|720p|1080p|2160p|4k|ds4k)\b/i;
-      const textRes = text.match(blockResRe)?.[0]?.toLowerCase();
       const ctxRes = activeReleaseContext.match(blockResRe)?.[0]?.toLowerCase();
+      const isHeadingBlock = /^H[2-5]$/i.test(el.tagName || '');
+      const hasOwnCodec = /\b(?:hevc|x265|x264|av1)\b/i.test(text);
       const contextCompatible =
-        Boolean(activeReleaseContext) && (!textRes || !ctxRes || textRes === ctxRes);
+        Boolean(activeReleaseContext) &&
+        !isHeadingBlock &&
+        (!textRes || (!hasOwnCodec && (!ctxRes || textRes === ctxRes)));
       const targetText = (
         blockResRe.test(linkLabelJoined)
           ? linkLabelJoined
@@ -573,6 +598,10 @@ export class HDHub4uProvider implements MediaProvider {
         sizeBytes,
         mirrors,
       });
+
+      if (isHeadingBlock || (Boolean(textRes) && hasOwnCodec)) {
+        activeReleaseContext = '';
+      }
     }
 
     // Deduplicate by filename and sorted mirror URL set (ignores mirror ordering differences)

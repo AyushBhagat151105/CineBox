@@ -8,7 +8,7 @@ import {
 } from '../../types/models';
 import { fetchHtmlText, resolveMirrorsInParallel } from '../hdhub4u/resolver';
 import { PageHtmlCache } from '../../utils/pageCache';
-import { isSeriesTitle, parseSeasonEpisode, parseSizeBytes } from '../../utils';
+import { isSampleReleaseText, isSeriesTitle, parseSeasonEpisode, parseSizeBytes } from '../../utils';
 
 const DEFAULT_BASE_URL = 'https://4khdhub.one';
 const BROWSER_UA =
@@ -146,9 +146,10 @@ export class FourKHdHubProvider implements MediaProvider {
     const root = parse(html);
     const releases: Release[] = [];
 
+    const rawTitle = root.querySelector('h1')?.text?.trim() || '';
     const isSeriesPost =
       postUrl.includes('-series-') ||
-      isSeriesTitle(root.querySelector('h1')?.text || '');
+      isSeriesTitle(rawTitle);
     const epElements = root.querySelectorAll('.episode-download-item');
     const hasEpisodes = epElements.length > 0;
 
@@ -182,6 +183,14 @@ export class FourKHdHubProvider implements MediaProvider {
 
       // Collect all mirrors inside this item (HubCloud, HubDrive, etc.)
       const links = el.tagName === 'A' ? [el] : Array.from(el.querySelectorAll('a[href]'));
+      if (
+        isSampleReleaseText(
+          [fileTitle, ...links.map((l) => `${l.text} ${l.getAttribute('href') || ''}`)],
+          rawTitle
+        )
+      ) {
+        continue;
+      }
       const validMirrors = [];
 
       for (const link of links) {
