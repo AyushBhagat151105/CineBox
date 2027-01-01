@@ -14,6 +14,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v2.8.2] - 2027-01-01
+
+### Fixed
+- **Sample clip exclusion** — Excluded `[SAMPLE]` and sample clip entries across HDHub4u, 4KHDHub, and DudeFilms release parsers while keeping genuine movie titles containing the word "Sample".
+- **Release ranking & fallback** — Demoted any remaining sample or sizeless entries below sized full prints in `sortReleasesByPreference` so `Watch Now` and mirror failover do not pick short clips.
+- **Release label isolation** — Ignored linkless `[Soon]` / `Coming Soon` headings in HDHub4u and prevented stale heading context from bleeding onto subsequent prints.
+
+### Release notes
+- This release includes Desktop Beta v0.5.2. Music remains disabled on mobile, TV and desktop.
+
+---
+
 ## [v2.8.1] - 2026-12-28
 
 ### Fixed
